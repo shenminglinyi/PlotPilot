@@ -2,7 +2,7 @@
 
 会话模型（与 pw 硬切契约对齐）：
 - 登录拿 {access_token, expires_in} + Set-Cookie pp_refresh（HttpOnly;
-  Secure; SameSite=Strict; Path=/api/v1/auth）——服务端 cookie jar 自管，
+  Secure; SameSite=Strict; Path=/api/v1/auth）——由服务端会话仓库管理，
   不受浏览器约束；浏览器全程零凭证。
 - 业务请求带 Bearer access_token；401 时用存储的 cookie 刷新一次，
   旋转后**先落盘新凭证再返回业务结果**；刷新失败显式报「会话失效」，
@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from http.cookiejar import DefaultCookiePolicy
+from threading import Lock
 from typing import Any
 
 import httpx
@@ -24,8 +26,6 @@ logger = logging.getLogger(__name__)
 
 CLIENT_HEADER = "x-plotpilot-client"
 REFRESH_COOKIE_NAME = "pp_refresh"
-# 刷新提前量：到期前 60s 内即刷新，避免边界竞态
-_EXPIRY_SKEW_SECONDS = 60.0
 
 
 class CloudSessionError(RuntimeError):
@@ -60,18 +60,37 @@ class CloudConnectionService:
         # client_factory 注入点：测试传 MockTransport 的 httpx.Client
         self._client_factory = client_factory or self._default_client
         self._clock = clock
+        self._client: httpx.Client | None = None
+        self._client_lock = Lock()
+        self._session_lock = Lock()
+        self._login_generation = 0
+
+    def _get_client(self) -> httpx.Client:
+        # 首次访问广场才加载证书。并发请求共用连接池，凭证只从会话文件读取。
+        with self._client_lock:
+            if self._client is None:
+                client = self._client_factory()
+                # 只复用传输连接，不让池中的 Cookie 跨登录或混入匿名请求。
+                client.cookies.jar.set_policy(DefaultCookiePolicy(allowed_domains=()))
+                self._client = client
+            return self._client
+
+    def close(self) -> None:
+        with self._client_lock:
+            if self._client is not None:
+                self._client.close()
+                self._client = None
 
     # ── 会话面（/cloud/session 代理） ──
 
     def login(self, username: str, password: str) -> dict[str, Any]:
         """登录并持久化服务端会话。登录体永不落日志。"""
         try:
-            with self._new_client() as client:
-                response = client.post(
-                    "/api/v1/auth/login",
-                    json={"username": username, "password": password},
-                    headers={CLIENT_HEADER: self._settings.client_name},
-                )
+            response = self._get_client().post(
+                "/api/v1/auth/login",
+                json={"username": username, "password": password},
+                headers={CLIENT_HEADER: self._settings.client_name},
+            )
         except httpx.HTTPError as exc:
             raise CloudConnectionError(f"cloud unreachable: {exc}") from exc
         if response.status_code != 200:
@@ -90,7 +109,9 @@ class CloudConnectionService:
             display_name=str(token_pair.get("display_name") or ""),
             user_id=str(token_pair.get("user_id") or ""),
         )
-        self._store.save(session)
+        with self._session_lock:
+            self._store.save(session)
+            self._login_generation += 1
         # 凭证只存服务端；对外只回身份概要（无 token 无 cookie）
         return {
             "logged_in": True,
@@ -100,25 +121,20 @@ class CloudConnectionService:
         }
 
     def logout(self) -> dict[str, Any]:
-        session = self._store.load()
-        if session is None:
-            return {"logged_in": False}
-        try:
-            with self._new_client() as client:
-                client.post(
-                    "/api/v1/auth/logout",
-                    cookies={REFRESH_COOKIE_NAME: session.refresh_cookie}
-                    if session.refresh_cookie
-                    else None,
-                    headers={CLIENT_HEADER: self._settings.client_name},
-                )
-        except httpx.HTTPError:
-            logger.warning("[CloudConnector] logout upstream unreachable; clearing local session")
-        self._store.clear()
+        with self._session_lock:
+            session = self._store.load()
+            if session is not None:
+                self._store.clear()
+        if session is not None:
+            try:
+                self._post_with_refresh_cookie("/api/v1/auth/logout", session)
+            except httpx.HTTPError:
+                logger.warning("[CloudConnector] logout upstream unreachable; cleared local session")
         return {"logged_in": False}
 
     def status(self) -> dict[str, Any]:
-        session = self._store.load()
+        with self._session_lock:
+            session = self._store.load()
         if session is None:
             return {"logged_in": False}
         return {
@@ -148,47 +164,50 @@ class CloudConnectionService:
         normalized = _normalize_proxy_path(path)
         if not normalized:
             raise ValueError(f"path not allowed: {path}")
-        session = self._store.load()
-        if session is None or not session.access_token:
-            if str(method).upper() != "GET":
+        with self._session_lock:
+            session = self._store.load()
+            generation = self._login_generation
+        if not session or not session.access_token:
+            session = None
+            if method.upper() != "GET":
                 raise CloudSessionError("cloud session missing; sign in first")
-            try:
-                anonymous = self._send(None, method, normalized, json_body, params)
-            except httpx.HTTPError as exc:
-                raise CloudConnectionError(f"cloud unreachable: {exc}") from exc
-            return _to_cloud_response(anonymous)
-        try:
-            first = self._send(session, method, normalized, json_body, params)
-        except httpx.HTTPError as exc:
-            raise CloudConnectionError(f"cloud unreachable: {exc}") from exc
-        if first.status_code != 401:
+        first = self._send(session, method, normalized, json_body, params)
+        if first.status_code != 401 or session is None:
             return _to_cloud_response(first)
-        refreshed = self._refresh(session)
+        # 同一批 401 只轮换一次。其他请求复用轮换结果，但绝不能借新登录的账号重放。
+        with self._session_lock:
+            current = self._store.load()
+            if generation != self._login_generation or current is None:
+                raise CloudSessionError("cloud session changed; retry the request")
+            refreshed = self._refresh(session) if current is session else current
         if refreshed is None:
             raise CloudSessionError("cloud session expired; sign in again")
-        try:
-            second = self._send(refreshed, method, normalized, json_body, params)
-        except httpx.HTTPError as exc:
-            raise CloudConnectionError(f"cloud unreachable: {exc}") from exc
+        second = self._send(refreshed, method, normalized, json_body, params)
         if second.status_code == 401:
-            # 二次 401：凭证链已死，清理并显式报失效（不循环）
-            self._store.clear()
+            with self._session_lock:
+                if self._store.load() is refreshed:
+                    self._store.clear()
             raise CloudSessionError("cloud session expired; sign in again")
         return _to_cloud_response(second)
 
     # ── 内部 ──
+
+    def _post_with_refresh_cookie(self, path: str, session: CloudSession) -> httpx.Response:
+        client = self._get_client()
+        request = client.build_request(
+            "POST",
+            path,
+            cookies={REFRESH_COOKIE_NAME: session.refresh_cookie} if session.refresh_cookie else None,
+            headers={CLIENT_HEADER: self._settings.client_name},
+        )
+        return client.send(request)
 
     def _refresh(self, session: CloudSession) -> CloudSession | None:
         """旋转：成功则先落盘再返回；失败返回 None（调用方报失效）。"""
         if not session.refresh_cookie:
             return None
         try:
-            with self._new_client() as client:
-                response = client.post(
-                    "/api/v1/auth/refresh",
-                    cookies={REFRESH_COOKIE_NAME: session.refresh_cookie},
-                    headers={CLIENT_HEADER: self._settings.client_name},
-                )
+            response = self._post_with_refresh_cookie("/api/v1/auth/refresh", session)
         except httpx.HTTPError:
             logger.warning("[CloudConnector] refresh upstream unreachable")
             return None
@@ -223,30 +242,31 @@ class CloudConnectionService:
         path: str,
         json_body: dict[str, Any] | None,
         params: dict[str, Any] | None,
-    ):
+    ) -> httpx.Response:
         # session=None 即匿名 GET（公开目录面）：不带 Authorization，
         # 服务端对受保护路径自然回 401，由前端引导登录
         headers = {CLIENT_HEADER: self._settings.client_name}
         if session is not None:
             headers["Authorization"] = f"Bearer {session.access_token}"
-        with self._new_client() as client:
-            return client.request(
+        try:
+            return self._get_client().request(
                 method,
                 path,
                 json=json_body,
                 params=params,
                 headers=headers,
             )
+        except httpx.HTTPError as exc:
+            raise CloudConnectionError(f"cloud unreachable: {exc}") from exc
 
     def _default_client(self) -> httpx.Client:
         return httpx.Client(
             base_url=self._settings.base_url,
+            # HTTPX 默认会为直连和每个系统代理分别加载同一份根证书。
+            verify=httpx.create_ssl_context(),
             timeout=self._settings.request_timeout_seconds,
             follow_redirects=False,
         )
-
-    def _new_client(self):
-        return self._client_factory()
 
 
 # ── 模块级纯函数 ──

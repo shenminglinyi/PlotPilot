@@ -171,7 +171,11 @@ export class CloudSquareError extends Error {
   }
 }
 
-async function cloudGet<T>(path: string, params?: Record<string, string | number | undefined>): Promise<T> {
+async function cloudGet<T>(
+  path: string,
+  params?: Record<string, string | number | undefined>,
+  signal?: AbortSignal,
+): Promise<T> {
   const cleaned: Record<string, string | number> = {}
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v !== undefined && v !== null && v !== '') cleaned[k] = v
@@ -181,6 +185,7 @@ async function cloudGet<T>(path: string, params?: Record<string, string | number
     envelope = await fetchJson<CloudProxyEnvelope>('/api/v1/cloud/proxy', {
       method: 'POST',
       body: { method: 'GET', path, params: cleaned },
+      signal,
       timeoutMs: 30_000,
     })
   } catch (e) {
@@ -269,20 +274,22 @@ export interface SquareAssetQuery {
   limit?: number
 }
 
-export async function fetchSquareAssets(query: SquareAssetQuery = {}): Promise<SquareAssetList> {
+export async function fetchSquareAssets(query: SquareAssetQuery = {}, signal?: AbortSignal): Promise<SquareAssetList> {
   return cloudGet<SquareAssetList>('/api/v1/prompt-square/assets', {
     q: query.q,
     genre: query.genre,
     zone: query.zone,
     cursor: query.cursor,
     limit: query.limit ?? 24,
-  })
+  }, signal)
 }
 
-export async function fetchSquareAssetDetail(assetId: string): Promise<SquareAsset | null> {
+export async function fetchSquareAssetDetail(assetId: string, signal?: AbortSignal): Promise<SquareAsset | null> {
   // 详情响应是 {asset: {...}, viewer_tier}——服务端把资产包了一层
   const data = await cloudGet<{ asset?: SquareAsset }>(
     `/api/v1/prompt-square/assets/${encodeURIComponent(assetId)}`,
+    undefined,
+    signal,
   )
   return data.asset ?? null
 }
@@ -296,7 +303,7 @@ export interface SquareCommunityQuery {
   limit?: number
 }
 
-export async function fetchSquareCommunity(query: SquareCommunityQuery = {}): Promise<SquareCommunityList> {
+export async function fetchSquareCommunity(query: SquareCommunityQuery = {}, signal?: AbortSignal): Promise<SquareCommunityList> {
   return cloudGet<SquareCommunityList>('/api/v1/prompt-square/community/assets', {
     q: query.q,
     zone: query.zone,
@@ -304,19 +311,21 @@ export async function fetchSquareCommunity(query: SquareCommunityQuery = {}): Pr
     sort: query.sort ?? 'hot',
     cursor: query.cursor,
     limit: query.limit ?? 30,
-  })
+  }, signal)
 }
 
-export async function fetchSquareCommunityDetail(id: string): Promise<SquareCommunityAsset> {
+export async function fetchSquareCommunityDetail(id: string, signal?: AbortSignal): Promise<SquareCommunityAsset> {
   return cloudGet<SquareCommunityAsset>(
     `/api/v1/prompt-square/community/assets/${encodeURIComponent(id)}`,
+    undefined,
+    signal,
   )
 }
 
 // ── 热榜（云端需登录，匿名时上游 401 → CloudSquareError(auth)） ──
 
-export async function fetchHotNovels(limit = 20): Promise<HotNovelFeed> {
-  return cloudGet<HotNovelFeed>('/api/v1/prompt-square/hot-novels', { limit })
+export async function fetchHotNovels(limit = 20, signal?: AbortSignal): Promise<HotNovelFeed> {
+  return cloudGet<HotNovelFeed>('/api/v1/prompt-square/hot-novels', { limit }, signal)
 }
 
 // ── 社区互动（需登录） ──

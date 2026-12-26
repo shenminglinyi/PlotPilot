@@ -8,9 +8,10 @@
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from application.cloud.connection_service import (
@@ -23,7 +24,19 @@ from interfaces.api.dependencies import get_cloud_connection_service
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/cloud", tags=["cloud"])
+@asynccontextmanager
+async def _cloud_lifespan(app: FastAPI):
+    # 在并发请求进入前创建唯一的会话仓库。HTTP 连接池仍按需初始化。
+    service = get_cloud_connection_service()
+    try:
+        yield
+    finally:
+        service.close()
+        get_cloud_connection_service.cache_clear()
+
+
+# 连接器使用同步 HTTPX。普通 def 路由由 FastAPI 在线程池运行，避免阻塞其他 API。
+router = APIRouter(prefix="/cloud", tags=["cloud"], lifespan=_cloud_lifespan)
 
 
 def _assert_loopback_client(request: Request) -> None:
@@ -49,7 +62,7 @@ class CloudProxyResponse(BaseModel):
 
 
 @router.get("/session")
-async def cloud_session_status(
+def cloud_session_status(
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
 ):
@@ -57,7 +70,7 @@ async def cloud_session_status(
 
 
 @router.post("/session")
-async def cloud_session_login(
+def cloud_session_login(
     body: CloudLoginRequest,
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
@@ -70,7 +83,7 @@ async def cloud_session_login(
 
 
 @router.delete("/session")
-async def cloud_session_logout(
+def cloud_session_logout(
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
 ):
@@ -88,7 +101,7 @@ class CloudProxyRequest(BaseModel):
 
 
 @router.post("/proxy")
-async def cloud_proxy(
+def cloud_proxy(
     payload: CloudProxyRequest,
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),

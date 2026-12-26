@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier, Event
 
 import httpx
 import pytest
@@ -282,3 +284,82 @@ def test_logout_clears_local_session(
     assert result == {"logged_in": False}
     assert not session_file.exists()
     assert connector.status() == {"logged_in": False}
+
+
+def test_pool_reuses_connections_without_replaying_cookies(session_file: Path):
+    clients = []
+    requests = []
+
+    def handler(request: httpx.Request):
+        requests.append(request)
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(
+                200, json={"access_token": "first"},
+                headers={"set-cookie": "pp_refresh=secret; Path=/; Secure"},
+            )
+        return httpx.Response(200, json={}, headers={"set-cookie": "other=private; Path=/"})
+
+    def factory():
+        client = httpx.Client(base_url=BASE, transport=httpx.MockTransport(handler))
+        clients.append(client)
+        return client
+
+    connector = CloudConnectionService(CloudSettings(), CloudSessionStore(session_file), client_factory=factory)
+    assert connector.status() == {"logged_in": False}
+    assert not clients
+    connector.login("alice", "pw")
+    connector.request("GET", "/api/v1/prompt-square/assets")
+    connector.logout()
+    connector.request("GET", "/api/v1/prompt-square/genres")
+    connector.close()
+
+    assert len(clients) == 1 and clients[0].is_closed
+    assert [r.headers.get("cookie") for r in requests] == [None, None, "pp_refresh=secret", None]
+    assert "authorization" not in requests[-1].headers
+
+
+def test_parallel_401s_rotate_the_same_cookie_once(service):
+    connector, cloud = service
+    connector._store.save(CloudSession("stale-token", "cookie-v1", username="alice"))
+    both_sent = Barrier(2, timeout=5)
+    original = cloud.handler
+
+    def handler(request: httpx.Request):
+        if request.headers.get("authorization") == "Bearer stale-token":
+            both_sent.wait()
+        return original(request)
+
+    cloud.handler = handler
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        calls = [pool.submit(connector.request, "GET", "/api/v1/social/notifications") for _ in range(2)]
+        assert all(call.result().ok for call in calls)
+    assert cloud.refresh_calls == 1
+    assert [r["cookie"] for r in cloud.requests if r["path"].endswith("/refresh")] == ["pp_refresh=cookie-v1"]
+
+
+def test_delayed_401_cannot_replay_write_as_another_user(service):
+    connector, cloud = service
+    connector.login("alice", "pw")
+    sent, release = Event(), Event()
+    original = cloud.handler
+    attempts = []
+
+    def handler(request: httpx.Request):
+        if request.url.path == "/api/v1/social/notifications":
+            attempts.append(request.headers.get("authorization"))
+            sent.set()
+            assert release.wait(5)
+            return httpx.Response(401)
+        return original(request)
+
+    cloud.handler = handler
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        call = pool.submit(connector.request, "POST", "/api/v1/social/notifications")
+        assert sent.wait(5)
+        connector.login("bob", "pw")
+        release.set()
+        with pytest.raises(CloudSessionError):
+            call.result()
+    assert cloud.refresh_calls == 0
+    assert connector.status()["username"] == "bob"
+    assert attempts == ["Bearer access-1"]
