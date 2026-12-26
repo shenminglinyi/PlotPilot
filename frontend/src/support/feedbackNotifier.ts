@@ -2,6 +2,7 @@ import { h } from 'vue'
 import type { AxiosError } from 'axios'
 import { NButton, NCollapse, NCollapseItem, NSpace } from 'naive-ui'
 import { createDiscreteApi } from 'naive-ui'
+import { uiProviderProps } from '../design/naiveTheme'
 
 import type { FeedbackIncidentPayload } from './feedbackIncident'
 import {
@@ -30,6 +31,7 @@ let _axiosAggBuffer: FeedbackIncidentPayload[] = []
 let _axiosAggTimer: ReturnType<typeof setTimeout> | null = null
 
 const { notification } = createDiscreteApi(['notification'], {
+  configProviderProps: uiProviderProps,
   notificationProviderProps: {
     placement: 'bottom-right',
   },
@@ -288,17 +290,17 @@ function showAggregatedFeedbackNotification(
   notification.create({
     title: merged.summary,
     description: () =>
-      h('div', { style: 'line-height: 1.5;' }, [
+      h('div', { style: 'line-height: var(--line-height-ui);' }, [
         h(
           'div',
-          { style: 'font-size:13px;color:var(--n-title-text-color,inherit);opacity:0.88;margin-bottom:6px;' },
+          { style: 'font-size:var(--font-size-label);color:var(--n-title-text-color,inherit);opacity:0.88;margin-bottom:6px;' },
           '常为反向代理不可用、后端进程重启或未监听端口。可先确认本地 API 是否正常，再按需导出诊断。',
         ),
         h(
           'div',
           {
             style:
-              'font-size:11px;font-family:ui-monospace,Menlo,Consolas,monospace;opacity:.75;word-break:break-all;',
+              'font-size:var(--font-size-caption);font-family:var(--font-mono);opacity:.75;word-break:break-all;',
           },
           previewLine,
         ),
@@ -339,8 +341,8 @@ function showAggregatedFeedbackNotification(
                               'pre',
                               {
                                 style:
-                                  'margin:8px 0 2px;font-size:11px;line-height:1.45;white-space:pre-wrap;' +
-                                  'word-break:break-word;max-height:200px;overflow:auto;font-family:ui-monospace,Menlo,Consolas,monospace;' +
+                                  'margin:8px 0 2px;font-size:var(--font-size-caption);line-height:var(--line-height-title);white-space:pre-wrap;' +
+                                  'word-break:break-word;max-height:200px;overflow:auto;font-family:var(--font-mono);' +
                                   'background:rgba(0,0,0,0.04);padding:10px;border-radius:8px;',
                               },
                               collapseDetailSnippet(p),
@@ -361,7 +363,7 @@ function showAggregatedFeedbackNotification(
 function footnotePreferMedia(preferDl: boolean) {
   return h(
     'div',
-    { style: 'font-size:11px;line-height:1.45;color:var(--n-text-color,inherit);opacity:0.55;' },
+    { style: 'font-size:var(--font-size-caption);line-height:var(--line-height-title);color:var(--n-text-color,inherit);opacity:0.55;' },
     preferDl ? '条目较多时建议导出文件；短错误可直接复制全文。导出含后端附录。' : '可直接复制全文；结构化数据用「复制 JSON」。',
   )
 }
@@ -393,7 +395,7 @@ function NTagMuted(codes: string) {
     'span',
     {
       style:
-        'display:inline-block;margin-top:8px;font-size:10px;font-weight:600;letter-spacing:0.04em;' +
+        'display:inline-block;margin-top:8px;font-size:var(--font-size-caption);font-weight:var(--font-weight-strong);letter-spacing:var(--tracking-label);' +
         'padding:3px 8px;border-radius:999px;' +
         'background:rgba(239,68,68,0.12);color:#b91c1c;',
     },

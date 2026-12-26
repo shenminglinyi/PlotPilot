@@ -121,14 +121,14 @@ onMounted(() => {
 }
 .fs-hint {
   display: block;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   margin-bottom: 8px;
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 .clue-text {
   margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-primary);
 }
 </style>

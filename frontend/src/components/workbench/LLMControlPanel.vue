@@ -1,1022 +1,425 @@
 <template>
   <div class="llm-panel">
-    <header class="llm-header">
-      <div class="llm-header-main">
-        <div class="llm-title-row">
-          <h3 class="llm-title">LLM 控制台</h3>
-          <n-tag size="small" round :bordered="false">Provider Control</n-tag>
-        </div>
-        <p class="llm-lead">
-          一个面板统一管理 <strong>OpenAI / Claude / Gemini</strong> 与所有
-          <strong>OpenAI / Claude / Gemini 兼容网关</strong>。
-          国产模型优先走 <strong>OpenAI 兼容</strong> 模式接入。
-        </p>
-        <n-space :size="8" wrap>
-          <n-tag size="small" type="info" round>
-            运行中：{{ runtimeLabel }}
-          </n-tag>
-          <n-tag v-if="panelData?.runtime?.model" size="small" round>
-            模型 {{ panelData?.runtime?.model }}
-          </n-tag>
-          <n-tag v-if="panelData?.runtime?.protocol" size="small" round>
-            协议 {{ panelData?.runtime?.protocol }}
-          </n-tag>
-        </n-space>
-      </div>
-      <n-space :size="8" align="center">
-        <n-button size="small" secondary :loading="loading" @click="loadPanel">刷新</n-button>
-        <n-button size="small" type="primary" :loading="saving" @click="saveAll">保存配置</n-button>
-      </n-space>
-    </header>
-
-    <n-alert v-if="panelData?.runtime?.using_mock" type="warning" :show-icon="true" class="llm-alert">
-      {{ panelData?.runtime?.reason || '当前未配置可用模型，AI 生成请求将直接报错。请在下方配置 API Key 并激活。' }}
-    </n-alert>
-
-    <section v-if="panelData && quickImportPresets.length" class="llm-preset-strip">
-      <div class="llm-preset-strip-head">
-        <div>
-          <div class="llm-preset-strip-title">导入厂商预设</div>
-          <div class="llm-preset-strip-desc">一键生成常用厂商配置草稿，再填 Key 即可测试。</div>
-        </div>
-      </div>
-      <div class="llm-preset-grid">
-        <button
-          v-for="preset in quickImportPresets"
-          :key="preset.key"
-          type="button"
-          class="llm-preset-card"
-          @click="importPresetShortcut(preset.key)"
-        >
-          <span class="llm-preset-card-head">
-            <span class="llm-preset-card-title">{{ preset.label }}</span>
-            <span class="llm-preset-card-protocol">{{ preset.protocol }}</span>
-          </span>
-          <span class="llm-preset-card-model">{{ preset.default_model || '自定义模型' }}</span>
-          <span class="llm-preset-card-url">{{ preset.default_base_url || '兼容网关 / 自定义 Base URL' }}</span>
-        </button>
-      </div>
-    </section>
-
-    <div v-if="panelData && panelData.config" class="llm-layout">
-      <aside class="llm-sidebar">
-        <div class="llm-sidebar-head">
-          <div>
-            <div class="llm-sidebar-title">配置档案</div>
-            <div class="llm-sidebar-desc">可保存多组 endpoint，随时切换。</div>
-          </div>
-          <n-button size="tiny" secondary @click="addProfile">新增</n-button>
-        </div>
-
-        <div ref="sidebarListRef" class="llm-profile-list" @scroll="saveUiState">
-          <button
-            v-for="profile in panelData.config?.profiles || []"
-            :key="profile.id"
-            type="button"
-            class="llm-profile-item"
-            :class="{
-              'is-active': profile.id === panelData.config?.active_profile_id,
-              'is-selected': profile.id === selectedProfileId,
-            }"
-            @click="selectProfile(profile.id)"
-          >
-            <div class="llm-profile-name-row">
-              <span class="llm-profile-name">{{ profile.name }}</span>
-              <n-tag v-if="profile.id === panelData.config?.active_profile_id" size="tiny" type="success" round>
-                启用中
-              </n-tag>
-            </div>
-            <div class="llm-profile-meta">
-              <span>{{ profile.protocol }}</span>
-              <span v-if="profile.model">· {{ profile.model }}</span>
-            </div>
-          </button>
-        </div>
-      </aside>
-
-      <section v-if="selectedProfile" ref="editorRef" class="llm-editor" @scroll="saveUiState">
-        <n-card size="small" :bordered="false" class="llm-card">
-          <template #header>
-            <div class="llm-card-head">
-              <div>
-                <div class="llm-card-title">{{ selectedProfile.name }}</div>
-                <div class="llm-card-desc">协议、网关、模型、默认参数与高级透传参数。</div>
-              </div>
-              <n-space :size="8">
-                <n-button size="small" secondary @click="duplicateSelected">复制</n-button>
-                <n-button
-                  size="small"
-                  secondary
-                  type="error"
-                  :disabled="(panelData.config?.profiles || []).length <= 1"
-                  @click="removeSelected"
-                >
-                  删除
-                </n-button>
-                <n-button size="small" secondary :loading="testing" @click="testSelected">测试连接</n-button>
-                <n-button size="small" type="primary" ghost :loading="saving" @click="activateSelected">设为启用</n-button>
-              </n-space>
-            </div>
-          </template>
-
-          <div class="llm-form-grid">
-            <div class="llm-field span-2">
-              <label class="llm-label">预设</label>
-              <div class="llm-field-row">
-                <n-select
-                  v-model:value="selectedProfile.preset_key"
-                  :options="presetOptions"
-                  placeholder="选择预设"
-                  filterable
-                />
-                <n-button secondary @click="applyPresetToSelected">应用预设</n-button>
-              </div>
-              <n-text depth="3" style="font-size: 12px">{{ selectedPreset?.description || '可先套预设，再微调 endpoint。' }}</n-text>
-            </div>
-
-            <div class="llm-field">
-              <label class="llm-label">配置名称</label>
-              <n-input v-model:value="selectedProfile.name" placeholder="例如：DeepSeek 生产网关" />
-            </div>
-
-            <div class="llm-field">
-              <label class="llm-label">协议</label>
-              <n-select v-model:value="selectedProfile.protocol" :options="protocolOptions" />
-            </div>
-
-            <div class="llm-field span-2">
-              <label class="llm-label">Base URL</label>
-              <n-input v-model:value="selectedProfile.base_url" placeholder="可填官方地址，也可填兼容网关地址" />
-            </div>
-
-            <div class="llm-field span-2">
-              <label class="llm-label">API Key</label>
-              <n-input
-                v-model:value="selectedProfile.api_key"
-                type="password"
-                show-password-on="click"
-                placeholder="本地保存；仅用于当前项目"
-              />
-            </div>
-
-            <div class="llm-field span-2">
-              <label class="llm-label">模型名</label>
-              <div class="llm-model-row">
-                <n-auto-complete
-                  v-model:value="selectedProfile.model"
-                  :options="fetchedModelOptions"
-                  placeholder="填写所用网关文档中的模型 ID（本处不预设具体名称）"
-                  clearable
-                  style="flex: 1"
-                />
-                <n-button
-                  secondary
-                  size="small"
-                  :loading="fetchingModels"
-                  :disabled="!selectedProfile.api_key"
-                  @click="handleFetchModels"
-                >
-                  拉取模型
-                </n-button>
-              </div>
-              <n-text v-if="fetchedModels.length > 0" depth="3" style="font-size: 11px">
-                已拉取 {{ fetchedModels.length }} 个模型，可输入过滤或直接选择
-              </n-text>
-            </div>
-
-            <div class="llm-field">
-              <label class="llm-label">默认 temperature</label>
-              <n-input-number v-model:value="selectedProfile.temperature" :min="0" :max="2" :step="0.1" style="width: 100%" />
-            </div>
-
-            <div class="llm-field">
-              <label class="llm-label">默认 max_tokens</label>
-              <n-input-number v-model:value="selectedProfile.max_tokens" :min="1" :step="256" style="width: 100%" />
-            </div>
-
-            <div class="llm-field">
-              <label class="llm-label">超时（秒）</label>
-              <n-input-number v-model:value="selectedProfile.timeout_seconds" :min="1" :step="10" style="width: 100%" />
-            </div>
-
-            <div v-if="selectedProfile.protocol === 'openai'" class="llm-field span-2">
-              <label class="llm-label">使用旧协议（Chat Completions）</label>
-              <n-switch v-model:value="selectedProfile.use_legacy_chat_completions" />
-              <n-text depth="3" style="font-size: 12px">
-                关闭时走 Responses API（默认）；部分国产网关不支持新协议时请开启。
-              </n-text>
-            </div>
-
-            <div class="llm-field span-2">
-              <label class="llm-label">备注</label>
-              <n-input v-model:value="selectedProfile.notes" type="textarea" :autosize="{ minRows: 2, maxRows: 4 }" placeholder="例如：公司网关、测试环境、带 reasoning 参数" />
-            </div>
-          </div>
-
-          <n-collapse class="llm-advanced">
-            <n-collapse-item name="advanced" title="高级透传参数（兼容国产模型关键入口）">
-              <div class="llm-form-grid">
-                <div class="llm-field span-2">
-                  <label class="llm-label">extra_headers（JSON）</label>
-                  <n-input v-model:value="extraHeadersText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }" placeholder='{"x-foo": "bar"}' />
-                </div>
-                <div class="llm-field span-2">
-                  <label class="llm-label">extra_query（JSON）</label>
-                  <n-input v-model:value="extraQueryText" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }" placeholder='{"api-version": "2024-10-21"}' />
-                </div>
-                <div class="llm-field span-2">
-                  <label class="llm-label">extra_body（JSON）</label>
-                  <n-input v-model:value="extraBodyText" type="textarea" :autosize="{ minRows: 5, maxRows: 12 }" placeholder='{"reasoning_effort": "medium"}' />
-                </div>
-              </div>
-              <n-alert type="info" :show-icon="false" class="llm-tip">
-                这里用于兼容特殊网关：如 <code>reasoning_effort</code>、<code>top_p</code>、厂商专属开关、额外 header / query。
-                若使用带「思考链」的模型，请确认网关会把推理与正文分离；否则正文里可能出现推理片段，可换用标准聊天模型或更新到最新版本（服务端会自动剥离常见
-                <code>think</code>、<code>redacted_reasoning</code> 等标签）。
-              </n-alert>
-            </n-collapse-item>
-          </n-collapse>
-        </n-card>
-      </section>
+    <div v-if="loading" class="state" role="status"><n-spin size="small" />正在读取模型配置…</div>
+    <div v-else-if="loadError" class="state" role="alert">
+      {{ loadError }} <n-button size="small" @click="load">重试</n-button>
     </div>
+    <div v-else-if="saved && draft && current" class="layout">
+      <section class="card editor">
+        <header>
+          <h3><n-icon><HardwareChipOutline /></n-icon>模型配置</h3>
+          <div class="switcher" role="group" aria-label="模型使用方式">
+            <button type="button" :aria-pressed="!independent" :disabled="busy" @click="setMode(false)">共用一个模型</button>
+            <button type="button" :aria-pressed="independent" :disabled="busy" @click="setMode(true)">按任务设置</button>
+          </div>
+        </header>
+        <nav v-if="independent" class="role-tabs" aria-label="选择任务">
+          <button v-for="role in roles" :key="role.name" type="button"
+            :aria-pressed="current.id === role.id" :disabled="busy" @click="select(role.id)">
+            {{ role.name }}
+          </button>
+        </nav>
+        <p class="hint">{{ hint }}</p>
 
-    <n-empty v-else description="加载 LLM 配置中…" class="llm-empty" />
+        <div class="profile-head">
+          <strong>{{ current.name || '未命名配置' }}</strong>
+          <n-button size="small" text :disabled="busy" @click="addProfile(true)">
+            <template #icon><n-icon><CopyOutline /></n-icon></template>复制
+          </n-button>
+          <n-popconfirm v-if="!task && !isMain" @positive-click="removeProfile">
+            <template #trigger><n-button size="small" text type="error" :disabled="busy">删除</n-button></template>
+            从草稿移除「{{ current.name }}」？保存后生效。
+          </n-popconfirm>
+        </div>
+
+        <EndpointGrid :key="current.id" :model-value="current" :presets="saved.presets"
+          :busy="busy" :task="task" :models="models" :can-fetch="hasKey"
+          :fetching="action === 'fetch'" @fetch="fetchModels" />
+        <div class="advanced" :inert="busy">
+          <InferenceCollapse :key="current.id" v-model:temperature="current.temperature"
+            v-model:max-tokens="current.max_tokens" v-model:timeout-seconds="current.timeout_seconds" />
+          <details :key="'extras-' + current.id">
+            <summary>档案名称、备注与高级参数</summary>
+            <div class="extra-fields">
+              <label v-if="!task">档案名称<n-input v-model:value="current.name" /></label>
+              <label>备注<n-input v-model:value="current.notes" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }" /></label>
+              <label v-for="field in extraFields" :key="field">{{ field }} · JSON
+                <n-input v-model:value="current.json[field]" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" />
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="actions">
+          <n-alert v-if="feedback" :type="feedback.type" :show-icon="false" role="status">{{ feedback.text }}</n-alert>
+          <footer>
+            <n-button :loading="action === 'test'" :disabled="busy || !hasKey || !current.model.trim()" @click="test">
+              <template #icon><n-icon><PulseOutline /></n-icon></template>测试连接
+            </n-button>
+            <span class="spacer" />
+            <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
+            <n-button v-if="!isMain && !task" secondary :disabled="busy || !dirty" @click="save(false)">仅保存</n-button>
+            <n-button type="primary" :loading="action === 'save'"
+              :disabled="busy || (!dirty && (isMain || task))" @click="save(!isMain && !task)">
+              {{ !isMain && !task ? '保存并启用' : independent ? '保存全部配置' : '保存配置' }}
+            </n-button>
+          </footer>
+        </div>
+      </section>
+
+      <aside>
+        <section class="card active-model">
+          <header>
+            <h3><n-icon><LayersOutline /></n-icon>当前模型</h3>
+            <n-button text size="small" :disabled="busy || dirty" @click="load">
+              <template #icon><n-icon><RefreshOutline /></n-icon></template>刷新
+            </n-button>
+          </header>
+          <p v-if="saved.runtime.using_mock" class="hint">填好 API Key 和模型 ID，测试后保存即可使用。</p>
+          <template v-else>
+            <strong>{{ saved.runtime.model }}</strong>
+            <p>{{ savedPreset }} · {{ apiLabel(saved.runtime.api_id || saved.runtime.protocol || '') }}</p>
+          </template>
+          <div class="meta">
+            {{ saved.config.endpoint_mode === 'independent' ? '按任务设置' : '共用一个模型' }}
+            <span v-if="dirty">有未保存的更改</span>
+          </div>
+        </section>
+        <section class="card profiles">
+          <header>
+            <h3>配置档案</h3>
+            <n-button text type="primary" size="small" :disabled="busy" @click="addProfile(false)">
+              <template #icon><n-icon><AddOutline /></n-icon></template>新增
+            </n-button>
+          </header>
+          <div class="profile-list">
+            <button v-for="p in alternatives" :key="p.id" type="button" class="profile"
+              :aria-pressed="current.id === p.id" :disabled="busy" @click="select(p.id)">
+              <span>
+                <strong>{{ p.name || '未命名配置' }}</strong>
+                <small v-if="p.id === saved.config.active_profile_id">主力</small>
+                <small v-else-if="!saved.config.profiles.some(item => item.id === p.id)">草稿</small>
+              </span>
+              <span>{{ p.model || '未填写模型 ID' }}</span>
+            </button>
+          </div>
+        </section>
+        <p class="local-note"><n-icon><LockClosedOutline /></n-icon>配置保存在本机。测试连接不会切换当前模型。</p>
+      </aside>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
-  llmControlApi,
-  type LLMControlConfig,
-  type LLMControlPanelData,
-  type LLMPreset,
-  type LLMProfile,
-  type LLMProtocol,
-  type LLMRuntimeSummary,
-  type ModelItem,
-} from '../../api/llmControl'
-import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/constants/llm'
-import { readStorageJson, writeStorageJson } from '@/utils/storage'
-import { formatApiError } from '../../utils/apiError'
-
-interface Props {
-  scrollStateKey?: string
-}
-
-interface PanelUiState {
-  selectedProfileId?: string
-  editorTop?: number
-  sidebarTop?: number
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  scrollStateKey: '',
-})
-
-const emit = defineEmits<{
-  'panel-updated': [data: LLMControlPanelData]
-}>()
+  Plus as AddOutline,
+  Copy as CopyOutline,
+  Processor as HardwareChipOutline,
+  Layers as LayersOutline,
+  Padlock as LockClosedOutline,
+  Activity as PulseOutline,
+  Refresh as RefreshOutline,
+} from '@/components/icons'
+import { llmControlApi, type LLMControlPanelData, type ModelItem } from '@/api/llmControl'
+import { formatApiError } from '@/utils/apiError'
+import EndpointGrid from '../settings/sections/EngineMatrixEndpointGrid.vue'
+import InferenceCollapse from '../settings/sections/EngineMatrixInferenceCollapse.vue'
+import {
+  apiLabel, createProfile, extraFields, matchPreset, taskNames, toDraft, toProfile,
+  type DraftConfig, type ProfileDraft,
+} from './llmProfiles'
 
 const message = useMessage()
-
-const panelData = ref<LLMControlPanelData | null>(null)
+const saved = ref<LLMControlPanelData>()
+const draft = ref<DraftConfig>()
+const initial = ref('')
+const selectedId = ref('')
 const loading = ref(false)
-const saving = ref(false)
-const testing = ref(false)
-const fetchingModels = ref(false)
-const fetchedModels = ref<ModelItem[]>([])
-const selectedProfileId = ref('')
-const extraHeadersText = ref('{}')
-const extraQueryText = ref('{}')
-const extraBodyText = ref('{}')
-const editorRef = ref<HTMLElement | null>(null)
-const sidebarListRef = ref<HTMLElement | null>(null)
-
-const protocolOptions = [
-  { label: 'OpenAI 兼容', value: 'openai' },
-  { label: 'Anthropic / Claude 兼容', value: 'anthropic' },
-  { label: 'Gemini', value: 'gemini' },
-]
-
-const presetOptions = computed(() =>
-  (panelData.value?.presets || []).map((preset) => ({
-    label: preset.label,
-    value: preset.key,
-  }))
-)
-
-const quickImportPresets = computed(() =>
-  (panelData.value?.presets || []).filter((preset) => preset.key !== 'custom-openai-compatible')
-)
-
-const selectedProfile = computed(() =>
-  panelData.value?.config?.profiles.find((profile) => profile.id === selectedProfileId.value) || null
-)
-
-const selectedPreset = computed<LLMPreset | null>(() => {
-  if (!selectedProfile.value || !panelData.value) return null
-  return panelData.value.presets.find((preset) => preset.key === selectedProfile.value?.preset_key) || null
+const loadError = ref('')
+const action = ref<'fetch' | 'test' | 'save' | ''>('')
+const busy = computed(() => Boolean(action.value))
+const feedback = ref<{ type: 'success' | 'warning' | 'error', text: string }>()
+const models = ref<ModelItem[]>([])
+const independent = computed(() => draft.value?.endpoint_mode === 'independent')
+const dirty = computed(() => JSON.stringify(draft.value) !== initial.value)
+const main = computed(() => draft.value?.profiles.find(p => p.id === draft.value?.active_profile_id))
+const current = computed(() => draft.value?.profiles.find(p => p.id === selectedId.value))
+const isMain = computed(() => current.value?.id === main.value?.id)
+const taskIds = ref<string[]>([])
+const task = computed(() => taskIds.value.includes(selectedId.value))
+const hasKey = computed(() => {
+  const profile = current.value
+  const primary = main.value
+  if (!profile || !primary) return false
+  if (profile.api_key.trim()) return true
+  return task.value && primary.protocol === profile.protocol && Boolean(primary.api_key.trim())
+    && (!profile.base_url.trim() || profile.base_url.trim() === primary.base_url.trim())
+})
+const alternatives = computed(() => draft.value?.profiles.filter(p => !taskIds.value.includes(p.id)) ?? [])
+const savedPreset = computed(() => {
+  const data = saved.value
+  const profile = data?.config.profiles.find(p => p.id === data.config.active_profile_id)
+  return profile && data ? matchPreset(profile, data.presets)?.label || '自定义网关' : ''
+})
+const roles = computed(() => [
+  { name: '主力模型', id: main.value?.id ?? '' },
+  ...taskNames.map((name, i) => ({ name, id: taskIds.value[i] ?? '' })),
+])
+const hint = computed(() => {
+  if (task.value) return current.value?.name === '经济模型'
+    ? '用于批量处理等轻量任务。模型 ID 留空时使用主力模型。'
+    : '用于知识图谱抽取。模型 ID 留空时使用主力模型。'
+  if (!isMain.value) return '正在编辑备用档案。保存并启用后，它将成为主力模型。'
+  return independent.value ? '主力模型负责写作、分析与规划。' : '写作、分析、规划和知识抽取都使用这个模型。'
 })
 
-const runtimeLabel = computed(() => {
-  const runtime = panelData.value?.runtime
-  if (!runtime) return '未加载'
-  if (runtime.using_mock) return '未配置'
-  return runtime.active_profile_name || '已配置'
-})
-
-const fetchedModelOptions = computed(() =>
-  fetchedModels.value.map((m) => ({
-    label: m.id,
-    value: m.id,
-  }))
-)
-
-async function handleFetchModels() {
-  if (!selectedProfile.value) return
-  fetchingModels.value = true
-  fetchedModels.value = []
-  try {
-    const result = await llmControlApi.fetchModels({
-      protocol: selectedProfile.value.protocol,
-      base_url: selectedProfile.value.base_url,
-      api_key: selectedProfile.value.api_key,
-    })
-    if (result.success && result.items.length > 0) {
-      fetchedModels.value = result.items
-      message.success(`成功拉取 ${result.count} 个模型`)
-    } else {
-      message.warning('未获取到可用模型列表')
-    }
-  } catch (error: unknown) {
-    message.error(`模型列表拉取失败：${formatApiError(error, '拉取失败')}`)
-  } finally {
-    fetchingModels.value = false
-  }
+function syncRoles(config: DraftConfig) {
+  const primary = config.profiles.find(p => p.id === config.active_profile_id)
+  taskIds.value = taskNames.map((name, index) => {
+    const existing = config.profiles.find(p => p !== primary && p.name === name)
+    if (existing) return existing.id
+    if (config.endpoint_mode !== 'independent') return ''
+    const role = createProfile(name, primary?.protocol)
+    role.temperature = index === 0 ? 0.5 : 0.3
+    config.profiles.push(role)
+    return role.id
+  })
 }
 
-function getUiStateStorageKey(): string {
-  return props.scrollStateKey ? `plotpilot.llm-panel.ui.${props.scrollStateKey}` : ''
+function restore() {
+  const data = saved.value
+  if (!data) return
+  const config = { ...data.config, profiles: data.config.profiles.map(toDraft) }
+  syncRoles(config)
+  draft.value = config
+  initial.value = JSON.stringify(config)
+  select(config.active_profile_id || config.profiles[0]?.id || '')
 }
 
-function readUiState(): PanelUiState {
-  const key = getUiStateStorageKey()
-  if (!key) return {}
-  return readStorageJson<PanelUiState>(key, {}, 'session')
-}
-
-function saveUiState() {
-  const key = getUiStateStorageKey()
-  if (!key) return
-  const payload: PanelUiState = {
-    selectedProfileId: selectedProfileId.value || undefined,
-    editorTop: editorRef.value?.scrollTop || 0,
-    sidebarTop: sidebarListRef.value?.scrollTop || 0,
-  }
-  writeStorageJson(key, payload, 'session')
-}
-
-function restoreUiState() {
-  const state = readUiState()
-  if (editorRef.value && typeof state.editorTop === 'number') {
-    editorRef.value.scrollTop = state.editorTop
-  }
-  if (sidebarListRef.value && typeof state.sidebarTop === 'number') {
-    sidebarListRef.value.scrollTop = state.sidebarTop
-  }
-}
-
-function deepClone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
-
-function prettyJson(value: Record<string, unknown>): string {
-  return JSON.stringify(value || {}, null, 2)
-}
-
-function newProfileId(): string {
-  return globalThis.crypto?.randomUUID?.() || `profile-${Date.now()}`
-}
-
-function buildProfileFromPreset(preset?: LLMPreset): LLMProfile {
-  return {
-    id: newProfileId(),
-    name: preset?.label || '新配置',
-    preset_key: preset?.key || 'custom-openai-compatible',
-    protocol: (preset?.protocol || 'openai') as LLMProtocol,
-    base_url: preset?.default_base_url || '',
-    api_key: '',
-    model: preset?.default_model || '',
-    temperature: 0.7,
-    max_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
-    timeout_seconds: 300,
-    extra_headers: {},
-    extra_query: {},
-    extra_body: {},
-    notes: '',
-    use_legacy_chat_completions: false,
-  }
-}
-
-function defaultRuntimeSummary(): LLMRuntimeSummary {
-  return {
-    source: 'mock',
-    active_profile_id: null,
-    active_profile_name: null,
-    protocol: null,
-    model: null,
-    base_url: null,
-    using_mock: true,
-    reason: '尚未加载或未返回运行时摘要',
-  }
-}
-
-/**
- * 兼容代理/网关返回的 `{ data: { config, ... } }`，并补全缺失字段，避免访问 `config.active_profile_id` 时报错。
- */
-function normalizePanelData(raw: unknown): LLMControlPanelData {
-  let root: Record<string, unknown> =
-    raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
-
-  const wrapped = root.data
-  if (
-    wrapped &&
-    typeof wrapped === 'object' &&
-    'config' in (wrapped as object) &&
-    !('config' in root)
-  ) {
-    root = { ...(wrapped as Record<string, unknown>) }
-  }
-
-  const cfgIn = root.config
-  const cfgObj =
-    cfgIn && typeof cfgIn === 'object'
-      ? (cfgIn as Record<string, unknown>)
-      : { version: 1, active_profile_id: null, profiles: [] }
-
-  let profiles: LLMProfile[] = Array.isArray(cfgObj.profiles)
-    ? (cfgObj.profiles as LLMProfile[]).filter(
-        (p) => p && typeof p === 'object' && typeof p.id === 'string',
-      )
-    : []
-
-  if (!profiles.length) {
-    profiles = [buildProfileFromPreset(undefined)]
-  }
-
-  let activeId =
-    typeof cfgObj.active_profile_id === 'string' ? cfgObj.active_profile_id : null
-  if (!activeId || !profiles.some((p) => p.id === activeId)) {
-    activeId = profiles[0]?.id ?? null
-  }
-
-  const config: LLMControlConfig = {
-    version: typeof cfgObj.version === 'number' ? cfgObj.version : 1,
-    active_profile_id: activeId,
-    profiles,
-  }
-
-  const presets: LLMPreset[] = Array.isArray(root.presets)
-    ? (root.presets as LLMPreset[])
-    : []
-
-  const rtIn = root.runtime
-  const runtime: LLMRuntimeSummary =
-    rtIn && typeof rtIn === 'object'
-      ? { ...defaultRuntimeSummary(), ...(rtIn as Partial<LLMRuntimeSummary>) }
-      : defaultRuntimeSummary()
-
-  return { config, presets, runtime }
-}
-
-function uniqueProfileName(baseName: string): string {
-  const normalized = baseName.trim() || '新配置'
-  const names = new Set((panelData.value?.config?.profiles || []).map((profile) => profile.name))
-  if (!names.has(normalized)) return normalized
-  let index = 2
-  while (names.has(`${normalized} ${index}`)) {
-    index += 1
-  }
-  return `${normalized} ${index}`
-}
-
-function syncJsonEditors() {
-  extraHeadersText.value = prettyJson((selectedProfile.value?.extra_headers || {}) as Record<string, unknown>)
-  extraQueryText.value = prettyJson((selectedProfile.value?.extra_query || {}) as Record<string, unknown>)
-  extraBodyText.value = prettyJson((selectedProfile.value?.extra_body || {}) as Record<string, unknown>)
-}
-
-function parseJsonObject(label: string, text: string): Record<string, unknown> {
-  if (!text.trim()) return {}
-  try {
-    const parsed = JSON.parse(text)
-    if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-      throw new Error(`${label} 必须是 JSON 对象`)
-    }
-    return parsed as Record<string, unknown>
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : 'JSON 解析失败'
-    throw new Error(`${label} 格式错误：${reason}`)
-  }
-}
-
-function commitAdvancedEditors() {
-  if (!selectedProfile.value) return
-  selectedProfile.value.extra_headers = parseJsonObject('extra_headers', extraHeadersText.value) as Record<string, string>
-  selectedProfile.value.extra_query = parseJsonObject('extra_query', extraQueryText.value)
-  selectedProfile.value.extra_body = parseJsonObject('extra_body', extraBodyText.value)
-}
-
-async function loadPanel() {
+async function load() {
   loading.value = true
+  loadError.value = ''
   try {
-    const raw = await llmControlApi.getPanel()
-    const data = normalizePanelData(raw)
-    panelData.value = deepClone(data)
-    const persistedState = readUiState()
-    const preferredId = persistedState.selectedProfileId || selectedProfileId.value
-    const candidateId = preferredId && data.config.profiles.some((profile) => profile.id === preferredId)
-      ? preferredId
-      : data.config.active_profile_id || data.config.profiles[0]?.id || ''
-    selectedProfileId.value = candidateId
-    syncJsonEditors()
-    emit('panel-updated', deepClone(data))
-    await nextTick()
-    restoreUiState()
+    const data = await llmControlApi.getPanel()
+    if (!data?.config?.profiles?.length) throw new Error('未读到模型档案，请重新加载')
+    saved.value = data
+    restore()
   } catch (error) {
-    const detail = error instanceof Error ? error.message : '加载失败'
-    message.error(`LLM 面板加载失败：${detail}`)
+    loadError.value = formatApiError(error, '读取模型配置失败')
   } finally {
     loading.value = false
   }
 }
 
-function selectProfile(profileId: string) {
-  selectedProfileId.value = profileId
-  saveUiState()
+function setMode(byTask: boolean) {
+  if (!draft.value) return
+  draft.value.endpoint_mode = byTask ? 'independent' : 'unified'
+  if (byTask) syncRoles(draft.value)
+  select(main.value?.id ?? '')
 }
 
-function addProfile() {
-  if (!panelData.value) return
-  const preset = panelData.value.presets.find((item) => item.key === 'custom-openai-compatible')
-  const profile = buildProfileFromPreset(preset)
-  profile.name = uniqueProfileName(profile.name)
-  panelData.value.config.profiles.push(profile)
-  selectedProfileId.value = profile.id
-  syncJsonEditors()
-  saveUiState()
+function select(id: string) {
+  selectedId.value = id
+  models.value = []
+  feedback.value = undefined
 }
 
-function importPresetShortcut(presetKey: string) {
-  if (!panelData.value) return
-  const preset = panelData.value.presets.find((item) => item.key === presetKey)
-  if (!preset) return
-  const profile = buildProfileFromPreset(preset)
-  profile.name = uniqueProfileName(preset.label)
-  panelData.value.config.profiles.unshift(profile)
-  selectedProfileId.value = profile.id
-  syncJsonEditors()
-  saveUiState()
-  message.success(`已导入预设：${preset.label}`)
+function addProfile(copy: boolean) {
+  if (!draft.value || !current.value) return
+  const next = createProfile('新配置')
+  if (copy) {
+    const source = current.value
+    Object.assign(next, source, { id: next.id, name: source.name + ' 副本', json: { ...source.json } })
+  }
+  const base = next.name
+  let count = 2
+  while (draft.value.profiles.some(p => p.name === next.name)) next.name = base + ' ' + count++
+  draft.value.profiles.push(next)
+  select(next.id)
 }
 
-function duplicateSelected() {
-  if (!panelData.value || !selectedProfile.value) return
+function removeProfile() {
+  if (!draft.value || isMain.value || task.value) return
+  draft.value.profiles = draft.value.profiles.filter(p => p.id !== selectedId.value)
+  select(main.value?.id || '')
+}
+
+function payload(profile: ProfileDraft) {
+  const result = toProfile(profile)
+  if (task.value && main.value) return { ...result, main_profile: toProfile(main.value) }
+  return result
+}
+
+async function fetchModels() {
+  if (!current.value || busy.value) return
+  action.value = 'fetch'
+  models.value = []
+  feedback.value = undefined
   try {
-    commitAdvancedEditors()
+    const result = await llmControlApi.fetchModels(payload(current.value))
+    models.value = result.items
+    if (!models.value.length) feedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '高级参数格式错误')
-    return
-  }
-  const duplicated = deepClone(selectedProfile.value)
-  duplicated.id = newProfileId()
-  duplicated.name = `${duplicated.name}（副本）`
-  panelData.value.config.profiles.push(duplicated)
-  selectedProfileId.value = duplicated.id
-  syncJsonEditors()
-  saveUiState()
-}
-
-function removeSelected() {
-  if (!panelData.value || !selectedProfile.value) return
-  if (panelData.value.config.profiles.length <= 1) {
-    message.warning('至少保留一个配置档案')
-    return
-  }
-  const targetId = selectedProfile.value.id
-  panelData.value.config.profiles = panelData.value.config.profiles.filter((profile) => profile.id !== targetId)
-  if (panelData.value.config.active_profile_id === targetId) {
-    panelData.value.config.active_profile_id = panelData.value.config.profiles[0]?.id || null
-  }
-  selectedProfileId.value = panelData.value.config.active_profile_id || panelData.value.config.profiles[0]?.id || ''
-  syncJsonEditors()
-  saveUiState()
-}
-
-function applyPresetToSelected() {
-  if (!selectedProfile.value || !panelData.value) return
-  const preset = panelData.value.presets.find((item) => item.key === selectedProfile.value?.preset_key)
-  if (!preset) return
-  selectedProfile.value.protocol = preset.protocol
-  if (preset.default_base_url) selectedProfile.value.base_url = preset.default_base_url
-  if (preset.default_model) selectedProfile.value.model = preset.default_model
-  if (!selectedProfile.value.name || selectedProfile.value.name === '新配置') {
-    selectedProfile.value.name = preset.label
-  }
-  syncJsonEditors()
-}
-
-async function saveAll() {
-  if (!panelData.value) return
-  if (!selectedProfile.value) return
-  try {
-    commitAdvancedEditors()
-  } catch (error) {
-    message.error(error instanceof Error ? error.message : '高级参数格式错误')
-    return
-  }
-
-  saving.value = true
-  try {
-    const response = await llmControlApi.saveConfig(panelData.value.config)
-    const normalized = normalizePanelData(response)
-    panelData.value = deepClone(normalized)
-    selectedProfileId.value = normalized.config.profiles.some((profile) => profile.id === selectedProfileId.value)
-      ? selectedProfileId.value
-      : normalized.config.active_profile_id || normalized.config.profiles[0]?.id || ''
-    syncJsonEditors()
-    emit('panel-updated', deepClone(normalized))
-    await nextTick()
-    restoreUiState()
-    saveUiState()
-    message.success('LLM 配置已保存')
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : '保存失败'
-    message.error(`保存失败：${detail}`)
+    feedback.value = { type: 'warning', text: formatApiError(error, '获取列表失败，可手动填写模型 ID。') }
   } finally {
-    saving.value = false
+    action.value = ''
   }
 }
 
-async function activateSelected() {
-  if (!panelData.value || !selectedProfile.value) return
-  panelData.value.config.active_profile_id = selectedProfile.value.id
-  await saveAll()
-}
-
-async function testSelected() {
-  if (!selectedProfile.value) return
+async function test() {
+  if (!current.value || busy.value) return
+  action.value = 'test'
+  feedback.value = undefined
   try {
-    commitAdvancedEditors()
+    const result = await llmControlApi.testProfile(payload(current.value))
+    const info = [apiLabel(result.api_id), result.latency_ms + ' ms'].filter(Boolean).join(' · ')
+    feedback.value = result.ok
+      ? { type: 'success', text: '流式连接成功 · ' + info }
+      : { type: 'error', text: info + ' · ' + (result.error || '连接失败') }
   } catch (error) {
-    message.error(error instanceof Error ? error.message : '高级参数格式错误')
-    return
+    feedback.value = { type: 'error', text: formatApiError(error, '测试连接失败') }
+  } finally {
+    action.value = ''
   }
+}
 
-  testing.value = true
+async function save(activate: boolean) {
+  const config = draft.value
+  if (!config || !current.value || busy.value) return
+  action.value = 'save'
+  feedback.value = undefined
   try {
-    const result = await llmControlApi.testProfile(selectedProfile.value)
-    if (result.ok) {
-      const preview = result.preview ? ` · ${result.preview}` : ''
-      message.success(`连接成功（${result.latency_ms}ms）${preview}`)
-    } else {
-      message.error(result.error || '连接失败')
+    const profiles = config.profiles.map(toProfile)
+    if (profiles.some(p => !taskIds.value.includes(p.id) && taskNames.includes(p.name)
+      && !saved.value?.config.profiles.some(existing => existing.id === p.id && existing.name === p.name))) {
+      throw new Error('经济模型和知识图谱模型是任务专用名称，请修改档案名称')
     }
+    const activeId = activate ? current.value.id : config.active_profile_id
+    const active = profiles.find(p => p.id === activeId)
+    if (activate && (!active?.model || !active.api_key)) throw new Error('启用前请填写 API Key 和模型 ID')
+    const previous = selectedId.value
+    saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
+    restore()
+    if (draft.value?.profiles.some(p => p.id === previous)) select(previous)
+    message.success(activate ? '已保存并切换主力模型' : '配置已保存')
   } catch (error) {
-    const detail = error instanceof Error ? error.message : '连接失败'
-    message.error(`测试失败：${detail}`)
+    feedback.value = { type: 'error', text: formatApiError(error, '保存失败，草稿已保留') }
   } finally {
-    testing.value = false
+    action.value = ''
   }
 }
 
-watch(selectedProfileId, () => {
-  syncJsonEditors()
-  saveUiState()
-})
-
-onMounted(() => {
-  void loadPanel()
-})
-
-onBeforeUnmount(() => {
-  saveUiState()
-})
+watch(current, () => { feedback.value = undefined }, { deep: true })
+watch(() => [current.value?.protocol, current.value?.base_url, current.value?.api_key], () => { models.value = [] })
+onMounted(load)
 </script>
 
 <style scoped>
 .llm-panel {
-  height: 100%;
-  min-height: 0;
+  container: llm / inline-size;
+  color: var(--app-text-primary);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-ui);
+}
+.layout { display: grid; grid-template-columns: minmax(0, 1.95fr) minmax(245px, 1fr); gap: 16px; align-items: start }
+.state { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 48px 8px }
+.card {
+  min-width: 0;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 14px;
+  padding: 16px;
+}
+header, footer, h3, .profile-head, .switcher, .role-tabs, .meta, .local-note {
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  gap: 8px;
+  align-items: center;
+}
+header, footer, .meta { justify-content: space-between; flex-wrap: wrap }
+h3 { margin: 0; font-size: var(--font-size-section); font-weight: var(--font-weight-strong) }
+h3 .n-icon { color: var(--color-brand); font-size: var(--font-size-heading) }
+button { font: inherit; cursor: pointer; color: inherit; background: none; border: none }
+button:disabled { cursor: default }
+.switcher {
+  background: var(--app-surface-subtle);
+  border-radius: 8px;
+  padding: 3px;
+  border: 1px solid var(--app-border);
+  gap: 2px;
+}
+.switcher button, .role-tabs button {
+  font-size: var(--font-size-label);
+  color: var(--app-text-muted);
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+.switcher button[aria-pressed="true"] {
+  background: var(--app-surface);
+  box-shadow: 0 1px 4px var(--app-border-strong);
+  color: var(--color-brand);
+  font-weight: var(--font-weight-strong);
+}
+.role-tabs { margin-top: 14px; gap: 4px; flex-wrap: wrap }
+.role-tabs button[aria-pressed="true"] { background: var(--color-brand-light); color: var(--color-brand); font-weight: var(--font-weight-strong) }
+.hint, aside p, .meta, .local-note { margin: 8px 0 0; font-size: var(--font-size-caption); color: var(--app-text-muted); overflow-wrap: anywhere }
+.profile-head { margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--app-border); gap: 12px }
+.profile-head strong { margin-right: auto; overflow-wrap: anywhere }
+.advanced { margin: 12px 0; display: grid; gap: 8px }
+.advanced details { background: var(--app-surface-subtle); border-radius: 8px; border: 1px solid var(--app-border) }
+.advanced summary { cursor: pointer; padding: 9px 12px; font-size: var(--font-size-label); color: var(--app-text-secondary) }
+.extra-fields { padding: 0 12px 12px; display: grid; gap: 10px }
+.extra-fields label { font-size: var(--font-size-label); display: grid; gap: 4px }
+.actions {
+  position: sticky;
+  bottom: -1px;
+  z-index: 2;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--app-border);
   background: var(--app-surface);
 }
-
-.llm-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px 18px 12px;
-  border-bottom: 1px solid var(--plotpilot-split-border);
-  flex-shrink: 0;
+.actions .n-alert { margin-bottom: 12px; max-height: 105px; overflow-y: auto }
+footer { gap: 12px }
+.spacer { flex: 1 }
+.n-alert { overflow-wrap: anywhere }
+aside { display: grid; gap: 14px; min-width: 0 }
+.active-model {
+  border-color: var(--color-brand-border);
+  background: linear-gradient(120deg, var(--color-brand-light), transparent), var(--app-surface);
 }
-
-.llm-header-main {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.llm-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.llm-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.llm-lead {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--n-text-color-3);
-}
-
-.llm-alert {
-  margin: 0 18px 12px;
-  flex-shrink: 0;
-}
-
-.llm-preset-strip {
-  margin: 0 18px 12px;
-  padding: 14px;
-  border: 1px solid var(--plotpilot-split-border);
-  border-radius: 14px;
-  background:
-    linear-gradient(180deg, var(--color-brand-light), var(--app-surface)),
-    var(--app-surface);
-  flex-shrink: 0;
-}
-
-.llm-preset-strip-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.llm-preset-strip-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--n-text-color-1);
-}
-
-.llm-preset-strip-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--n-text-color-3);
-}
-
-.llm-preset-grid {
+.active-model > strong { display: block; font-size: var(--font-size-title); overflow-wrap: anywhere; color: var(--color-brand); margin-top: 16px }
+.active-model p { margin-top: 4px }
+.meta { border-top: 1px solid var(--color-brand-border); margin-top: 14px; padding-top: 10px }
+.meta span { color: var(--color-brand) }
+.profiles header { margin-bottom: 12px }
+.profile-list { display: grid; gap: 6px; max-height: 410px; overflow-y: auto }
+.profile {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-}
-
-.llm-preset-card {
-  border: 1px solid var(--color-brand-border, rgba(99, 102, 241, 0.12));
-  border-radius: 12px;
-  background: var(--app-surface-raised, var(--app-surface));
-  padding: 12px;
+  gap: 4px;
   text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  cursor: pointer;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-.llm-preset-card:hover {
-  transform: translateY(-1px);
-  border-color: var(--color-brand-hover, rgba(79, 70, 229, 0.28));
-  box-shadow: var(--app-shadow-md), 0 10px 22px var(--color-brand-border, rgba(79, 70, 229, 0.08));
-}
-
-.llm-preset-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.llm-preset-card-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--n-text-color-1);
-}
-
-.llm-preset-card-protocol {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--color-brand, #4f46e5);
-  background: var(--color-brand-light, rgba(79, 70, 229, 0.08));
-  border-radius: 999px;
-  padding: 2px 8px;
-}
-
-.llm-preset-card-model {
-  font-size: 12px;
-  color: var(--n-text-color-2);
-}
-
-.llm-preset-card-url {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--n-text-color-3);
-  word-break: break-all;
-}
-
-.llm-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 14px;
-  padding: 0 18px 18px;
-  overflow: hidden;
-}
-
-.llm-sidebar,
-.llm-editor {
-  min-height: 0;
-}
-
-.llm-sidebar {
-  border: 1px solid var(--plotpilot-split-border);
-  border-radius: 12px;
-  background: var(--plotpilot-panel-muted);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.llm-sidebar-head {
-  padding: 14px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  border-bottom: 1px solid var(--plotpilot-split-border);
-}
-
-.llm-sidebar-title {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.llm-sidebar-desc {
-  font-size: 12px;
-  color: var(--n-text-color-3);
-  margin-top: 4px;
-}
-
-.llm-profile-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.llm-profile-item {
-  width: 100%;
-  border: 1px solid var(--profile-item-border, var(--plotpilot-split-border));
-  border-radius: 10px;
-  background: var(--profile-item-bg, var(--app-surface));
   padding: 10px 12px;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.16s ease;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: var(--app-surface-subtle);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-
-.llm-profile-item:hover,
-.llm-profile-item.is-selected {
-  border-color: var(--profile-selected-border, var(--color-brand));
-  transform: translateY(-1px);
-  box-shadow: var(--app-shadow-sm);
+.profile:hover { border-color: var(--color-brand-border) }
+.profile[aria-pressed="true"] { background: var(--color-brand-light); border-color: var(--color-brand) }
+.profile span:first-child { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.profile strong { font-size: var(--font-size-label) }
+.profile small { color: var(--color-brand); font-size: var(--font-size-caption); flex-shrink: 0 }
+.profile span:last-child { font-size: var(--font-size-caption); color: var(--app-text-muted) }
+.local-note { align-items: flex-start; margin: 0 4px; gap: 6px }
+.local-note .n-icon { margin-top: 2px }
+@container llm (max-width: 755px) {
+  .layout { grid-template-columns: minmax(0, 1fr) }
+  .card { padding: 14px }
+  .profile-list { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)) }
 }
-
-.llm-profile-item.is-active {
-  background: var(--profile-active-bg, var(--color-brand-light));
-  border-color: var(--profile-selected-border, var(--color-brand-hover));
-}
-
-.llm-profile-name-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.llm-profile-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--profile-name-color, var(--app-text-primary));
-}
-
-.llm-profile-meta {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--profile-meta-color, var(--app-text-muted));
-}
-
-.llm-editor {
-  overflow-y: auto;
-}
-
-.llm-card {
-  min-height: 100%;
-}
-
-.llm-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.llm-card-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.llm-card-desc {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--n-text-color-3);
-}
-
-.llm-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.llm-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.llm-field.span-2 {
-  grid-column: span 2;
-}
-
-.llm-field-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
-.llm-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--n-text-color-2);
-}
-
-.llm-model-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: start;
-}
-
-.llm-advanced {
-  margin-top: 18px;
-}
-
-.llm-tip {
-  margin-top: 10px;
-}
-
-.llm-empty {
-  margin-top: 80px;
-}
-
-@media (max-width: 1180px) {
-  .llm-layout {
-    grid-template-columns: 1fr;
-  }
+@container llm (max-width: 480px) {
+  .spacer { display: none }
+  footer { gap: 10px }
 }
 </style>

@@ -13,7 +13,10 @@ export interface LLMPreset {
   tags: string[]
 }
 
+export type OpenAIAPI = '' | 'openai_chat' | 'openai_responses'
+
 export interface LLMProfile {
+  api_id: OpenAIAPI
   id: string
   name: string
   preset_key: string
@@ -40,6 +43,7 @@ export interface LLMControlConfig {
 }
 
 export interface LLMRuntimeSummary {
+  api_id: string
   source: 'profile' | 'mock'
   active_profile_id: string | null
   active_profile_name: string | null
@@ -57,6 +61,7 @@ export interface LLMControlPanelData {
 }
 
 export interface LLMTestResult {
+  api_id: string
   ok: boolean
   provider_label: string
   model: string
@@ -77,22 +82,17 @@ export interface ModelListResponse {
   count: number
 }
 
-export interface FetchModelsPayload {
-  protocol: string
-  base_url: string
-  api_key: string
-  timeout_ms?: number
-}
+type ProfileDraft = LLMProfile & { main_profile?: LLMProfile }
 
 export const llmControlApi = {
   getPanel: () => apiClient.get<LLMControlPanelData>('/llm-control') as Promise<LLMControlPanelData>,
   saveConfig: (config: LLMControlConfig) =>
     apiClient.put<LLMControlPanelData>('/llm-control', config) as Promise<LLMControlPanelData>,
-  testProfile: (profile: LLMProfile) =>
+  testProfile: (profile: ProfileDraft) =>
     apiClient.post<LLMTestResult>('/llm-control/test', profile, {
       timeout: runtimePerformance.network.longTaskTimeoutMs,
     }) as Promise<LLMTestResult>,
-  fetchModels: (payload: FetchModelsPayload) =>
+  fetchModels: (payload: ProfileDraft) =>
     apiClient.post<ModelListResponse>('/llm-control/models', payload, {
       timeout: runtimePerformance.network.shortTaskTimeoutMs,
     }) as Promise<ModelListResponse>,

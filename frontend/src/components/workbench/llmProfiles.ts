@@ -1,0 +1,74 @@
+import type { LLMControlConfig, LLMProfile, LLMPreset, LLMProtocol } from '@/api/llmControl'
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/constants/llm'
+
+export const taskNames = ['经济模型', '知识图谱模型']
+export const customPreset = 'custom-openai-compatible'
+export const extraFields = ['extra_headers', 'extra_query', 'extra_body'] as const
+export type ExtraField = typeof extraFields[number]
+export type ProfileDraft = LLMProfile & { json: Record<ExtraField, string> }
+export type DraftConfig = Omit<LLMControlConfig, 'profiles'> & { profiles: ProfileDraft[] }
+
+export function createProfile(name: string, protocol: LLMProtocol = 'openai'): ProfileDraft {
+  return toDraft({
+    id: globalThis.crypto?.randomUUID?.() ?? 'profile-' + Date.now() + '-' + name,
+    name, protocol, preset_key: customPreset, base_url: '', model: '', api_key: '',
+    api_id: '', use_legacy_chat_completions: false,
+    temperature: 0.7, max_tokens: DEFAULT_MAX_OUTPUT_TOKENS, timeout_seconds: 300,
+    notes: '', extra_headers: {}, extra_body: {}, extra_query: {},
+  })
+}
+
+export function toDraft(profile: LLMProfile): ProfileDraft {
+  const json = {
+    extra_headers: JSON.stringify(profile.extra_headers, null, 2),
+    extra_query: JSON.stringify(profile.extra_query, null, 2),
+    extra_body: JSON.stringify(profile.extra_body, null, 2),
+  }
+  const api_id = profile.api_id || (profile.use_legacy_chat_completions ? 'openai_chat' : '')
+  return { ...profile, api_id, json }
+}
+
+export function parseExtra(text: string, field: ExtraField): Record<string, unknown> {
+  const data = JSON.parse(text.trim() || '{}')
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(field + ' 必须是 JSON 对象')
+  }
+  if (field === 'extra_headers' && Object.values(data).some(v => typeof v !== 'string')) {
+    throw new Error('请求头的值必须是字符串')
+  }
+  return data
+}
+
+export function toProfile(draft: ProfileDraft): LLMProfile {
+  const { json, ...profile } = draft
+  try {
+    for (const field of extraFields) {
+      const parsed = parseExtra(json[field], field)
+      if (field === 'extra_headers') profile.extra_headers = parsed as Record<string, string>
+      else profile[field] = parsed
+    }
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? '请检查高级参数的 JSON 格式' : String(error)
+    throw new Error('「' + profile.name + '」' + reason)
+  }
+  profile.use_legacy_chat_completions = profile.api_id === 'openai_chat'
+  profile.name = profile.name.trim()
+  profile.model = profile.model.trim()
+  profile.api_key = profile.api_key.trim()
+  profile.base_url = profile.base_url.trim()
+  return profile
+}
+
+export function matchPreset(profile: LLMProfile, presets: LLMPreset[]) {
+  const base = profile.base_url.trim().replace(/\/+$/, '').replace(/\/(chat\/completions|responses|v1\/messages|models)$/i, '')
+  return presets.find(p => p.protocol === profile.protocol && p.default_base_url &&
+    (base ? p.default_base_url === base : p.key === profile.preset_key))
+}
+
+export function apiLabel(api: string) {
+  const labels: Record<string, string> = {
+    openai_chat: 'Chat Completions', openai_responses: 'Responses',
+    anthropic: 'Anthropic Messages', gemini: 'Gemini', openai: 'OpenAI 兼容',
+  }
+  return labels[api] || api
+}

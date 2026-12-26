@@ -1,6 +1,8 @@
 <template>
   <details class="em-infer">
-    <summary class="em-infer-summary">推理超参（高级）</summary>
+    <summary class="em-infer-summary">
+      生成参数 <span>上限 {{ maxTokens.toLocaleString() }} Token · {{ timeoutSeconds }} 秒</span>
+    </summary>
     <div class="em-infer-body">
       <label class="em-infer-field">
         <span>温度</span>
@@ -15,7 +17,7 @@
         />
       </label>
       <label class="em-infer-field">
-        <span>最大 token</span>
+        <span>输出上限（Token）</span>
         <n-input-number
           class="em-infer-input"
           :value="maxTokens"
@@ -30,8 +32,7 @@
         <n-input-number
           class="em-infer-input"
           :value="timeoutSeconds"
-          :min="30"
-          :max="3600"
+          :min="1"
           :step="10"
           size="small"
           @update:value="onTimeout"
@@ -65,13 +66,12 @@ function onMaxTokens(v: number | null) {
 }
 
 function onTimeout(v: number | null) {
-  emit('update:timeoutSeconds', Math.max(30, Math.floor(v ?? props.timeoutSeconds)))
+  emit('update:timeoutSeconds', Math.max(1, Math.floor(v ?? props.timeoutSeconds)))
 }
 </script>
 
 <style scoped>
 .em-infer {
-  margin-top: 10px;
   border-radius: 8px;
   border: 1px solid var(--app-border);
   background: var(--app-surface-subtle);
@@ -79,19 +79,14 @@ function onTimeout(v: number | null) {
 }
 
 .em-infer-summary {
-  padding: 8px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--app-text-muted);
+  padding: 9px 12px;
+  font-size: var(--font-size-label);
+  color: var(--app-text-secondary);
   cursor: pointer;
-  list-style: none;
   user-select: none;
 }
 
-.em-infer-summary::-webkit-details-marker {
-  display: none;
-}
+.em-infer-summary span { color: var(--app-text-muted); font-size: var(--font-size-caption); margin-left: 6px }
 
 .em-infer[open] .em-infer-summary {
   border-bottom: 1px solid var(--app-border);
@@ -110,15 +105,15 @@ function onTimeout(v: number | null) {
 }
 
 .em-infer-field span {
-  font-size: 10px;
-  color: var(--app-text-muted);
+  font-size: var(--font-size-caption);
+  color: var(--app-text-secondary);
 }
 
 .em-infer-input {
   width: 100%;
 }
 
-@media (max-width: 640px) {
+@container llm (max-width: 520px) {
   .em-infer-body {
     grid-template-columns: 1fr;
   }

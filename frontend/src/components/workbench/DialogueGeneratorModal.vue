@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="show" preset="card" title="💬 对话沙盒" style="width: 700px">
+  <n-modal v-model:show="show" preset="card" title="对话沙盒" style="width: 700px">
     <n-space vertical :size="16">
       <!-- 角色选择 -->
       <n-form-item label="选择角色">
@@ -13,7 +13,7 @@
       </n-form-item>
 
       <!-- 角色锚点展示 -->
-      <n-card v-if="characterAnchor" size="small" title="🎭 角色锚点" :bordered="true">
+      <n-card v-if="characterAnchor" size="small" title="角色锚点" :bordered="true">
         <n-descriptions :column="1" size="small" bordered>
           <n-descriptions-item label="心理状态">
             <n-tag :type="getMentalStateColor(characterAnchor.mental_state)" size="small">
@@ -65,13 +65,13 @@
           <n-space justify="end">
             <n-button @click="regenerate" :loading="generating">
               <template #icon>
-                <span>🔄</span>
+                <span><PpRefresh /></span>
               </template>
               重新生成
             </n-button>
             <n-button type="success" @click="copyToClipboard">
               <template #icon>
-                <span>📋</span>
+                <span><PpClipboard /></span>
               </template>
               复制
             </n-button>
@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+import { Clipboard as PpClipboard, Refresh as PpRefresh } from '@/components/icons'
 import { ref, computed, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { sandboxApi, type CharacterAnchor } from '@/api/sandbox'

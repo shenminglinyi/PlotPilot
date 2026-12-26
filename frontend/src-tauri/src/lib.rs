@@ -80,27 +80,13 @@ pub fn run() {
             let app_handle = app.handle().clone();
             std::thread::spawn(move || {
                 let backend = app_handle.state::<Mutex<BackendManager>>();
-                let port = match backend.lock() {
-                    Ok(mut mgr) => match mgr.spawn_only() {
-                        Ok(p) => p,
-                        Err(e) => {
-                            log::error!("❌ 后端进程启动失败: {}", e);
-                            return;
-                        }
-                    },
-                    Err(e) => {
-                        log::error!("后端管理器锁 poisoned: {}", e);
-                        return;
-                    }
-                };
-
-                match BackendManager::wait_for_ready(port, 120) {
-                    Ok(()) => log::info!("✅ 后端已就绪，端口: {}", port),
-                    Err(e) => log::error!(
-                        "❌ 后端就绪超时或失败: {}（子进程端口 {}，请查 PlotPilot 日志）",
-                        e,
-                        port
-                    ),
+                // 与 WebView 并行预启动，HTTP 就绪检查由正在连接的前端统一负责。
+                let result = backend
+                    .lock()
+                    .map_err(|e| e.to_string())
+                    .and_then(|mut mgr| mgr.ensure_started());
+                if let Err(e) = result {
+                    log::error!("后端预启动失败: {}", e);
                 }
             });
 
@@ -108,6 +94,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_backend_port,
+            commands::ensure_backend_started,
             commands::get_backend_status,
             commands::restart_backend,
             commands::prepare_for_update,

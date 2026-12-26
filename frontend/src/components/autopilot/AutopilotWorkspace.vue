@@ -1,15 +1,22 @@
 <template>
   <div class="ap-workspace">
-    <AutopilotShellNav />
+    <AutopilotShellNav>
+      <n-button v-if="progress?.isRunning" size="small" type="error" secondary
+        :loading="progress.toggling" @click="progress.stop()">
+        <Stop :size="15" /> 停止托管
+      </n-button>
+    </AutopilotShellNav>
 
     <div class="ap-workspace__body">
       <!-- 驾驶舱保留挂载以维持写作 SSE；其它重页面按需挂载，避免隐藏图表/DAG 常驻吃内存。 -->
       <section
         v-show="workspace.activeTab === 'cockpit'"
         class="ap-workspace__pane ap-workspace__pane--cockpit"
-        aria-label="全托管驾驶"
+        role="tabpanel" tabindex="0" id="ap-pane-cockpit" aria-labelledby="ap-tab-cockpit"
       >
         <AutopilotPanel
+          ref="progress"
+          :chapter-count="chapterCount"
           class="ap-workspace__cockpit-panel"
           :novel-id="novelId"
           :render-live-preview="(cockpitVisible ?? true) && workspace.activeTab === 'cockpit'"
@@ -22,42 +29,46 @@
       </section>
 
       <section
-        v-if="workspace.activeTab === 'governance'"
+        v-show="workspace.activeTab === 'governance'"
         class="ap-workspace__pane ap-workspace__pane--governance"
-        aria-label="总编辑驾驶舱"
+        role="tabpanel" tabindex="0" id="ap-pane-governance" aria-labelledby="ap-tab-governance"
       >
-        <NarrativeGovernanceCockpit :novel-id="novelId" />
+        <NarrativeGovernanceCockpit v-if="workspace.activeTab === 'governance'" :novel-id="novelId" />
       </section>
 
       <section
-        v-if="workspace.activeTab === 'dashboard'"
+        v-show="workspace.activeTab === 'dashboard'"
         class="ap-workspace__pane"
-        aria-label="仪表盘"
+        role="tabpanel" tabindex="0" id="ap-pane-dashboard" aria-labelledby="ap-tab-dashboard"
       >
-        <AutopilotMetricsDashboard
-          ref="metricsRef"
-          :novel-id="novelId"
-          @desk-refresh="onMetricsDeskRefresh"
-        />
+        <template v-if="workspace.activeTab === 'dashboard' && cockpitVisible !== false">
+          <AutopilotMetricsDashboard v-if="hasManuscript" ref="metricsRef" :novel-id="novelId" />
+          <div v-else class="ap-empty">
+            <Activity :size="32" />
+            <strong>等待第一章正文</strong>
+            <span>完成章节并生成分析后，这里会显示张力曲线和文风变化。</span>
+            <button type="button" class="pp-button" @click="workspace.setTab('cockpit')">查看托管进度</button>
+          </div>
+        </template>
       </section>
 
-      <section
-        v-if="workspace.activeTab === 'operations'"
-        class="ap-workspace__pane ap-workspace__pane--ops"
-        aria-label="监控与 DAG"
-      >
-        <AutopilotOperationsView
-          :novel-id="novelId"
-          @desk-refresh="onOpsDeskRefresh"
-          @chapter-metrics-refresh="onChapterMetricsRefresh"
-        />
-      </section>
+      <n-drawer v-model:show="workspace.operationsOpen" width="min(1120px, 96vw)" placement="right">
+        <n-drawer-content title="运行详情" closable :body-content-style="{ height: '100%', padding: 0, overflow: 'hidden' }">
+          <AutopilotOperationsView
+            v-if="workspace.operationsOpen"
+            :novel-id="novelId"
+            @desk-refresh="onOpsDeskRefresh"
+            @chapter-metrics-refresh="onChapterMetricsRefresh"
+          />
+        </n-drawer-content>
+      </n-drawer>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, toRef, watch, nextTick } from 'vue'
+import { Activity, Stop } from '@/components/icons'
+import { onBeforeUnmount, computed, defineAsyncComponent, ref, toRef, watch, nextTick } from 'vue'
 import { useAutopilotWorkspaceStore } from '@/stores/autopilotWorkspaceStore'
 import { useDAGSSE } from '@/composables/useDAGSSE'
 import AutopilotShellNav from './AutopilotShellNav.vue'
@@ -69,6 +80,8 @@ const AutopilotOperationsView = defineAsyncComponent(() => import('./AutopilotOp
 
 const props = defineProps<{
   novelId: string
+  chapterCount: number
+  hasManuscript: boolean
   cockpitVisible?: boolean
 }>()
 
@@ -83,7 +96,16 @@ const emit = defineEmits<{
 
 const workspace = useAutopilotWorkspaceStore()
 const metricsRef = ref<{ relayoutTension?: () => void; bumpRefresh?: () => void } | null>(null)
-const operationsActive = computed(() => workspace.activeTab === 'operations')
+const progress = ref<InstanceType<typeof AutopilotPanel> | null>(null)
+const operationsActive = computed(() =>
+  workspace.operationsOpen && props.cockpitVisible !== false && workspace.operationsSubview !== 'protection'
+)
+
+watch(() => props.novelId, () => {
+  workspace.setTab('cockpit')
+  workspace.operationsOpen = false
+}, { immediate: true })
+onBeforeUnmount(() => { workspace.operationsOpen = false })
 
 /** DAG/日志 SSE 只在监控页打开时连接；写作正文 SSE 仍由驾驶舱常驻维护。 */
 useDAGSSE(toRef(props, 'novelId'), operationsActive)
@@ -100,10 +122,6 @@ watch(
 )
 
 function onOpsDeskRefresh() {
-  emit('desk-refresh')
-}
-
-function onMetricsDeskRefresh() {
   emit('desk-refresh')
 }
 
@@ -135,6 +153,7 @@ function onBeatsPlanned(payload: { chapterNumber: number; beats: Array<Record<st
 
 <style scoped>
 .ap-workspace {
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -174,7 +193,15 @@ function onBeatsPlanned(payload: { chapterNumber: number; beats: Array<Record<st
   margin: 12px 16px 16px;
 }
 
-.ap-workspace__pane--ops {
-  background: var(--app-surface-subtle);
+.ap-empty {
+  margin: auto;
+  padding: 28px;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  color: var(--app-text-secondary);
 }
+.ap-empty strong { font-size: var(--font-size-title); color: var(--app-text-primary); }
+.ap-empty :deep(svg) { color: var(--color-brand); }
 </style>

@@ -15,7 +15,6 @@
   --plotpilot-topbar-height: 52px;
   --plotpilot-topbar-padding-x: 20px;
   --plotpilot-topbar-inner-gap: var(--plotpilot-space-5);
-  --plotpilot-topbar-stat-value-size: clamp(14px, 0.94rem + 0.35vw, 17px);
 
   --plotpilot-ai-trigger-pad-y: 6px;
   --plotpilot-ai-trigger-pad-x: var(--plotpilot-space-6);

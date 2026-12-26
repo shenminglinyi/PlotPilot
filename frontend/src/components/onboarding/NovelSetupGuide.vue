@@ -34,7 +34,7 @@
           <div class="generating-header">
             <div class="generating-icon">
               <n-icon size="36" color="#2080f0">
-                <IconBook />
+                <PpBookOpen />
               </n-icon>
             </div>
             <div class="generating-text">
@@ -113,7 +113,7 @@
           <!-- 文风公约实时预览（SSE 生成中即可见） -->
           <div v-if="styleText" class="style-preview-generating">
             <div class="style-preview-header">
-              <n-icon size="16" color="#18a058"><IconCheck /></n-icon>
+              <n-icon size="16" color="#18a058"><PpCheck /></n-icon>
               <span class="style-preview-title">文风公约</span>
               <n-tag size="tiny" type="success">已生成</n-tag>
             </div>
@@ -165,7 +165,7 @@
         <!-- 初始状态 -->
         <div v-else class="step-info">
           <n-icon size="48" color="#18a058">
-            <IconBook />
+            <PpBookOpen />
           </n-icon>
           <h3>准备生成文风公约与世界观</h3>
           <p>AI 将先生成文风公约，再逐维度构建世界观。</p>
@@ -186,7 +186,7 @@
           <div class="generating-header">
             <div class="generating-icon">
               <n-icon size="36" color="#2080f0">
-                <IconPeople />
+                <PpPeople />
               </n-icon>
             </div>
             <div class="generating-text">
@@ -257,7 +257,7 @@
             >
               从简介填充空锚点（无模型）
             </n-button>
-            <n-text depth="3" style="font-size: 11px; line-height: 1.5">
+            <n-text depth="3" style="font-size: var(--font-size-caption); line-height: var(--line-height-ui)">
               与工作台「角色锚点」同一套 Bible 字段；仅填补仍为空的 T0 / 声线风格等，不覆盖已写内容。可在下方改完再点「确认修改并继续」落库。
             </n-text>
           </n-space>
@@ -414,7 +414,7 @@
         <!-- 初始状态 -->
         <div v-else class="step-info">
           <n-icon size="48" color="#2080f0">
-            <IconPeople />
+            <PpPeople />
           </n-icon>
           <h3>生成主要角色</h3>
           <p>基于已确认的世界观，AI 将生成主要角色及其关系。</p>
@@ -435,7 +435,7 @@
           <div class="generating-header">
             <div class="generating-icon">
               <n-icon size="36" color="#f0a020">
-                <IconMap />
+                <PpAtlas />
               </n-icon>
             </div>
             <div class="generating-text">
@@ -449,7 +449,7 @@
             <transition-group name="fade-slide">
               <div v-for="(loc, idx) in streamingLocations" :key="loc.name || loc.id || idx" class="loc-card loc-card--filled">
                 <div class="loc-card__header">
-                  <div class="loc-card__icon">📍</div>
+                  <div class="loc-card__icon"><PpMapPin /></div>
                   <div class="loc-card__title">
                     <span class="loc-card__name">{{ loc.name }}</span>
                     <n-tag size="small" type="info" round>{{ loc.type || loc.location_type || '地点' }}</n-tag>
@@ -509,7 +509,7 @@
         <!-- 初始状态 -->
         <div v-else class="step-info">
           <n-icon size="48" color="#f0a020">
-            <IconMap />
+            <PpAtlas />
           </n-icon>
           <h3>生成地图系统</h3>
           <p>基于已确认的世界观和人物，AI 将生成重要地点和地图结构。</p>
@@ -533,7 +533,7 @@
         </n-alert>
         <div class="step-info step-info--wide">
           <n-icon size="48" color="#2080f0">
-            <IconTimeline />
+            <PpStoryArc />
           </n-icon>
           <h3>生成剧情总纲</h3>
           <p>基于你已确认的世界观、人物与地图，系统会生成一份完整的<strong>剧情总纲</strong>，包含主线概述、阶段规划、核心冲突与预期结局。</p>
@@ -550,7 +550,7 @@
           <div class="generating-header">
             <div class="generating-icon">
               <n-icon size="36" color="#2080f0">
-                <IconTimeline />
+                <PpStoryArc />
               </n-icon>
             </div>
             <div class="generating-text">
@@ -678,7 +678,7 @@
       <div v-else-if="currentStep === 5" class="step-panel">
         <div class="step-info">
           <n-icon size="48" color="#18a058">
-            <IconCheck />
+            <PpCheck />
           </n-icon>
           <h3>准备就绪！</h3>
           <p>所有基础设置已完成，现在可以开始创作了。</p>
@@ -727,7 +727,8 @@
 </template>
 
 <script setup lang="ts">
-import { h, ref, watch, computed, onMounted, onUnmounted } from 'vue'
+import { Atlas as PpAtlas, BookOpen as PpBookOpen, Check as PpCheck, MapPin as PpMapPin, People as PpPeople, StoryArc as PpStoryArc } from '@/components/icons'
+import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { bibleApi, type BibleDTO, consumeBibleGenerateStream, type WorldbuildingDimensionData } from '@/api/bible'
 // timeout constants removed - SSE runs until complete or error
@@ -944,41 +945,6 @@ function applyWorldbuildingChunk(chunk: string) {
   if (!chunk) return
   worldbuildingRawStream.value += chunk
 }
-
-const IconBook = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'currentColor' },
-    h('path', { d: 'M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z' })
-  )
-
-const IconPeople = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'currentColor' },
-    h('path', { d: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z' })
-  )
-
-const IconMap = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'currentColor' },
-    h('path', { d: 'M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z' })
-  )
-
-const IconTimeline = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'currentColor' },
-    h('path', { d: 'M23 8c0 1.1-.9 2-2 2-.18 0-.35-.02-.51-.07l-3.56 3.55c.05.16.07.34.07.52 0 1.1-.9 2-2 2s-2-.9-2-2c0-.18.02-.36.07-.52l-2.55-2.55c-.16.05-.34.07-.52.07s-.36-.02-.52-.07l-4.55 4.56c.05.16.07.33.07.51 0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2c.18 0 .35.02.51.07l4.56-4.55C8.02 9.36 8 9.18 8 9c0-1.1.9-2 2-2s2 .9 2 2c0 .18-.02.36-.07.52l2.55 2.55c.16-.05.34-.07.52-.07s.36.02.52.07l3.55-3.56C19.02 8.35 19 8.18 19 8c0-1.1.9-2 2-2s2 .9 2 2z' })
-  )
-
-const IconCheck = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'currentColor' },
-    h('path', { d: 'M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z' })
-  )
 
 const props = withDefaults(
   defineProps<{
@@ -2265,13 +2231,13 @@ const handleComplete = () => {
 
 .step-info h3 {
   margin: 16px 0 8px;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-strong);
 }
 
 .step-info p {
   color: #666;
-  line-height: 1.6;
+  line-height: var(--line-height-body);
   margin: 8px 0;
 }
 
@@ -2308,14 +2274,14 @@ const handleComplete = () => {
 
 .generating-text h3 {
   margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: #333;
 }
 
 .generating-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: #888;
 }
 
@@ -2348,17 +2314,17 @@ const handleComplete = () => {
 }
 
 .field-card__title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted, var(--n-text-color-3));
   margin-bottom: 6px;
-  letter-spacing: 0;
+  letter-spacing: normal;
   text-transform: uppercase;
 }
 
 .field-card__content {
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-primary, var(--n-text-color-1));
   white-space: pre-wrap;
   word-break: break-word;
@@ -2375,9 +2341,9 @@ const handleComplete = () => {
   border-left: 3px solid var(--color-brand, var(--n-primary-color));
   box-shadow: 0 8px 22px color-mix(in srgb, var(--color-brand, #2563eb) 10%, transparent);
   color: var(--app-text-primary, var(--n-text-color-1));
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.7;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -2391,8 +2357,8 @@ const handleComplete = () => {
   border-radius: 6px;
   background: var(--color-brand-light, rgba(37, 99, 235, 0.08));
   color: var(--color-brand, var(--n-primary-color));
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 @keyframes field-appear {
@@ -2412,7 +2378,7 @@ const handleComplete = () => {
   display: inline;
   color: var(--color-brand, var(--n-primary-color));
   animation: blink-cursor 0.8s ease-in-out infinite;
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 @keyframes blink-cursor {
@@ -2441,15 +2407,15 @@ const handleComplete = () => {
 }
 
 .style-preview-title {
-  font-weight: 500;
-  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-body);
   color: var(--app-text-primary, var(--n-text-color-1));
   flex: 1;
 }
 
 .style-preview-content {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-primary, var(--n-text-color-1));
   padding-left: 24px;
 }
@@ -2501,8 +2467,8 @@ const handleComplete = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   flex-shrink: 0;
 }
 
@@ -2525,17 +2491,17 @@ const handleComplete = () => {
 }
 
 .char-card__name {
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-section);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .char-card__desc {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary, var(--n-text-color-2));
-  line-height: 1.6;
+  line-height: var(--line-height-body);
   margin-top: 8px;
   padding-left: 46px;
 }
@@ -2547,8 +2513,8 @@ const handleComplete = () => {
   margin-top: 6px;
   padding-left: 46px;
   color: var(--app-text-primary, var(--n-text-color-1));
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .char-card__anchor-label {
@@ -2557,7 +2523,7 @@ const handleComplete = () => {
   border-radius: 6px;
   background: var(--color-brand-light, rgba(37, 99, 235, 0.08));
   color: var(--color-brand, var(--n-primary-color));
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .char-card__relations {
@@ -2630,7 +2596,7 @@ const handleComplete = () => {
 }
 
 .loc-card__icon {
-  font-size: 18px;
+  font-size: var(--font-size-title);
   flex-shrink: 0;
 }
 
@@ -2652,17 +2618,17 @@ const handleComplete = () => {
 }
 
 .loc-card__name {
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .loc-card__desc {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: #666;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   margin-top: 6px;
   padding-left: 26px;
 }
@@ -2765,17 +2731,17 @@ const handleComplete = () => {
 }
 
 .plot-outline-progress__label {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, var(--n-text-color-1));
-  line-height: 1.4;
+  line-height: var(--line-height-title);
 }
 
 .plot-outline-progress__desc {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted, var(--n-text-color-3));
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .plot-outline-live-preview {
@@ -2790,23 +2756,23 @@ const handleComplete = () => {
 
 .wizard-error-text {
   white-space: pre-line;
-  line-height: 1.65;
-  font-size: 13px;
+  line-height: var(--line-height-body);
+  font-size: var(--font-size-label);
 }
 
 .wizard-hint-alert {
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
   text-align: left;
 }
 
 .plot-option-title {
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-section);
 }
 
 .plot-line {
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: #555;
   text-align: left;
 }
@@ -2819,7 +2785,7 @@ const handleComplete = () => {
 }
 
 .plot-outline-editor :deep(.n-form-item-label) {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .plot-kv-field {
@@ -2834,8 +2800,8 @@ const handleComplete = () => {
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-brand, #2563eb) 8%, transparent);
   color: var(--app-text-secondary, var(--n-text-color-2));
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .plot-guard-grid,
@@ -2856,13 +2822,13 @@ const handleComplete = () => {
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .plot-guard-k {
   color: #777;
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .plot-guard-v {
@@ -2871,8 +2837,8 @@ const handleComplete = () => {
 
 .plot-subline-title {
   margin-bottom: 6px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: #666;
 }
 
@@ -2881,8 +2847,8 @@ const handleComplete = () => {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: #555;
 }
 
@@ -2891,7 +2857,7 @@ const handleComplete = () => {
 }
 
 .plot-subline-name {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .plot-subline-purpose {
@@ -2939,7 +2905,7 @@ const handleComplete = () => {
 
 .plot-stage-chapter-separator {
   color: var(--app-text-muted, var(--n-text-color-3));
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .plot-option-card--disabled {
@@ -2949,8 +2915,8 @@ const handleComplete = () => {
 
 .style-convention-text {
   white-space: pre-wrap;
-  line-height: 1.65;
-  font-size: 14px;
+  line-height: var(--line-height-body);
+  font-size: var(--font-size-body);
 }
 
 /* (editable-field 已替换为 field-card) */
@@ -2994,8 +2960,8 @@ const handleComplete = () => {
 
 .role-lock-panel__title {
   margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--color-brand, var(--n-primary-color));
 }
 
@@ -3004,10 +2970,10 @@ const handleComplete = () => {
   margin-top: 8px;
 }
 .editable-field__label {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted, var(--n-text-color-3));
   margin-bottom: 4px;
-  line-height: 1.4;
+  line-height: var(--line-height-title);
 }
 
 .character-meta-grid {

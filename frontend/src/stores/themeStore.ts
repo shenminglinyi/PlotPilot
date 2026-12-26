@@ -60,7 +60,7 @@ export const useThemeStore = defineStore('theme', () => {
   // 监听 isDark + mode，覆盖所有变化路径：
   // - 手动切换 mode（light/dark/anchor/auto）
   // - auto 模式下 OS 偏好变化（systemDark 改变 → isDark 改变）
-  watch([isDark, mode], applyThemeToDOM, { immediate: true })
+  watch([isDark, mode], applyThemeToDOM, { immediate: true, flush: 'sync' })
 
   return { mode, isDark, isAnchor, effectiveTheme, setTheme }
 })

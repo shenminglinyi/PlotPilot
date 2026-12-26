@@ -1,7 +1,7 @@
 <template>
   <div class="dag-toolbar">
     <div class="toolbar-left">
-      <n-text strong class="toolbar-title-text">🧭 DAG 可视化</n-text>
+      <n-text strong class="toolbar-title-text"><PpHelm /> DAG 可视化</n-text>
 
       <!-- 节点统计（精简） -->
       <n-tag v-if="dagStats" size="small" round>
@@ -34,7 +34,7 @@
         round
         :bordered="false"
       >
-        ⏸️ 等待审阅
+        <PpPause /> 等待审阅
       </n-tag>
       <n-tag
         v-else-if="autopilotStatus === 'completed'"
@@ -52,7 +52,7 @@
         round
         :bordered="false"
       >
-        ❌ 托管异常
+        <PpCircleAlert /> 托管异常
       </n-tag>
 
       <!-- SSE 连接状态 -->
@@ -87,6 +87,7 @@
 </template>
 
 <script setup lang="ts">
+import { CircleAlert as PpCircleAlert, Helm as PpHelm, Pause as PpPause } from '@/components/icons'
 import { computed } from 'vue'
 import { useDAGStore } from '@/stores/dagStore'
 
@@ -148,12 +149,12 @@ defineEmits<{
 }
 
 .toolbar-title-text {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--app-text-primary);
 }
 
 .toolbar-version {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 /* ── SSE 连接指示灯 ── */

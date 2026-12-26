@@ -12,6 +12,9 @@
 import { computed } from 'vue'
 import ChartWrapper from './ChartWrapper.vue'
 import type { EChartsOption } from 'echarts'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
+
+const typeStore = useFontSizeStore()
 import { useThemeStore } from '../../stores/themeStore'
 
 const themeStore = useThemeStore()
@@ -86,7 +89,7 @@ const tooltip = computed(() => ({
   borderColor: tooltipColors.value.border,
   textStyle: {
     color: tooltipColors.value.text,
-    fontSize: 12,
+    fontSize: typeStore.chart.label,
   },
   formatter: (params: any) => {
     const eventParams = params as unknown as GraphEventParams
@@ -119,8 +122,9 @@ const chartOption = computed(() => {
         label: {
           show: true,
           position: 'right',
-          fontSize: 12,
+          fontSize: typeStore.chart.label,
         },
+        edgeLabel: { fontSize: typeStore.chart.caption },
         lineStyle: {
           color: 'source',
           opacity: 0.45,

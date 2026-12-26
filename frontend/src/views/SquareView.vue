@@ -3,15 +3,13 @@
     <!-- 顶栏：返回 + 标题 + 云端源 + 会话 -->
     <header class="square-topbar">
       <button type="button" class="square-back" aria-label="返回首页" @click="goHome">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <PpBack />
         <span>返回</span>
       </button>
 
       <div class="square-title-block">
         <h1 class="square-title">线上提示词广场</h1>
-        <span class="square-origin">plotpilot.xyz · 经本地内核代理拉取</span>
+        <span class="square-origin">plotpilot.xyz · 社区资源</span>
       </div>
 
       <div class="square-session">
@@ -58,7 +56,7 @@
         @retry="refreshAll"
       />
       <!-- 官方书元 -->
-      <section v-else-if="activeTab === 'official'" class="tab-panel">
+      <section v-else-if="activeTab === 'official'" class="tab-panel" :aria-busy="official.loading">
         <div class="filter-row">
           <div class="genre-chips" role="list">
             <button
@@ -81,10 +79,7 @@
             </button>
           </div>
           <div class="search-box">
-            <svg viewBox="0 0 24 24" fill="none" class="search-icon">
-              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
-              <path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
+            <PpSearch class="search-icon" />
             <input
               v-model="officialQuery"
               type="text"
@@ -146,7 +141,7 @@
       </section>
 
       <!-- 社区共享 -->
-      <section v-else-if="activeTab === 'community'" class="tab-panel">
+      <section v-else-if="activeTab === 'community'" class="tab-panel" :aria-busy="community.loading">
         <div class="filter-row">
           <div class="sort-switch" role="tablist" aria-label="排序">
             <button
@@ -159,15 +154,12 @@
             >{{ s.label }}</button>
           </div>
           <div class="search-box">
-            <svg viewBox="0 0 24 24" fill="none" class="search-icon">
-              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.8"/>
-              <path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-            </svg>
+            <PpSearch class="search-icon" />
             <input
               v-model="communityQuery"
               type="text"
               placeholder="搜索社区分享…"
-              @keydown.enter="loadCommunity(true)"
+              @keydown.enter="loadCommunity()"
             />
           </div>
         </div>
@@ -175,7 +167,7 @@
         <StateBlock
           v-if="community.error"
           :error="community.error"
-          @retry="loadCommunity(true)"
+          @retry="loadCommunity()"
         />
         <div v-else-if="community.loading && !community.assets.length" class="cards-grid">
           <div v-for="n in 4" :key="n" class="card-skeleton" />
@@ -233,7 +225,7 @@
           </div>
         </div>
 
-        <StateBlock v-if="hot.error" :error="hot.error" :show-login="true" @retry="loadHot(true)" @login="showLogin = true" />
+        <StateBlock v-if="hot.error" :error="hot.error" :show-login="true" @retry="loadHot()" @login="showLogin = true" />
         <div v-else-if="hot.loading" class="rank-skeleton">
           <div v-for="n in 8" :key="n" class="rank-item rank-item--skeleton" />
         </div>
@@ -301,7 +293,7 @@
           </div>
           <div v-else-if="detail.asset.sample_excerpt" class="detail-section">
             <h4>自证样章摘录</h4>
-            <pre class="detail-pre">{{ detail.asset.sample_excerpt }}</pre>
+            <div class="detail-pre">{{ detail.asset.sample_excerpt }}</div>
           </div>
 
           <div class="detail-section">
@@ -341,7 +333,7 @@
           <p class="detail-summary">{{ detail.community.asset?.summary || detail.community.summary }}</p>
           <div v-if="detail.community.safe_sample" class="detail-section">
             <h4>安全样例</h4>
-            <pre class="detail-pre">{{ detail.community.safe_sample }}</pre>
+            <div class="detail-pre">{{ detail.community.safe_sample }}</div>
           </div>
           <div v-if="detail.community.ai_disclosure" class="detail-section">
             <h4>AI 披露</h4>
@@ -389,7 +381,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { Back as PpBack, Search as PpSearch } from '@/components/icons'
+import { computed, onMounted, onScopeDispose, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDrawer, NDrawerContent, NModal } from 'naive-ui'
 import {
@@ -431,7 +424,47 @@ const router = useRouter()
 
 const activeTab = ref<TabKey>('official')
 const refreshing = ref(false)
-const loadedTabs = new Set<TabKey>(['official'])
+const loadedTabs = new Set<TabKey>()
+
+// 各列表独立加载，两个详情抽屉共用一个请求。旧结果不能覆盖新选择或提前结束加载态。
+const resetRequests: Array<() => void> = []
+onScopeDispose(() => resetRequests.forEach(reset => reset()))
+
+function useSquareRequest(state?: { loading: boolean; error: CloudSquareError | null }) {
+  let pending: AbortController | undefined
+  resetRequests.push(() => {
+    pending?.abort()
+    pending = undefined
+    if (state) {
+      state.loading = false
+      state.error = null
+    }
+  })
+
+  return async function run<T>(read: (signal: AbortSignal) => Promise<T>, apply: (data: T) => void) {
+    pending?.abort()
+    pending = new AbortController()
+    const { signal } = pending
+    if (state) {
+      state.loading = true
+      state.error = null
+    }
+    try {
+      const data = await read(signal)
+      if (!signal.aborted) apply(data)
+    } catch (error) {
+      // 详情加载失败时保留卡片摘要。
+      if (state && !signal.aborted) {
+        state.error = error instanceof CloudSquareError ? error : new CloudSquareError('unknown', String(error))
+      }
+    } finally {
+      if (!signal.aborted) {
+        pending = undefined
+        if (state) state.loading = false
+      }
+    }
+  }
+}
 
 // ── 会话 ──
 const session = ref<CloudSessionStatus | null>(null)
@@ -441,11 +474,9 @@ const loginError = ref('')
 const loginForm = reactive({ username: '', password: '' })
 
 async function loadSession(): Promise<void> {
-  try {
-    session.value = await fetchCloudSession()
-  } catch {
-    session.value = { logged_in: false }
-  }
+  const previous = session.value
+  const current = await fetchCloudSession().catch(() => ({ logged_in: false }))
+  if (session.value === previous) session.value = current
 }
 
 async function handleLogin(): Promise<void> {
@@ -459,9 +490,7 @@ async function handleLogin(): Promise<void> {
     session.value = await loginCloudSession(loginForm.username, loginForm.password)
     showLogin.value = false
     loginForm.password = ''
-    if (activeTab.value === 'hot') {
-      void loadHot(true)
-    }
+    resetSessionContent()
   } catch (e) {
     loginError.value = e instanceof Error ? e.message : '登录失败'
   } finally {
@@ -473,6 +502,7 @@ async function handleLogout(): Promise<void> {
   try {
     await logoutCloudSession()
     session.value = { logged_in: false }
+    resetSessionContent()
   } catch {
     // 忽略：下次进入会重查
   }
@@ -481,9 +511,9 @@ async function handleLogout(): Promise<void> {
 // ── 题材（官方书元筛选轴） ──
 const genres = ref<SquareGenre[]>([])
 
-async function loadGenres(): Promise<void> {
+async function loadGenres(force = false): Promise<void> {
   try {
-    genres.value = await fetchSquareGenres()
+    genres.value = await fetchSquareGenres(force)
   } catch {
     genres.value = []
   }
@@ -504,30 +534,27 @@ const official = reactive<{
   genre: '',
 })
 const officialQuery = ref('')
+const requestOfficial = useSquareRequest(official)
+let submittedQuery = ''
 
-async function loadOfficial(reset: boolean): Promise<void> {
-  official.loading = true
-  official.error = null
-  if (reset) {
-    official.assets = []
-    official.nextCursor = ''
-  }
-  try {
-    const data = await fetchSquareAssets({
-      q: officialQuery.value.trim() || undefined,
+function loadOfficial(reset: boolean): Promise<void> {
+  // 翻页沿用上次提交的搜索词，避免将输入框中的草稿和旧游标混用。
+  if (reset) submittedQuery = officialQuery.value.trim()
+  return requestOfficial(
+    signal => fetchSquareAssets({
+      q: submittedQuery,
       genre: official.genre || undefined,
       cursor: reset ? undefined : official.nextCursor || undefined,
-    })
-    official.assets = reset ? data.assets : [...official.assets, ...data.assets]
-    official.nextCursor = data.next_cursor ?? ''
-  } catch (e) {
-    official.error = e instanceof CloudSquareError ? e : new CloudSquareError('unknown', String(e))
-  } finally {
-    official.loading = false
-  }
+    }, signal),
+    data => {
+      official.assets = reset ? data.assets : [...official.assets, ...data.assets]
+      official.nextCursor = data.next_cursor ?? ''
+    },
+  )
 }
 
 function selectGenre(slug: string): void {
+  if (slug === official.genre && submittedQuery === officialQuery.value.trim() && !official.error) return
   official.genre = slug
   void loadOfficial(true)
 }
@@ -545,27 +572,21 @@ const community = reactive<{
   sort: 'hot',
 })
 const communityQuery = ref('')
+const requestCommunity = useSquareRequest(community)
+let submittedCommunityQuery = ''
 
-async function loadCommunity(reset: boolean): Promise<void> {
-  community.loading = true
-  community.error = null
-  if (reset) community.assets = []
-  try {
-    const data = await fetchSquareCommunity({
-      q: communityQuery.value.trim() || undefined,
-      sort: community.sort,
-    })
-    community.assets = data.assets ?? []
-  } catch (e) {
-    community.error = e instanceof CloudSquareError ? e : new CloudSquareError('unknown', String(e))
-  } finally {
-    community.loading = false
-  }
+function loadCommunity(): Promise<void> {
+  submittedCommunityQuery = communityQuery.value.trim()
+  return requestCommunity(
+    signal => fetchSquareCommunity({ q: submittedCommunityQuery, sort: community.sort }, signal),
+    data => { community.assets = data.assets ?? [] },
+  )
 }
 
 function selectCommunitySort(sort: SortKey): void {
+  if (sort === community.sort && submittedCommunityQuery === communityQuery.value.trim() && !community.error) return
   community.sort = sort
-  void loadCommunity(true)
+  void loadCommunity()
 }
 
 // ── 热榜 ──
@@ -590,13 +611,10 @@ const hotItems = computed(() =>
 )
 const hotSources = computed(() => Array.from(new Set(hot.items.map(i => i.source_label))).slice(0, 10))
 const hotTerms = computed(() => hot.terms)
+const requestHot = useSquareRequest(hot)
 
-async function loadHot(reset: boolean): Promise<void> {
-  if (!reset && hot.items.length) return
-  hot.loading = true
-  hot.error = null
-  try {
-    const feed = await fetchHotNovels(30)
+function loadHot(): Promise<void> {
+  return requestHot(signal => fetchHotNovels(30, signal), feed => {
     // highlights 是全来源去重聚合榜；sources 里是各平台快照
     hot.items = feed.highlights ?? []
     hot.terms = feed.terms ?? []
@@ -611,13 +629,7 @@ async function loadHot(reset: boolean): Promise<void> {
         }
       }
     }
-  } catch (e) {
-    hot.error = e instanceof CloudSquareError ? e : new CloudSquareError('unknown', String(e))
-    hot.items = []
-    hot.terms = []
-  } finally {
-    hot.loading = false
-  }
+  })
 }
 
 function selectHotSource(label: string): void {
@@ -633,6 +645,7 @@ const detail = reactive<{
 }>({ show: false, kind: 'official', asset: null, community: null })
 
 const communityDetailTitle = computed(() => detail.community?.asset?.title || '社区模板详情')
+const requestDetail = useSquareRequest()
 
 /** 管理端斩断门：任一激活数据面的错误是 suspended 时整页静待 */
 const suspendedError = computed(() => {
@@ -646,11 +659,10 @@ async function openOfficialDetail(asset: SquareAsset): Promise<void> {
   detail.community = null
   detail.show = true
   // 详情有更多字段（变量/样章/模板文本），后台补拉一次替换
-  try {
-    detail.asset = (await fetchSquareAssetDetail(asset.id)) ?? asset
-  } catch {
-    // 列表数据够用，静默降级
-  }
+  await requestDetail(
+    signal => fetchSquareAssetDetail(asset.id, signal),
+    data => { detail.asset = data ?? asset },
+  )
 }
 
 async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
@@ -658,13 +670,13 @@ async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
   detail.community = item
   detail.asset = null
   detail.show = true
-  try {
-    detail.community = await fetchSquareCommunityDetail(item.id)
-    // 浏览即上报 view 事件（登录态下；匿名上游 401 静默忽略）
-    void sendSquareEvent(item.id, 'view').catch(() => undefined)
-  } catch {
-    // 列表数据够用，静默降级
-  }
+  await requestDetail(
+    signal => fetchSquareCommunityDetail(item.id, signal),
+    data => {
+      detail.community = data
+      if (session.value?.logged_in) void sendSquareEvent(item.id, 'view').catch(() => undefined)
+    },
+  )
 }
 
 // ── 杂项 ──
@@ -721,13 +733,30 @@ function authorInitial(item: SquareCommunityAsset): string {
   return name.slice(0, 1).toUpperCase()
 }
 
+function loadTab(tab: TabKey): Promise<void> {
+  loadedTabs.add(tab)
+  if (tab === 'official') return loadOfficial(true)
+  if (tab === 'community') return loadCommunity()
+  return loadHot()
+}
+
+function resetSessionContent(): void {
+  resetRequests.forEach(reset => reset())
+  loadedTabs.clear()
+  official.assets = []
+  official.nextCursor = ''
+  community.assets = []
+  hot.items = []
+  hot.terms = []
+  hot.source = ''
+  detail.show = false
+  void loadTab(activeTab.value)
+}
+
 async function refreshAll(): Promise<void> {
   refreshing.value = true
   try {
-    await Promise.all([loadSession(), loadGenres()])
-    if (activeTab.value === 'official') await loadOfficial(true)
-    else if (activeTab.value === 'community') await loadCommunity(true)
-    else await loadHot(true)
+    await Promise.all([loadSession(), loadGenres(true), loadTab(activeTab.value)])
   } finally {
     refreshing.value = false
   }
@@ -740,16 +769,13 @@ function goHome(): void {
 /** 切 tab 懒加载：社区/热榜首次进入才拉数据（官方书元挂载即拉） */
 function onTabChange(tab: TabKey): void {
   activeTab.value = tab
-  if (loadedTabs.has(tab)) return
-  loadedTabs.add(tab)
-  if (tab === 'community') void loadCommunity(true)
-  else if (tab === 'hot') void loadHot(true)
+  if (!loadedTabs.has(tab)) void loadTab(tab)
 }
 
 onMounted(() => {
   void loadSession()
   void loadGenres()
-  void loadOfficial(true)
+  void loadTab(activeTab.value)
 })
 </script>
 
@@ -766,7 +792,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 14px 28px;
+  padding: 14px var(--pp-gutter);
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
   position: sticky;
@@ -783,9 +809,9 @@ onMounted(() => {
   color: var(--app-text-secondary);
   border-radius: 9px;
   padding: 7px 12px 7px 8px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background .16s, border-color .16s, color .16s;
 }
 
 .square-back svg {
@@ -808,14 +834,14 @@ onMounted(() => {
 
 .square-title {
   margin: 0;
-  font-size: 19px;
-  font-weight: 700;
+  font-size: var(--font-size-heading);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-title);
 }
 
 .square-origin {
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 
@@ -829,8 +855,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   background: var(--app-surface-subtle);
   border: 1px solid var(--app-border);
@@ -856,10 +882,10 @@ onMounted(() => {
   color: var(--app-text-secondary);
   border-radius: 9px;
   padding: 7px 14px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background .16s, border-color .16s, color .16s;
 }
 
 .session-btn:hover:not(:disabled) {
@@ -886,7 +912,9 @@ onMounted(() => {
 .square-tabs {
   display: flex;
   gap: 4px;
-  padding: 12px 28px 0;
+  padding: 8px var(--pp-gutter) 0;
+  overflow: auto;
+  white-space: nowrap;
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
 }
@@ -896,8 +924,8 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: var(--app-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   padding: 8px 16px 12px;
   cursor: pointer;
   display: inline-flex;
@@ -931,8 +959,8 @@ onMounted(() => {
 }
 
 .tab-count {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   background: var(--app-surface-subtle);
   color: var(--app-text-muted);
   border-radius: 999px;
@@ -977,8 +1005,8 @@ onMounted(() => {
   border: 1px solid var(--app-border);
   background: var(--app-surface);
   color: var(--app-text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   border-radius: 999px;
   padding: 5.5px 13px;
   cursor: pointer;
@@ -1000,9 +1028,9 @@ onMounted(() => {
 }
 
 .chip-count {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   opacity: 0.75;
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .search-box {
@@ -1028,7 +1056,7 @@ onMounted(() => {
   outline: none;
   background: transparent;
   color: var(--app-text-primary);
-  font-size: 13px;
+  font-size: var(--font-size-label);
   height: 36px;
   width: 100%;
 }
@@ -1050,8 +1078,8 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: var(--app-text-muted);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   border-radius: 7px;
   padding: 5px 14px;
   cursor: pointer;
@@ -1068,6 +1096,12 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 14px;
+}
+
+/* 快速切换时保持布局，只有等待较久时才淡化上一组结果。 */
+.tab-panel[aria-busy="true"] .cards-grid:has(.asset-card) {
+  opacity: .55;
+  transition: opacity .12s ease .15s;
 }
 
 .asset-card {
@@ -1112,8 +1146,8 @@ onMounted(() => {
 }
 
 .card-zone > span:first-child {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--zone-accent);
   background: color-mix(in srgb, var(--zone-accent) 11%, transparent);
   padding: 3px 9px;
@@ -1121,7 +1155,7 @@ onMounted(() => {
 }
 
 .zone-slot {
-  font-size: 10.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   border: 1px dashed var(--app-border);
   padding: 2px 7px;
@@ -1130,16 +1164,16 @@ onMounted(() => {
 
 .card-title {
   margin: 0;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  line-height: 1.35;
+  line-height: var(--line-height-title);
 }
 
 .card-summary {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1154,7 +1188,7 @@ onMounted(() => {
 }
 
 .card-tag {
-  font-size: 10.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);
   padding: 2px 8px;
@@ -1171,8 +1205,8 @@ onMounted(() => {
 }
 
 .metric {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 
@@ -1182,7 +1216,7 @@ onMounted(() => {
 
 .metric.time {
   margin-left: auto;
-  font-weight: 400;
+  font-weight: var(--font-weight-body);
 }
 
 .load-more {
@@ -1191,12 +1225,12 @@ onMounted(() => {
   border: 1px solid var(--app-border);
   background: var(--app-surface);
   color: var(--app-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   border-radius: 10px;
   padding: 9px 26px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background .16s, border-color .16s, color .16s;
 }
 
 .load-more:hover:not(:disabled) {
@@ -1222,8 +1256,8 @@ onMounted(() => {
   height: 26px;
   border-radius: 50%;
   color: #fff;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1231,8 +1265,8 @@ onMounted(() => {
 }
 
 .author-name {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1240,8 +1274,8 @@ onMounted(() => {
 }
 
 .author-grade {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--color-gold, #f59e0b);
   background: color-mix(in srgb, var(--color-gold, #f59e0b) 12%, transparent);
   padding: 1px 7px;
@@ -1251,7 +1285,7 @@ onMounted(() => {
 
 .community-visibility {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   border: 1px solid var(--app-border);
   padding: 1px 7px;
@@ -1272,11 +1306,11 @@ onMounted(() => {
 
 .empty-block p {
   margin: 0 0 6px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .empty-sub {
-  font-size: 12px !important;
+  font-size: var(--font-size-label) !important;
   opacity: 0.75;
 }
 
@@ -1294,14 +1328,14 @@ onMounted(() => {
 }
 
 .terms-label {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--color-gold, #f59e0b);
   flex: none;
 }
 
 .hot-term {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   background: var(--app-surface-subtle);
   padding: 3px 10px;
@@ -1355,8 +1389,8 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12.5px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   border-radius: 8px;
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);
@@ -1379,8 +1413,8 @@ onMounted(() => {
 }
 
 .rank-title {
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1388,15 +1422,15 @@ onMounted(() => {
 }
 
 .rank-author {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   flex: none;
 }
 
 .rank-intro {
   margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1413,8 +1447,8 @@ onMounted(() => {
 }
 
 .rank-source {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 
@@ -1424,7 +1458,7 @@ onMounted(() => {
 }
 
 .rank-tag {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--color-brand, #4f46e5);
   background: color-mix(in srgb, var(--color-brand, #4f46e5) 9%, transparent);
   padding: 1px 7px;
@@ -1445,8 +1479,8 @@ onMounted(() => {
 }
 
 .detail-chip {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
   background: var(--app-surface-subtle);
   padding: 3px 10px;
@@ -1460,18 +1494,18 @@ onMounted(() => {
 
 .detail-summary {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
 }
 
 .detail-section h4 {
   margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
 }
 
 .var-row {
@@ -1487,8 +1521,8 @@ onMounted(() => {
 }
 
 .var-key {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
   color: var(--color-brand, #4f46e5);
   background: color-mix(in srgb, var(--color-brand, #4f46e5) 9%, transparent);
   padding: 2px 7px;
@@ -1496,20 +1530,20 @@ onMounted(() => {
 }
 
 .var-label {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
 }
 
 .var-required {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--color-gold, #f59e0b);
 }
 
 .detail-pre {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
   background: var(--app-surface-subtle);
   border: 1px solid var(--app-border);
@@ -1538,12 +1572,12 @@ onMounted(() => {
 }
 
 .dm b {
-  font-size: 17px;
+  font-size: var(--font-size-title);
   color: var(--app-text-primary);
 }
 
 .dm span {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 
@@ -1557,8 +1591,8 @@ onMounted(() => {
 
 .login-hint {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);
   border-radius: 8px;
@@ -1572,8 +1606,8 @@ onMounted(() => {
 }
 
 .login-field label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
 }
 
@@ -1581,7 +1615,7 @@ onMounted(() => {
   border: 1px solid var(--app-border);
   border-radius: 8px;
   padding: 9px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-primary);
   background: var(--app-surface);
   outline: none;
@@ -1593,7 +1627,7 @@ onMounted(() => {
 
 .login-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--color-danger, #dc2626);
 }
 

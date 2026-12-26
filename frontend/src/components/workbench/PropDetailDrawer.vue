@@ -6,9 +6,9 @@
           <n-tag :type="LIFECYCLE_TAG_TYPES[prop.lifecycle_state]" size="small">
             {{ LIFECYCLE_LABELS[prop.lifecycle_state] }}
           </n-tag>
-          <n-tag size="small" type="default">{{ CATEGORY_ICONS[prop.prop_category] }} {{ CATEGORY_LABELS[prop.prop_category] }}</n-tag>
+          <n-tag size="small" type="default"><component :is="categoryIcons[prop.prop_category]" /> {{ CATEGORY_LABELS[prop.prop_category] }}</n-tag>
         </n-space>
-        <n-text depth="3" style="font-size:12px">{{ prop.description || '暂无描述' }}</n-text>
+        <n-text depth="3" class="pp-text-caption">{{ prop.description || '暂无描述' }}</n-text>
         <div v-if="prop.holder_character_id">
           <n-text>持有者: </n-text>
           <n-text strong>{{ holderName }}</n-text>
@@ -16,7 +16,7 @@
 
         <n-space v-if="prop.lifecycle_state === 'DAMAGED'" :size="8">
           <n-button size="small" type="primary" ghost :loading="acting" @click="quickEvent('REPAIRED')">
-            🔧 修复
+            <PpAdjust /> 修复
           </n-button>
         </n-space>
 
@@ -30,7 +30,7 @@
               :type="eventTagType(ev.event_type)"
               :title="`第${ev.chapter_number}章 · ${EVENT_LABELS[ev.event_type] ?? ev.event_type}`"
             >
-              <n-text depth="3" style="font-size:11px">
+              <n-text depth="3" class="pp-text-caption">
                 {{ ev.description }}
                 <n-tag size="tiny" :type="ev.source === 'MANUAL' ? 'warning' : 'default'" style="margin-left:4px">
                   {{ ev.source === 'MANUAL' ? '手动' : ev.source === 'AUTO_LLM' ? 'AI' : '标记' }}
@@ -61,12 +61,17 @@
 </template>
 
 <script setup lang="ts">
+import { Adjust as PpAdjust, Box, Sparkles, Target, Activity, Bookmark } from '@/components/icons'
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   propApi, type PropDTO, type PropEventDTO,
-  LIFECYCLE_LABELS, LIFECYCLE_TAG_TYPES, CATEGORY_LABELS, CATEGORY_ICONS,
+  LIFECYCLE_LABELS, LIFECYCLE_TAG_TYPES, CATEGORY_LABELS,
 } from '@/api/propApi'
+
+const categoryIcons = {
+  WEAPON: Target, ARTIFACT: Sparkles, TOOL: PpAdjust, CONSUMABLE: Activity, TOKEN: Bookmark, OTHER: Box,
+} satisfies Record<PropDTO['prop_category'], unknown>
 
 const props = defineProps<{
   prop: PropDTO

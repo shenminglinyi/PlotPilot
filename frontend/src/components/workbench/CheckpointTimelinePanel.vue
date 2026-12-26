@@ -1,7 +1,7 @@
 <template>
   <div class="checkpoint-timeline">
     <div class="timeline-header">
-      <n-text strong style="font-size: 14px">版本时间线</n-text>
+      <n-text strong style="font-size: var(--font-size-body)">版本时间线</n-text>
       <n-space :size="8">
         <n-button size="small" type="primary" :loading="creating" @click="handleCreate">
           ＋ 创建节点
@@ -44,13 +44,13 @@
               <n-tag :type="cp.is_head ? 'success' : 'default'" size="tiny" round>
                 {{ cp.is_head ? 'HEAD' : triggerLabel(cp.trigger_type) }}
               </n-tag>
-              <n-text depth="3" style="font-size: 11px">
+              <n-text depth="3" class="pp-text-caption">
                 {{ cp.chapter_number ? `第${cp.chapter_number}章` : '' }}
               </n-text>
             </div>
-            <n-text style="font-size: 12px">{{ cp.trigger_reason || '—' }}</n-text>
+            <n-text class="pp-text-caption">{{ cp.trigger_reason || '—' }}</n-text>
             <div class="timeline-actions">
-              <n-text depth="3" style="font-size: 10px">{{ formatTime(cp.created_at) }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ formatTime(cp.created_at) }}</n-text>
               <n-button
                 v-if="!cp.is_head"
                 size="tiny"
@@ -72,12 +72,12 @@
     <!-- 平行宇宙 -->
     <n-card v-if="branches.length > 0" size="small" :bordered="true" class="branch-card">
       <template #header>
-        <span class="card-title">🔀 平行宇宙 ({{ branches.length }})</span>
+        <span class="card-title"><PpBranch /> 平行宇宙 ({{ branches.length }})</span>
       </template>
       <n-space vertical :size="8">
         <div v-for="(b, i) in branches" :key="i" class="branch-item">
-          <n-text depth="3" style="font-size: 11px">分支点: {{ b.reason || b.branch_point_id.slice(0, 8) }}</n-text>
-          <n-text depth="3" style="font-size: 11px">{{ b.children.length }} 条分支</n-text>
+          <n-text depth="3" class="pp-text-caption">分支点: {{ b.reason || b.branch_point_id.slice(0, 8) }}</n-text>
+          <n-text depth="3" class="pp-text-caption">{{ b.children.length }} 条分支</n-text>
         </div>
       </n-space>
     </n-card>
@@ -85,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+import { Branch as PpBranch } from '@/components/icons'
 import { ref, onMounted } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
@@ -218,8 +219,8 @@ onMounted(load)
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .info-row {

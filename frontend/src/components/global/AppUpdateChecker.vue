@@ -16,7 +16,7 @@
             <template v-else-if="status === 'error'">更新失败</template>
             <template v-else>发现新版本 {{ availableVersion }}</template>
           </div>
-          <button v-if="status === 'available'" type="button" class="app-update-close" aria-label="暂不更新" @click="dismiss">×</button>
+          <button v-if="status === 'available'" type="button" class="app-update-close" aria-label="暂不更新" @click="dismiss"><PpClose /></button>
         </div>
         <p v-if="status === 'error'" class="app-update-note error">{{ errorText }}</p>
         <p v-else-if="status === 'downloading'" class="app-update-note">
@@ -41,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import { Close as PpClose } from '@/components/icons'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAppUpdateStore } from '@/stores/appUpdateStore'
@@ -128,7 +129,7 @@ onBeforeUnmount(() => {
 .app-update-title {
   flex: 1;
   min-width: 0;
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
   color: var(--app-text-primary, #0f172a);
   white-space: nowrap;
@@ -140,8 +141,8 @@ onBeforeUnmount(() => {
   flex: none;
   border: none;
   background: transparent;
-  font-size: var(--font-size-xl);
-  line-height: 1;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-single);
   color: var(--app-text-muted, #64748b);
   cursor: pointer;
   padding: 0 2px;
@@ -153,8 +154,8 @@ onBeforeUnmount(() => {
 
 .app-update-note {
   margin: 8px 0 0;
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted, #64748b);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -193,7 +194,7 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 8px;
   padding: 6px 14px;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-label);
   font-weight: var(--font-weight-medium);
   cursor: pointer;
   transition: filter 0.15s ease, opacity 0.15s ease;

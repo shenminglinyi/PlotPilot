@@ -6,157 +6,92 @@
         v-for="g in TAB_GROUPS"
         :key="g.value"
         class="tab-group-btn"
+        :aria-pressed="activeGroup === g.value"
         :class="{ 'tab-group-btn--active': activeGroup === g.value }"
         @click="switchGroup(g.value)"
       >
         {{ g.label }}
       </button>
-      <button class="tab-collapse-btn" title="收起面板" @click="emit('collapse')">▶</button>
+      <button class="tab-group-btn wide-view" type="button" @click="showEvolution = true">
+        <Branch :size="15" />全书脉络<ArrowUpRight :size="13" />
+      </button>
+      <button class="tab-collapse-btn" aria-label="收起写作辅助面板" title="收起面板" @click="emit('collapse')"><PpPanelRight /></button>
     </div>
 
-    <!-- 写作支撑组：当前语境 / 伏笔账本 / 故事演进 -->
     <n-tabs
-      v-show="activeGroup === 'writing'"
-      v-model:value="activeWritingTab"
+      v-for="group in TAB_GROUPS"
+      v-show="activeGroup === group.value"
+      :key="group.value"
+      :value="selection[group.value]"
       type="line"
       size="small"
       class="settings-tabs"
+      justify-content="space-evenly"
       :tabs-padding="4"
-      @update:value="onTabActivated"
+      @update:value="openPanel"
     >
-      <n-tab-pane name="narrative-brief" display-directive="show">
+      <n-tab-pane
+        v-for="tab in group.tabs"
+        :key="tab.name"
+        :name="tab.name"
+        :display-directive="tab.name === 'knowledge' ? 'if' : 'show'"
+      >
         <template #tab>
           <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><SparklesOutline /></n-icon>叙事简报
-          </span>
-        </template>
-        <NarrativeDashboardPanel
-          v-if="visited.has('narrative-brief')"
-          :slug="slug"
-          :current-chapter="currentChapter ?? null"
-        />
-      </n-tab-pane>
-
-      <n-tab-pane name="context" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><FlashOutline /></n-icon>当前语境
-          </span>
-        </template>
-        <CurrentChapterContextPanel
-          v-if="visited.has('context')"
-          :slug="slug"
-          :current-chapter="currentChapter ?? null"
-          :generation-prefs="generationPrefs"
-          @jump-tab="onJumpTab"
-        />
-      </n-tab-pane>
-
-      <n-tab-pane name="foreshadow" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><BookmarkOutline /></n-icon>伏笔账本
-            <span v-if="pendingForeshadowCount > 0" class="tab-badge">
-              {{ pendingForeshadowCount > 99 ? '99+' : pendingForeshadowCount }}
+            <component :is="icons[tab.icon]" class="tab-icon" :size="15" />
+            {{ tab.label }}
+            <span v-if="tab.badgeKey && pendingCount != null && pendingCount > 0" class="tab-badge">
+              {{ pendingCount > 99 ? '99+' : pendingCount }}
             </span>
           </span>
         </template>
-        <ForeshadowLedgerPanel
-          v-if="visited.has('foreshadow')"
-          :slug="slug"
-          :current-chapter-number="currentChapter?.number ?? null"
-          @pending-count="pendingForeshadowCount = $event"
-        />
-      </n-tab-pane>
-
-      <!-- 故事演进含图表，保留 if 确保 DOM 宽度正确 -->
-      <n-tab-pane name="story-evolution" display-directive="if">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><GitBranchOutline /></n-icon>故事演进
-          </span>
+        <template v-if="visited.has(tab.name)">
+          <template v-if="tab.name === 'context'">
+            <CurrentChapterContextPanel
+              v-if="currentChapter"
+              :slug="slug"
+              :current-chapter="currentChapter"
+              :generation-prefs="generationPrefs"
+              @jump-tab="openPanel"
+            />
+            <NarrativeDashboardPanel v-else :slug="slug" />
+          </template>
+          <ForeshadowLedgerPanel v-else-if="tab.name === 'foreshadow'" :slug="slug" :current-chapter-number="currentChapter?.number ?? null" />
+          <div v-else-if="tab.name === 'bible'" class="bible-wrap">
+            <button type="button" class="pp-jump" @click="emit('open-checks')">编辑叙事契约 <ArrowUpRight /></button>
+            <BiblePanel :slug="slug" />
+          </div>
+          <WorldbuildingPanel v-else-if="tab.name === 'worldbuilding'" :slug="slug" />
+          <KnowledgePanel v-else-if="tab.name === 'knowledge'" :slug="slug" />
+          <CharacterDialoguePanel v-else-if="tab.name === 'sandbox'" :slug="slug" :current-chapter-number="currentChapter?.number ?? null" />
+          <ManuscriptPropsPanel v-else-if="tab.name === 'props'" :slug="slug" :current-chapter="currentChapter" />
         </template>
-        <StoryEvolutionPanel :slug="slug" :current-chapter="currentChapter?.number ?? null" />
       </n-tab-pane>
     </n-tabs>
 
-    <!-- 作品基础组：作品设定 / 世界观 / 知识库 / 角色档案 / 手稿道具 -->
-    <n-tabs
-      v-show="activeGroup === 'reference'"
-      v-model:value="activeReferenceTab"
-      type="line"
-      size="small"
-      class="settings-tabs"
-      :tabs-padding="4"
-      @update:value="onTabActivated"
-    >
-      <n-tab-pane name="bible" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><DocumentTextOutline /></n-icon>作品设定
-          </span>
-        </template>
-        <BiblePanel v-if="visited.has('bible')" :slug="slug" />
-      </n-tab-pane>
-
-      <n-tab-pane name="worldbuilding" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><EarthOutline /></n-icon>世界观
-          </span>
-        </template>
-        <WorldbuildingPanel v-if="visited.has('worldbuilding')" :slug="slug" />
-      </n-tab-pane>
-
-      <!-- 知识库含关系图，保留 if -->
-      <n-tab-pane name="knowledge" display-directive="if">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><LibraryOutline /></n-icon>知识库
-          </span>
-        </template>
-        <KnowledgePanel :slug="slug" />
-      </n-tab-pane>
-
-      <n-tab-pane name="sandbox" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><PeopleOutline /></n-icon>角色档案
-          </span>
-        </template>
-        <CharacterDialoguePanel
-          v-if="visited.has('sandbox')"
+    <n-drawer v-model:show="showEvolution" width="min(1300px, 96vw)" placement="right">
+      <n-drawer-content title="全书脉络" closable :body-content-style="{ height: '100%', padding: 0, overflow: 'hidden' }">
+        <StoryEvolutionPanel
+          v-if="showEvolution"
           :slug="slug"
-          :current-chapter-number="currentChapter?.number ?? null"
+          :current-chapter="currentChapter?.number ?? null"
+          @open-checks="showEvolution = false; emit('open-checks')"
         />
-      </n-tab-pane>
-
-      <n-tab-pane name="props" display-directive="show">
-        <template #tab>
-          <span class="tab-label">
-            <n-icon size="13" class="tab-icon"><BriefcaseOutline /></n-icon>手稿道具
-          </span>
-        </template>
-        <ManuscriptPropsPanel
-          v-if="visited.has('props')"
-          :slug="slug"
-          :current-chapter="currentChapter"
-        />
-      </n-tab-pane>
-    </n-tabs>
+      </n-drawer-content>
+    </n-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, defineAsyncComponent } from 'vue'
+import { ref, reactive, watch, defineAsyncComponent, type Component } from 'vue'
 import {
-  FlashOutline, BookmarkOutline, GitBranchOutline,
-  DocumentTextOutline, EarthOutline, LibraryOutline,
-  PeopleOutline, BriefcaseOutline, SparklesOutline,
-} from '@vicons/ionicons5'
+  PanelRight as PpPanelRight, Context, ThreadLoop, Branch, ArrowUpRight,
+  Document, World, ArchiveBooks, People, Briefcase,
+} from '@/components/icons'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
 import type { GenerationPrefsDTO } from '@/api/novel'
 import {
-  resolveTabName,
+  WRITING_TABS, REFERENCE_TABS, resolveTabName,
   tabGroup,
   type TabGroup,
 } from '@/constants/workbenchTabs'
@@ -171,10 +106,11 @@ const CharacterDialoguePanel = defineAsyncComponent(() => import('./CharacterDia
 const CurrentChapterContextPanel = defineAsyncComponent(() => import('./CurrentChapterContextPanel.vue'))
 const NarrativeDashboardPanel = defineAsyncComponent(() => import('./NarrativeDashboardPanel.vue'))
 
+const icons: Record<string, Component> = { Context, ThreadLoop, Document, World, ArchiveBooks, People, Briefcase }
 const TAB_GROUPS = [
-  { value: 'writing' as TabGroup,   label: '写作支撑' },
-  { value: 'reference' as TabGroup, label: '作品基础' },
-]
+  { value: 'writing', label: '写作支撑', tabs: WRITING_TABS },
+  { value: 'reference', label: '作品基础', tabs: REFERENCE_TABS },
+] as const
 
 interface Chapter {
   id: number
@@ -199,62 +135,42 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   'update:currentPanel': [panel: string]
   'collapse': []
+  'open-checks': []
 }>()
 
-const initialTab = resolveTabName(props.currentPanel)
-const initialGroup = tabGroup(initialTab)
-
-const activeGroup = ref<TabGroup>(initialGroup)
-const activeWritingTab = ref(initialGroup === 'writing' ? initialTab : 'narrative-brief')
-const activeReferenceTab = ref(initialGroup === 'reference' ? initialTab : 'bible')
-const visited = reactive(new Set<string>([initialTab]))
-const pendingForeshadowCount = ref(0)
-
-const activeTab = computed(() =>
-  activeGroup.value === 'writing' ? activeWritingTab.value : activeReferenceTab.value
-)
+const activeGroup = ref<TabGroup>('writing')
+const selection = reactive({ writing: 'context', reference: 'bible' })
+const visited = reactive(new Set<string>())
+const showEvolution = ref(false)
+const { pendingCount } = useWorkbenchResources()
 
 function switchGroup(group: TabGroup) {
-  activeGroup.value = group
-  const tab = activeTab.value
-  visited.add(tab)
-  emit('update:currentPanel', tab)
+  openPanel(selection[group])
 }
 
-function onTabActivated(name: string | number) {
-  const tab = String(name)
-  visited.add(tab)
-  emit('update:currentPanel', tab)
-}
-
-function onJumpTab(tabName: string) {
-  const target = resolveTabName(tabName)
-  const group = tabGroup(target)
-  activeGroup.value = group
-  if (group === 'writing') {
-    activeWritingTab.value = target
-  } else {
-    activeReferenceTab.value = target
+function openPanel(name: string | number) {
+  const target = resolveTabName(String(name))
+  showEvolution.value = target === 'story-evolution'
+  if (!showEvolution.value) {
+    activeGroup.value = tabGroup(target)
+    selection[activeGroup.value] = target
   }
-  visited.add(target)
-  emit('update:currentPanel', target)
+  const selected = selection[activeGroup.value]
+  visited.add(selected)
+  if (props.currentPanel !== selected) emit('update:currentPanel', selected)
 }
 
-watch(() => props.currentPanel, (newVal) => {
-  const target = resolveTabName(newVal)
-  const group = tabGroup(target)
-  activeGroup.value = group
-  if (group === 'writing') {
-    activeWritingTab.value = target
-  } else {
-    activeReferenceTab.value = target
-  }
-  visited.add(target)
-})
+watch(() => props.currentPanel, openPanel, { immediate: true })
+defineExpose({ openPanel })
 </script>
 
 <style scoped>
+.wide-view { display: inline-flex; align-items: center; gap: 3px; justify-content: center; white-space: nowrap; }
+.bible-wrap { height: 100%; display: flex; flex-direction: column; }
+.bible-wrap > button { align-self: flex-end; padding: 6px 12px; }
+.bible-wrap > :last-child { min-height: 0; flex: 1; }
 .right-panel {
+  container-type: inline-size;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -280,8 +196,8 @@ watch(() => props.currentPanel, (newVal) => {
   border: none;
   border-radius: 5px;
   background: transparent;
-  font-size: 12px;
-  color: var(--app-text-muted);
+  font-size: var(--font-size-label);
+  color: var(--app-text-secondary);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -294,17 +210,17 @@ watch(() => props.currentPanel, (newVal) => {
 .tab-group-btn--active {
   background: var(--plotpilot-panel-muted);
   color: var(--app-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .tab-collapse-btn {
   flex-shrink: 0;
-  width: 28px;
+  width: 32px;
   padding: 4px 0;
   border: none;
   border-radius: 5px;
   background: transparent;
-  font-size: 11px;
+  font-size: var(--font-size-section);
   color: var(--app-text-muted);
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
@@ -328,6 +244,11 @@ watch(() => props.currentPanel, (newVal) => {
   flex-shrink: 0;
 }
 
+@container (max-width: 440px) {
+  .tab-icon, .wide-view :deep(svg:first-child) { display: none; }
+  .tab-group-btn { font-size: var(--font-size-label); }
+}
+
 .tab-badge {
   display: inline-flex;
   align-items: center;
@@ -336,11 +257,11 @@ watch(() => props.currentPanel, (newVal) => {
   height: 14px;
   padding: 0 4px;
   border-radius: 7px;
-  background: var(--n-error-color, #e03131);
+  background: var(--color-brand);
   color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-single);
 }
 
 /* n-tabs 充满剩余空间 */

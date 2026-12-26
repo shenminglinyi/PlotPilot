@@ -39,7 +39,7 @@ export function useWorkbench(options: UseWorkbenchOptions) {
   const currentJobId = ref<string | null>(null)
 
   /** 右栏子面板 id，与 SettingsPanel 中 foundation / narrative / tactical 的 tab name 一致 */
-  const rightPanel = ref<string>('bible')
+  const rightPanel = ref<string>('context')
 
   const hasStructure = computed(() => {
     return bookMeta.value.has_bible || bookMeta.value.has_outline

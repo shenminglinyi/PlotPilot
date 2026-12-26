@@ -12,7 +12,7 @@
       >
         <span class="fab-glow"></span>
         <span class="fab-content">
-          <span class="fab-icon">🏪</span>
+          <span class="fab-icon"><PpPrompt /></span>
           <span v-if="showDrawer" class="fab-label">提示词广场</span>
         </span>
         <!-- 角标：提示词数量 -->
@@ -37,7 +37,7 @@
           <template #header>
             <div class="drawer-header">
               <div class="drawer-title-row">
-                <span class="drawer-icon">🏪</span>
+                <span class="drawer-icon"><PpPrompt /></span>
                 <span class="drawer-title">提示词广场</span>
                 <n-tag size="small" type="info" :bordered="false" v-if="stats">
                   {{ stats.total_nodes }} 个 · {{ stats.total_versions }} 版本
@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import { Prompt as PpPrompt } from '@/components/icons'
 import { ref, onMounted, onUnmounted, watch, defineAsyncComponent, h, nextTick } from 'vue'
 import { NDrawer, NDrawerContent, NTag, NSpin } from 'naive-ui'
 import { promptPlazaApi, type PromptStats } from '../../api/llmControl'
@@ -243,8 +244,8 @@ onUnmounted(() => {
   z-index: 1;
 }
 .fab-icon {
-  font-size: 22px;
-  line-height: 1;
+  font-size: var(--font-size-page);
+  line-height: var(--line-height-single);
   transition: transform 0.3s;
 }
 .plaza-fab-main:hover .fab-icon,
@@ -252,10 +253,10 @@ onUnmounted(() => {
   transform: scale(1.15) rotate(-5deg);
 }
 .fab-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   white-space: nowrap;
-  letter-spacing: 0.3px;
+  letter-spacing: var(--tracking-label);
   animation: fade-in 0.25s ease-out;
 }
 @keyframes fade-in {
@@ -274,9 +275,9 @@ onUnmounted(() => {
   border-radius: 10px;
   background: var(--color-danger);
   color: var(--app-text-inverse);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 20px;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-ui);
   text-align: center;
   border: 2px solid var(--app-surface);
   box-shadow: 0 2px 4px var(--color-danger-dim);
@@ -293,17 +294,17 @@ onUnmounted(() => {
   gap: 8px;
 }
 .drawer-icon {
-  font-size: 22px;
+  font-size: var(--font-size-page);
 }
 .drawer-title {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1, #333);
 }
 .drawer-subtitle {
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--n-text-color-3, #999);
-  letter-spacing: 0.2px;
+  letter-spacing: normal;
 }
 </style>

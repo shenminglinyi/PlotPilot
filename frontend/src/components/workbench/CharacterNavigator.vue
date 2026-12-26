@@ -198,8 +198,8 @@ defineExpose({ loadCharacters })
 }
 
 .cn-header-title {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
@@ -211,11 +211,11 @@ defineExpose({ loadCharacters })
   height: 16px;
   padding: 0 5px;
   border-radius: 8px;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   background: var(--app-border);
   color: var(--app-text-muted);
-  line-height: 1;
+  line-height: var(--line-height-single);
 }
 
 /* ── Spin ────────────────────────────────────────────────────────── */
@@ -288,13 +288,13 @@ defineExpose({ loadCharacters })
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: #fff;
-  line-height: 1;
+  line-height: var(--line-height-single);
   user-select: none;
   text-shadow: 0 1px 2px rgba(0,0,0,0.2);
-  letter-spacing: 0;
+  letter-spacing: normal;
 }
 
 /* ── Info ────────────────────────────────────────────────────────── */
@@ -314,13 +314,13 @@ defineExpose({ loadCharacters })
 }
 
 .cn-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
 }
 
 /* ── Mental state dot ────────────────────────────────────────────── */
@@ -342,10 +342,10 @@ defineExpose({ loadCharacters })
   align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   white-space: nowrap;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-label);
   align-self: flex-start;
 }
 

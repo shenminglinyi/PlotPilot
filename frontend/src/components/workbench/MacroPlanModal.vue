@@ -63,7 +63,7 @@
             :key="node.key"
             :class="['node-item', `node-item--${node.type}`]"
           >
-            <span class="node-icon">{{ nodeIcon(node.type) }}</span>
+            <span class="node-icon"><component :is="nodeIcon(node.type)" /></span>
             <div class="node-content">
               <div class="node-title">{{ node.title }}</div>
               <div v-if="node.description" class="node-desc">{{ node.description }}</div>
@@ -83,7 +83,7 @@
 
     <!-- ── Phase: error ──────────────────────────────────────────── -->
     <div v-else class="error-body">
-      <div class="error-icon">⚠️</div>
+      <div class="error-icon"><PpWarning /></div>
       <div class="error-msg">{{ errorMessage }}</div>
       <div class="error-hint">请检查 AI 密钥配置或网络连接后重试</div>
     </div>
@@ -124,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen as PpBookOpen, Library as PpLibrary, StoryArc as PpStoryArc, Warning as PpWarning } from '@/components/icons'
 import { ref, computed, nextTick, watch, onUnmounted } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
@@ -171,11 +172,11 @@ const nodeScrollRef = ref<HTMLElement | null>(null)
 const isActive = computed(() => phase.value === 'generating' || phase.value === 'streaming')
 
 const modalTitle = computed(() => {
-  if (phase.value === 'idle') return '🎯 启动结构规划'
-  if (isActive.value) return '🤖 AI 正在规划叙事骨架…'
+  if (phase.value === 'idle') return '启动结构规划'
+  if (isActive.value) return 'AI 正在规划叙事骨架…'
   if (phase.value === 'done') return '✅ 叙事骨架已生成'
-  if (phase.value === 'error') return '❌ 规划失败'
-  return '🎯 启动结构规划'
+  if (phase.value === 'error') return '规划失败'
+  return '启动结构规划'
 })
 
 const doneSummary = computed(() => {
@@ -233,9 +234,9 @@ function structureToStreamedNodes(parts: MacroPartNode[]): StreamedNode[] {
 }
 
 function nodeIcon(type: string) {
-  if (type === 'part') return '📚'
-  if (type === 'volume') return '📖'
-  return '🎬'
+  if (type === 'part') return PpLibrary
+  if (type === 'volume') return PpBookOpen
+  return PpStoryArc
 }
 
 function makeNodeKey(node: MacroStreamNodeEvent): string {
@@ -360,7 +361,7 @@ onUnmounted(() => { abortCtrl?.abort() })
 
 /* ── Header extras ───────────────────────────────────────────────────────── */
 .mpm-subtitle {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary, #64748b);
 }
 .mpm-subtitle--live {
@@ -368,11 +369,11 @@ onUnmounted(() => { abortCtrl?.abort() })
   align-items: center;
   gap: 6px;
   color: #7c3aed;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 .mpm-subtitle--done {
   color: #059669;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 .live-dot {
   width: 8px;
@@ -391,11 +392,11 @@ onUnmounted(() => { abortCtrl?.abort() })
 .idle-body { padding: 4px 0 10px; }
 .idle-lead {
   margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--app-text-primary, #111827);
 }
-.idle-lead strong { font-weight: 600; }
+.idle-lead strong { font-weight: var(--font-weight-strong); }
 .idle-card {
   padding: 12px 14px;
   border-radius: 10px;
@@ -403,16 +404,16 @@ onUnmounted(() => { abortCtrl?.abort() })
   background: var(--app-surface-subtle, #f8fafc);
 }
 .idle-card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   margin-bottom: 8px;
   color: var(--app-text-primary, #111827);
 }
 .idle-list {
   margin: 0;
   padding-left: 1.15rem;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary, #334155);
 }
 .idle-list li + li { margin-top: 4px; }
@@ -481,37 +482,37 @@ onUnmounted(() => { abortCtrl?.abort() })
   padding: 6px 10px;
 }
 .node-icon {
-  font-size: 16px;
+  font-size: var(--font-size-section);
   flex-shrink: 0;
   margin-top: 1px;
-  line-height: 1;
+  line-height: var(--line-height-single);
 }
-.node-item--act .node-icon { font-size: 14px; }
+.node-item--act .node-icon { font-size: var(--font-size-body); }
 .node-content { flex: 1; min-width: 0; }
 .node-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #111827);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.4;
+  line-height: var(--line-height-title);
 }
-.node-item--volume .node-title { font-size: 13.5px; }
-.node-item--act .node-title { font-size: 13px; font-weight: 500; }
+.node-item--volume .node-title { font-size: var(--font-size-body); }
+.node-item--act .node-title { font-size: var(--font-size-label); font-weight: var(--font-weight-medium); }
 .node-desc {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary, #64748b);
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 .node-badge {
   flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
   color: #059669;
   background: rgba(16,185,129,.1);
   border-radius: 10px;
@@ -587,19 +588,19 @@ onUnmounted(() => { abortCtrl?.abort() })
   align-items: center;
   gap: 8px;
 }
-.error-icon { font-size: 40px; }
-.error-msg { font-size: 15px; font-weight: 600; color: var(--app-text-primary, #111827); }
-.error-hint { font-size: 13px; color: var(--app-text-secondary, #64748b); }
+.error-icon { font-size: var(--font-size-display); }
+.error-msg { font-size: var(--font-size-section); font-weight: var(--font-weight-strong); color: var(--app-text-primary, #111827); }
+.error-hint { font-size: var(--font-size-label); color: var(--app-text-secondary, #64748b); }
 
 /* ── Footer extras ───────────────────────────────────────────────────────── */
 .gen-counter {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary, #64748b);
 }
 .empty-hint {
   padding: 40px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary, #64748b);
 }
 </style>

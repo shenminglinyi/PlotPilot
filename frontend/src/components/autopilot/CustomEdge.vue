@@ -77,7 +77,7 @@ const labelPos = computed(() => ({
 
 /* ── 条件标签 ── */
 .edge-label-text {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted);
   pointer-events: none;
 }

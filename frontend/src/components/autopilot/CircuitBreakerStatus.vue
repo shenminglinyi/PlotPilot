@@ -1,7 +1,7 @@
 <template>
   <div class="circuit-breaker-status">
     <div class="breaker-header">
-      <span class="breaker-title">🔌 熔断保护</span>
+      <span class="breaker-title"><PpShield /> 熔断保护</span>
       <n-tag
         :type="statusTagType"
         :bordered="false"
@@ -19,7 +19,7 @@
       <div class="status-indicator">
         <div class="indicator-ring" :class="statusClass">
           <div class="indicator-core">
-            <div class="status-icon">{{ statusIcon }}</div>
+            <div class="status-icon"><component :is="statusIcon" /></div>
           </div>
         </div>
         <div class="status-text">
@@ -42,13 +42,13 @@
           />
         </div>
         <div class="counter-label">
-          <n-text depth="3" style="font-size: 11px">
+          <n-text depth="3" class="pp-text-caption">
             连续错误: {{ errorCount }} / {{ maxErrors }}
           </n-text>
           <n-text
             v-if="errorCount > 0"
             :type="errorCount >= maxErrors ? 'error' : 'warning'"
-            style="font-size: 11px; font-weight: 600"
+            style="font-size: var(--font-size-caption); font-weight: var(--font-weight-strong)"
           >
             {{ errorCount >= maxErrors ? '已触发熔断' : `距离熔断 ${maxErrors - errorCount} 次` }}
           </n-text>
@@ -57,13 +57,13 @@
 
       <!-- 最近错误 -->
       <div v-if="lastError" class="last-error">
-        <n-text depth="3" style="font-size: 11px; margin-bottom: 4px">
+        <n-text depth="3" style="font-size: var(--font-size-caption); margin-bottom: 4px">
           最近错误:
         </n-text>
-        <n-text type="error" style="font-size: 12px">
+        <n-text type="error" class="pp-text-label">
           {{ lastError.message }}
         </n-text>
-        <n-text depth="3" style="font-size: 10px; margin-top: 4px">
+        <n-text depth="3" style="font-size: var(--font-size-caption); margin-top: 4px">
           {{ formatTime(lastError.timestamp) }}
         </n-text>
       </div>
@@ -71,7 +71,7 @@
       <!-- 操作按钮 -->
       <n-space v-if="isOpen" :size="8" style="margin-top: 8px">
         <n-button size="small" type="primary" @click="handleReset">
-          🔄 重置熔断器
+          <PpRefresh /> 重置熔断器
         </n-button>
         <n-button size="small" quaternary @click="showErrorHistory">
           查看错误历史
@@ -102,7 +102,7 @@
             <n-tag type="error" size="tiny" :bordered="false">
               错误 #{{ errorHistory.length - index }}
             </n-tag>
-            <n-text depth="3" style="font-size: 11px">
+            <n-text depth="3" class="pp-text-caption">
               {{ formatTime(error.timestamp) }}
             </n-text>
           </div>
@@ -119,6 +119,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck, Refresh as PpRefresh, Shield as PpShield, Warning as PpWarning } from '@/components/icons'
 import { ref, computed, watch, onMounted } from 'vue'
 import {
   autopilotApi,
@@ -130,7 +131,7 @@ import { runtimePerformance } from '@/config/performance'
 
 const props = defineProps<{
   novelId: string
-  refreshKey?: number  // 🔥 刷新信号，变化时重新拉数据
+  refreshKey?: number  // 刷新信号，变化时重新拉数据
 }>()
 
 const emit = defineEmits<{
@@ -181,9 +182,9 @@ const statusClass = computed(() => {
 })
 
 const statusIcon = computed(() => {
-  if (isOpen.value) return '⚠️'
-  if (isHalfOpen.value) return '🔄'
-  return '✓'
+  if (isOpen.value) return PpWarning
+  if (isHalfOpen.value) return PpRefresh
+  return PpCheck
 })
 
 const statusLabel = computed(() => {
@@ -290,7 +291,7 @@ watch(() => props.novelId, () => {
   void startPolling()
 })
 
-// 🔥 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动）
+// 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动）
 watch(() => props.refreshKey, (newKey) => {
   if (newKey && newKey > 0) void loadBreakerData()
 })
@@ -317,8 +318,8 @@ onMounted(() => {
 }
 
 .breaker-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--text-color-1);
 }
 
@@ -329,8 +330,8 @@ onMounted(() => {
 }
 
 .breaker-lede {
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   display: block;
   margin: 0 0 2px;
 }
@@ -385,7 +386,7 @@ onMounted(() => {
 }
 
 .status-icon {
-  font-size: 24px;
+  font-size: var(--font-size-page);
 }
 
 .status-text {
@@ -398,13 +399,13 @@ onMounted(() => {
 }
 
 .status-main {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
 }
 
 .status-sub {
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
 }
 
 .error-counter {
@@ -486,14 +487,14 @@ onMounted(() => {
 }
 
 .error-item-message {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: #d03050;
 }
 
 .error-item-context {
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
 }
 
 /* 动画 */

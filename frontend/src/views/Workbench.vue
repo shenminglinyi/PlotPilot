@@ -1,10 +1,10 @@
 <template>
-  <div class="workbench">
-    <StatsTopBar :slug="slug" @open-settings="appSettingsShell.open()" />
+  <div class="workbench" :class="{ focused }">
+    <StatsTopBar :slug="slug" :book-title="bookTitle" :focus="focused" @focus="focused = !focused" @open-settings="appSettingsShell.open()" />
 
     <n-spin :show="pageLoading" class="workbench-spin" description="加载工作台…">
       <div class="workbench-inner">
-        <n-split
+        <n-split class="desk-split"
           direction="horizontal"
           :min="WORKBENCH_SPLIT.sidebarMin"
           :max="WORKBENCH_SPLIT.sidebarMax"
@@ -28,7 +28,7 @@
 
           <template #2>
             <div class="wb-main-split" :class="{ 'wb-right-collapsed': rightCollapsed }">
-              <n-split
+              <n-split class="editor-split"
                 direction="horizontal"
                 :min="WORKBENCH_SPLIT.mainMin"
                 :max="WORKBENCH_SPLIT.mainMax"
@@ -37,6 +37,8 @@
                 <template #1>
                   <WorkArea
                     ref="workAreaRef"
+                    :key="slug"
+                    :focused="focused"
                     :slug="slug"
                     :book-title="bookTitle"
                     :chapters="chapters"
@@ -50,11 +52,14 @@
                 </template>
 
                 <template #2>
-                  <div v-if="rightCollapsed" class="wb-right-strip" @click="toggleRight">
-                    <span class="wb-strip-icon">◀</span>
-                  </div>
+                  <button v-if="rightCollapsed" class="wb-right-strip" aria-label="展开写作辅助面板" title="展开写作辅助面板" @click="toggleRight">
+                    <PanelRight :size="18" />
+                  </button>
                   <SettingsPanel
-                    v-else
+                    ref="settingsRef"
+                    @open-checks="workAreaRef?.openGovernance()"
+                    :key="slug"
+                    v-show="!rightCollapsed"
                     :slug="slug"
                     :current-panel="rightPanel"
                     :current-chapter="currentChapter"
@@ -81,6 +86,10 @@
 </template>
 
 <script setup lang="ts">
+import { provideWorkbenchResources } from '@/composables/useWorkbenchResources'
+import { PanelRight } from '@/components/icons'
+import { lastManuscript, rememberManuscript } from '@/domain/readingPosition'
+import { useMediaQuery } from '@vueuse/core'
 import { onMounted, onUnmounted, computed, ref, watch, defineAsyncComponent, type ComponentPublicInstance } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMessage } from 'naive-ui'
@@ -114,9 +123,13 @@ const appSettingsShell = useAppSettingsShellStore()
 
 const slug = computed(() => String(route.params.slug ?? ''))
 
+provideWorkbenchResources(slug)
+
 const chapterListRef = ref<ComponentPublicInstance<{ refreshStoryTree: () => void }> | null>(null)
+const settingsRef = ref<InstanceType<typeof SettingsPanel> | null>(null)
 const workAreaRef = ref<ComponentPublicInstance<{
   ensureAssistedMode: () => void
+  openGovernance: () => void
   streamingChapterNumber: import('vue').Ref<number | null>
   writingPipelineStep: import('vue').ComputedRef<number | null>
 }> | null>(null)
@@ -159,7 +172,9 @@ function onDeskChangeSignalFromPanels() {
 function onOpenSettingsPanelFromChild(e: Event) {
   const panel = (e as CustomEvent<{ panel?: string }>).detail?.panel
   if (typeof panel === 'string' && isWorkbenchSettingsPanelName(panel)) {
-    rightPanel.value = panel
+    focused.value = false
+    rightCollapsed.value = false
+    settingsRef.value?.openPanel(panel)
   }
 }
 
@@ -174,7 +189,12 @@ const handlePlanAct = (actId: string, actTitle: string) => {
   showActPlanning.value = true
 }
 
-const rightCollapsed = ref(readStorageBoolean(storageKeys.workbenchRightPanelCollapsed))
+const focused = ref(false)
+const narrow = useMediaQuery('(max-width: 1120px)')
+const rightCollapsed = ref(readStorageBoolean(storageKeys.workbenchRightPanelCollapsed, narrow.value))
+watch(narrow, small => {
+  rightCollapsed.value = small || readStorageBoolean(storageKeys.workbenchRightPanelCollapsed)
+})
 
 function toggleRight() {
   rightCollapsed.value = !rightCollapsed.value
@@ -217,11 +237,19 @@ function parseChapterQuery(q: unknown): number | null {
 }
 
 async function syncChapterFromRoute() {
-  const n = parseChapterQuery(route.query.chapter)
-  if (n != null) {
+  const recent = lastManuscript()
+  const resume = recent?.slug === slug.value ? recent.chapter : null
+  const n = parseChapterQuery(route.query.chapter) ?? (currentChapterId.value == null ? resume : null)
+  if (n != null && chapters.value.some(ch => ch.number === n)) {
     await goToChapter(n)
+    workAreaRef.value?.ensureAssistedMode?.()
   }
+  rememberManuscript(slug.value, currentChapterId.value)
 }
+
+watch(currentChapterId, chapter => {
+  if (chapter != null) rememberManuscript(slug.value, chapter)
+})
 
 function onGenerationPrefsUpdated() {
   void loadDesk()
@@ -331,42 +359,28 @@ watch(
   overflow: hidden;
 }
 
-.wb-right-collapsed :deep(.n-split-pane-1) {
+/* Only resize the shell splits. Nested editor panes keep their own width. */
+.wb-right-collapsed :deep(.editor-split > .n-split-pane-1),
+.focused :deep(.desk-split > .n-split-pane-2),
+.focused :deep(.editor-split > .n-split-pane-1) {
   flex: 1 1 0 !important;
-  width: 0 !important;
-  max-width: none !important;
+  min-width: 0;
 }
-
-.wb-right-collapsed :deep(.n-split-pane-2) {
-  flex: 0 0 32px !important;
-  width: 32px !important;
-  min-width: 0 !important;
-  max-width: 32px !important;
-  overflow: hidden;
+.wb-right-collapsed :deep(.editor-split > .n-split-pane-2) {
+  flex: 0 0 36px !important;
+  min-width: 0;
 }
-
-.wb-right-collapsed :deep(.n-split__gutter) {
-  display: none !important;
+.wb-right-collapsed :deep(.editor-split > .n-split__resize-trigger-wrapper),
+.focused :deep(.desk-split > .n-split-pane-1),
+.focused :deep(.editor-split > .n-split-pane-2),
+.focused :deep(:is(.desk-split, .editor-split) > .n-split__resize-trigger-wrapper) {
+  display: none;
 }
-
 .wb-right-strip {
-  height: 100%;
-  width: 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  background: var(--app-surface);
-  border-left: 1px solid var(--plotpilot-split-border);
-  color: var(--app-text-muted);
-  font-size: 12px;
-  transition: background 0.15s, color 0.15s;
-  user-select: none;
+  height: 100%; width: 100%; padding-top: 18px; cursor: pointer;
+  display: flex; align-items: flex-start; justify-content: center; border: none;
+  background: var(--app-surface); color: var(--app-text-muted);
 }
-
-.wb-right-strip:hover {
-  background: var(--plotpilot-panel-muted);
-  color: var(--app-text-primary);
-}
+.wb-right-strip:hover { background: var(--pp-selected); color: var(--color-brand) }
+.focused .wb-main-split { max-width: 1040px; margin-inline: auto }
 </style>

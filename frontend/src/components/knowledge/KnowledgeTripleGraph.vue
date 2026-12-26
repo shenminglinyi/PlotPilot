@@ -125,7 +125,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab + (meta?.importance ? `\n重要程度: ${meta.importance}` : ''),
         color: getColorByType(meta?.entityType, meta?.importance),
-        font: { size: 14 },
         shape: meta?.entityType === 'character' ? 'box' : 'dot',
         borderWidth: 2,
       })
@@ -138,7 +137,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab,
         color: { background: '#fce7f3', border: '#db2777' },
-        font: { size: 13 },
       })
     }
     const pred = (f.predicate || '').trim() || '—'
@@ -151,7 +149,6 @@ const buildVisData = () => {
       label: pred.length > 28 ? `${pred.slice(0, 26)}…` : pred,
       title: tip,
       arrows: 'to',
-      font: { size: 11, align: 'middle' },
     })
   }
 
@@ -215,13 +212,13 @@ onMounted(async () => {
 }
 
 .ktg-hint {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   max-width: min(100%, 420px);
 }
 
 .ktg-hint code {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   padding: 0 4px;
   border-radius: 4px;
   background: rgba(79, 70, 229, 0.08);

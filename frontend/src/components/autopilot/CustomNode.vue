@@ -6,11 +6,11 @@
   >
     <!-- 头部：图标 + 名称 + 状态徽章 -->
     <div class="node-header" :style="{ borderColor: categoryColor }">
-      <span class="node-icon">{{ meta?.icon || '📦' }}</span>
+      <span class="node-icon"><PpBox /></span>
       <span class="node-label">{{ data.label || meta?.display_name || data.id }}</span>
       <n-tooltip v-if="registryMissing" trigger="hover">
         <template #trigger>
-          <span class="reg-miss" aria-label="类型未注册">⚠</span>
+          <span class="reg-miss" aria-label="类型未注册"><PpWarning /></span>
         </template>
         该节点类型未在已加载的注册表中找到，元数据与提示词广场可能不可用。
       </n-tooltip>
@@ -39,7 +39,7 @@
 
       <!-- 默认：类型描述 -->
       <div v-else class="node-desc">
-        <n-text depth="3" style="font-size: 11px">{{ meta?.display_name || data.type }}</n-text>
+        <n-text depth="3" class="pp-text-caption">{{ meta?.display_name || data.type }}</n-text>
         <div v-if="meta?.description" class="node-description">{{ meta.description }}</div>
       </div>
     </div>
@@ -67,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { Box as PpBox, Warning as PpWarning } from '@/components/icons'
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import type { NodeProps } from '@vue-flow/core'
@@ -223,7 +224,7 @@ function portStyle(dataType: PortDataType) {
   border-radius: var(--app-radius-sm);
   border: 2px solid var(--dag-node-border);
   background: var(--dag-node-bg);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   transition: border-color var(--app-transition), box-shadow var(--app-transition), background var(--app-transition);
   position: relative;
   box-shadow: var(--dag-node-shadow);
@@ -286,13 +287,13 @@ function portStyle(dataType: PortDataType) {
 }
 
 .node-icon {
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .node-label {
   flex: 1;
-  font-weight: 600;
-  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-caption);
   color: var(--app-text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -301,8 +302,8 @@ function portStyle(dataType: PortDataType) {
 
 .reg-miss {
   cursor: help;
-  font-size: 12px;
-  line-height: 1;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-single);
   flex-shrink: 0;
 }
 
@@ -319,7 +320,7 @@ function portStyle(dataType: PortDataType) {
 }
 
 .running-text {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--color-brand);
 }
 
@@ -349,7 +350,7 @@ function portStyle(dataType: PortDataType) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .metric-key {
@@ -357,7 +358,7 @@ function portStyle(dataType: PortDataType) {
 }
 
 .metric-value {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -367,10 +368,10 @@ function portStyle(dataType: PortDataType) {
 
 /* ── 节点描述 ── */
 .node-description {
-  font-size: 10px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-top: 2px;
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;

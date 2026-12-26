@@ -18,7 +18,7 @@
         >
           <div class="spo-step__ix">{{ w.index }}</div>
           <div class="spo-step__label">{{ w.label }}</div>
-          <div v-if="doneCheck(w.index)" class="spo-step__ok" aria-hidden="true">✓</div>
+          <div v-if="doneCheck(w.index)" class="spo-step__ok" aria-hidden="true"><PpCheck /></div>
         </div>
       </div>
     </div>
@@ -53,7 +53,7 @@
             <span class="spo-aftermath-step__label">{{ step.label }}</span>
             <span class="spo-aftermath-step__detail">{{ step.detail }}</span>
           </span>
-          <span v-if="step.state === 'done'" class="spo-aftermath-step__mark">✓</span>
+          <span v-if="step.state === 'done'" class="spo-aftermath-step__mark"><PpCheck /></span>
           <span v-else-if="step.state === 'current'" class="spo-aftermath-step__pulse" />
           <span v-else-if="step.state === 'fail'" class="spo-aftermath-step__mark spo-aftermath-step__mark--fail">!</span>
         </div>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck } from '@/components/icons'
 import { computed, ref } from 'vue'
 import { STORY_PIPELINE_WAVES } from '@/constants/storyPipelineWaves'
 import { usePolling } from '@/composables/usePolling'
@@ -365,15 +366,15 @@ function fmtRel(t?: number): string {
 }
 
 .spo__title {
-  font-size: var(--font-size-sm, 13px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   color: var(--spo-text);
 }
 
 .spo__badge {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--spo-success-dim);
@@ -393,7 +394,7 @@ function fmtRel(t?: number): string {
 }
 
 .spo__dwell {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   color: var(--spo-text-secondary);
 }
@@ -427,16 +428,16 @@ function fmtRel(t?: number): string {
 }
 
 .spo-step__ix {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: var(--spo-text-muted);
 }
 
 .spo-step__label {
   margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.35;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-strong);
   color: var(--spo-text);
 }
 
@@ -444,9 +445,9 @@ function fmtRel(t?: number): string {
   position: absolute;
   top: 4px;
   right: 4px;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--spo-success);
-  font-weight: 800;
+  font-weight: var(--font-weight-display);
 }
 
 .spo-step--current {
@@ -497,26 +498,26 @@ function fmtRel(t?: number): string {
 }
 
 .spo-beatcard__beat-pill {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   padding: 1px 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--spo-accent) 15%, transparent);
   color: var(--spo-accent);
   border: 1px solid var(--spo-accent-border);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-label);
 }
 
 .spo-beatcard__words-hint {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--spo-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 /* 主行为文字（2 行截断） */
 .spo-beatcard__action {
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
   color: var(--spo-text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -536,7 +537,7 @@ function fmtRel(t?: number): string {
   display: flex;
   align-items: baseline;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: var(--font-size-caption);
   color: var(--spo-text-secondary);
   min-width: 0;
   flex: 1 1 0;
@@ -552,14 +553,14 @@ function fmtRel(t?: number): string {
 .spo-beatcard__chip-tag {
   flex-shrink: 0;
   font-style: normal;
-  font-size: 9px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   padding: 0px 4px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--spo-accent) 12%, transparent);
   color: var(--spo-accent);
   border: 1px solid var(--spo-accent-border);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
 }
 
 .spo-beatcard__chip--warn .spo-beatcard__chip-tag {
@@ -585,8 +586,8 @@ function fmtRel(t?: number): string {
 }
 
 .spo-aftermath__title {
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--spo-text);
 }
 
@@ -595,7 +596,7 @@ function fmtRel(t?: number): string {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--spo-text-muted);
 }
 
@@ -625,8 +626,8 @@ function fmtRel(t?: number): string {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  font-size: 9px;
-  font-weight: 900;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: var(--spo-text-muted);
   border: 1px solid var(--app-border);
   background: var(--spo-surface-subtle);
@@ -648,21 +649,21 @@ function fmtRel(t?: number): string {
 }
 
 .spo-aftermath-step__label {
-  font-size: 10.5px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--spo-text);
 }
 
 .spo-aftermath-step__detail {
   margin-top: 2px;
-  font-size: 9.5px;
+  font-size: var(--font-size-label);
   color: var(--spo-text-muted);
 }
 
 .spo-aftermath-step__mark {
   flex: 0 0 auto;
-  font-size: 10px;
-  font-weight: 900;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: var(--spo-success);
 }
 
@@ -713,13 +714,13 @@ function fmtRel(t?: number): string {
 
 .spo-events {
   margin-top: 10px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--spo-text-secondary);
 }
 
 .spo-events summary {
   cursor: pointer;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--spo-text-muted);
 }
 
@@ -737,7 +738,7 @@ function fmtRel(t?: number): string {
 
 .spo-events__item {
   margin-bottom: 4px;
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .spo-events__t {
@@ -748,25 +749,25 @@ function fmtRel(t?: number): string {
 
 .spo-events__wave {
   margin-right: 6px;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--spo-accent);
 }
 
 .spo-events__sub {
   display: inline-block;
   margin-left: 6px;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   opacity: 0.75;
   color: var(--spo-text-muted);
 }
 
 .mono {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
 }
 
 .spo-events-lite {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--spo-text-muted);
 }
 </style>

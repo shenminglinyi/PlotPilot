@@ -8,7 +8,7 @@
         <n-space align="center" :size="8">
           <n-text strong>第 {{ chapter.number }} 章 质量检查</n-text>
           <n-tag v-if="lastReport" :type="lastReport.passed ? 'success' : 'warning'" size="small" round>
-            {{ lastReport.passed ? '✓ 通过' : '✗ 未通过' }}
+            {{ lastReport.passed ? '通过' : '未通过' }}
           </n-tag>
         </n-space>
         <n-space :size="8">
@@ -54,8 +54,8 @@
                 {{ Math.round(lastReport.overall_score * 100) }}
               </n-progress>
               <div class="overall-meta">
-                <n-text depth="3" style="font-size: 12px">综合评分</n-text>
-                <n-text style="font-size: 20px; font-weight: 700">{{ (lastReport.overall_score * 100).toFixed(0) }}</n-text>
+                <n-text depth="3" class="pp-text-caption">综合评分</n-text>
+                <n-text style="font-size: var(--font-size-heading); font-weight: var(--font-weight-strong)">{{ (lastReport.overall_score * 100).toFixed(0) }}</n-text>
               </div>
             </div>
           </n-card>
@@ -67,7 +67,7 @@
             </template>
             <div class="dimension-list">
               <div v-for="dim in lastReport.dimensions" :key="dim.key" class="dimension-row">
-                <n-text depth="3" style="font-size: 12px; min-width: 72px">{{ dim.name }}</n-text>
+                <n-text depth="3" style="font-size: var(--font-size-caption); min-width: 72px">{{ dim.name }}</n-text>
                 <n-progress
                   type="line"
                   :percentage="Math.round(dim.score * 100)"
@@ -76,10 +76,10 @@
                   :show-indicator="false"
                   style="flex: 1"
                 />
-                <n-text style="font-size: 12px; min-width: 36px; text-align: right">
+                <n-text style="font-size: var(--font-size-caption); min-width: 36px; text-align: right">
                   {{ Math.round(dim.score * 100) }}
                 </n-text>
-                <n-text depth="3" style="font-size: 10px; min-width: 48px; text-align: right; white-space: nowrap">
+                <n-text depth="3" style="font-size: var(--font-size-caption); min-width: 48px; text-align: right; white-space: nowrap">
                   ×{{ (dim.weight * 100).toFixed(0) }}%
                 </n-text>
               </div>
@@ -103,7 +103,7 @@
                       {{ severityLabel(v.severity) }}
                     </n-tag>
                     <n-tag size="tiny" :bordered="false">{{ dimLabel(v.dimension) }}</n-tag>
-                    <n-text v-if="v.character" depth="3" style="font-size: 11px">→ {{ v.character }}</n-text>
+                    <n-text v-if="v.character" depth="3" class="pp-text-caption">→ {{ v.character }}</n-text>
                   </n-space>
                 </template>
                 <div class="violation-detail">
@@ -112,7 +112,7 @@
                     <n-text depth="3">原文：</n-text>「{{ v.original }}」
                   </p>
                   <n-alert v-if="v.suggestion" type="info" size="small" :show-icon="false" style="margin-top: 6px">
-                    💡 {{ v.suggestion }}
+                    <PpIdeas /> {{ v.suggestion }}
                   </n-alert>
                 </div>
               </n-collapse-item>
@@ -138,6 +138,7 @@
 </template>
 
 <script setup lang="ts">
+import { Ideas as PpIdeas } from '@/components/icons'
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMessage } from 'naive-ui'
@@ -280,8 +281,8 @@ watch(deskTick, () => {
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .overall-score {
@@ -309,12 +310,12 @@ watch(deskTick, () => {
 }
 
 .violation-collapse :deep(.n-collapse-item__header) {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .violation-detail {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
 }
 
 .violation-desc {
@@ -324,6 +325,6 @@ watch(deskTick, () => {
 .violation-original {
   margin: 0;
   color: var(--n-text-color-2);
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 </style>

@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="wl-header">
       <div class="wl-title-block">
-        <n-text strong style="font-size: 14px">世界线版本图</n-text>
+        <n-text strong style="font-size: var(--font-size-body)">世界线版本图</n-text>
         <span>{{ nodes.length }} 个存档 · {{ graphData.branches.length }} 条分支 · {{ confluencePoints.length }} 个汇流点</span>
       </div>
       <n-space :size="8">
@@ -159,11 +159,11 @@
             <n-tag size="small" :type="triggerTagType(selectedNode.trigger_type)" round>
               {{ triggerLabel(selectedNode.trigger_type) }}
             </n-tag>
-            <n-text strong style="font-size: 13px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
+            <n-text strong style="font-size: var(--font-size-label); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
               {{ selectedNode.name }}
             </n-text>
           </div>
-          <n-text depth="3" style="font-size: 11px; display:block; margin-bottom: 12px">
+          <n-text depth="3" style="font-size: var(--font-size-caption); display:block; margin-bottom: 12px">
             {{ formatTime(selectedNode.created_at) }}
             <template v-if="selectedNode.anchor_chapter != null">
               · 第 {{ selectedNode.anchor_chapter }} 章
@@ -261,9 +261,9 @@
           </n-space>
         </div>
         <div v-else class="wl-detail wl-detail--empty">
-          <n-text depth="3" style="font-size: 12px">点击存档查看操作</n-text>
+          <n-text depth="3" class="pp-text-caption">点击存档查看操作</n-text>
           <div v-if="confluencePoints.length" class="wl-confluence-list">
-            <n-text strong style="font-size: 12px">计划汇流</n-text>
+            <n-text strong class="pp-text-label">计划汇流</n-text>
             <div v-for="cp in confluencePoints.slice(0, 5)" :key="cp.id" class="wl-confluence-item">
               <n-tag size="tiny" :type="cp.resolved ? 'success' : 'warning'" :bordered="false">
                 {{ confluenceLabel(cp.merge_type) }}
@@ -787,7 +787,7 @@ async function handleCreateBranch() {
 
 .wl-title-block span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .wl-body {
@@ -824,7 +824,7 @@ async function handleCreateBranch() {
 }
 
 .wl-time-label {
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted, #64748b);
   opacity: 0.86;
   pointer-events: none;
@@ -866,7 +866,7 @@ async function handleCreateBranch() {
 }
 
 .wl-confluence-label {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted, #64748b);
   pointer-events: none;
 }
@@ -909,37 +909,37 @@ async function handleCreateBranch() {
 }
 
 .wl-node-chapter {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted, #64748b);
 }
 
 .wl-node-trigger {
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted, #64748b);
 }
 
 .wl-node-title {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   fill: var(--app-text-primary, #333);
 }
 
 .wl-node-title--head {
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .wl-node-meta {
-  font-size: 9.5px;
+  font-size: var(--font-size-caption);
   fill: var(--app-text-muted, #64748b);
 }
 
 .wl-node-rollback {
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   fill: var(--color-warning, #d97706);
 }
 
 .wl-branch-label {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   opacity: 0.8;
 }
 
@@ -983,7 +983,7 @@ async function handleCreateBranch() {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--font-size-label);
 }
 
 .wl-slice-row span {
@@ -1008,7 +1008,7 @@ async function handleCreateBranch() {
   border-radius: 999px;
   background: var(--app-surface);
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .wl-confluence-list {
@@ -1027,7 +1027,7 @@ async function handleCreateBranch() {
 
 .wl-confluence-item span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
 }
 </style>

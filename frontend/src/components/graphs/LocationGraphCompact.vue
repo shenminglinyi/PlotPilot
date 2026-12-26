@@ -160,7 +160,6 @@ const graphData = computed(() => {
         loc.note,
       ].filter(Boolean).join('\n'),
       color: getNodeColor(loc.importance),
-      font: { size: 14 },
       shape: getNodeShape(loc.location_type),
       borderWidth: 2,
     }
@@ -174,7 +173,6 @@ const graphData = computed(() => {
       label: r.label,
       title: [r.label, r.note].filter(Boolean).join('\n') || undefined,
       arrows: 'to',
-      font: { size: 11, align: 'middle' },
     }
   })
 
@@ -253,13 +251,13 @@ onMounted(async () => {
 }
 
 .lgc-hint {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   max-width: min(100%, 380px);
 }
 
 .lgc-hint code {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   padding: 0 4px;
   border-radius: 4px;
   background: rgba(79, 70, 229, 0.08);

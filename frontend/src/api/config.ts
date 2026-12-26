@@ -4,6 +4,7 @@ import { runtimePerformance } from '../config/performance'
 import { emitAxiosFeedbackIncident } from '../support/feedbackNotifier'
 import { apiRoutes } from './endpoints'
 import { isTauriRuntime } from '@/utils/tauriRuntime'
+import { connectLocalService } from './localService'
 
 // ---------------------------------------------------------------------------
 // 单一数据源：axiosInstance.defaults.baseURL
@@ -84,158 +85,23 @@ export function resolveHttpUrl(absolutePathFromRoot: string): string {
   return absolutePathFromRoot
 }
 
-async function initTauriConnection(): Promise<void> {
-  if (!isTauriRuntime()) {
-    return
-  }
-  console.log(`[Tauri] API baseURL: ${axiosInstance.defaults.baseURL}`)
-}
+// 启动页与早到的请求共用连接任务。失败后释放任务，允许用户在原窗口重试。
+let connection: Promise<void> | undefined
 
-/** 桌面壳：后端在后台线程就绪，IPC 端口在健康检查通过前可能为 0 */
-
-async function waitForTauriBackendPort(
-  invoke: (cmd: string) => Promise<number>,
-  maxWaitMs: number,
-  intervalMs: number,
-): Promise<number | null> {
-  const deadline = Date.now() + maxWaitMs
-  while (Date.now() < deadline) {
-    const p = await invoke('get_backend_port')
-    if (p > 0) {
-      return p
-    }
-    await new Promise<void>(resolve => {
-      setTimeout(resolve, intervalMs)
-    })
-  }
-  return null
-}
-
-function createTimeoutSignal(timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
-  const abortSignal = AbortSignal as typeof AbortSignal & {
-    timeout?: (milliseconds: number) => AbortSignal
-  }
-  if (typeof abortSignal.timeout === 'function') {
-    return { signal: abortSignal.timeout(timeoutMs), cleanup: () => {} }
-  }
-
-  const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
-  return {
-    signal: controller.signal,
-    cleanup: () => window.clearTimeout(timer),
-  }
-}
-
-function hasConcreteTauriBackendBaseUrl(): boolean {
-  const base = axiosInstance.defaults.baseURL || ''
-  return /^https?:\/\/127\.0\.0\.1:\d+\/api\/v1$/i.test(base)
-}
-
-async function waitForTauriBackendHealth(port: number, maxWaitMs: number, intervalMs: number): Promise<boolean> {
-  const deadline = Date.now() + maxWaitMs
-  while (Date.now() < deadline) {
-    const healthTimeout = createTimeoutSignal(runtimePerformance.network.tauriHealthCheckTimeoutMs)
-    try {
-      const healthCheck = await fetch(`http://127.0.0.1:${port}/health`, {
-        method: 'GET',
-        signal: healthTimeout.signal,
-      })
-      if (healthCheck.ok) return true
-    } catch {
-      // Backend may still be binding the socket. Keep polling until the shared deadline.
-    } finally {
-      healthTimeout.cleanup()
-    }
-    await new Promise<void>(resolve => {
-      setTimeout(resolve, intervalMs)
-    })
-  }
-  return false
-}
-
-let tauriBackendReadyPromise: Promise<void> | null = null
-
-async function ensureTauriBackendReady(): Promise<void> {
-  if (!isTauriRuntime() || hasConcreteTauriBackendBaseUrl()) {
-    return
-  }
-  if (tauriBackendReadyPromise) {
-    return tauriBackendReadyPromise
-  }
-
-  tauriBackendReadyPromise = (async () => {
+async function configureApi(): Promise<void> {
+  if (isTauriRuntime()) {
     const { invoke } = await import('@tauri-apps/api/core')
-    const port = await waitForTauriBackendPort(
-      cmd => invoke<number>(cmd),
-      runtimePerformance.network.tauriBackendWaitMs,
-      runtimePerformance.network.tauriBackendPollMs,
-    )
-    if (port == null || port <= 0) {
-      throw new Error('Tauri 后端端口尚未就绪')
-    }
-    const healthy = await waitForTauriBackendHealth(
-      port,
-      runtimePerformance.network.tauriBackendWaitMs,
-      runtimePerformance.network.tauriBackendPollMs,
-    )
-    if (!healthy) {
-      throw new Error(`Tauri 后端健康检查未通过: 127.0.0.1:${port}`)
-    }
-    axiosInstance.defaults.baseURL = `http://127.0.0.1:${port}/api/v1`
-    syncLegacyRootsFromV1()
-    console.log(`[API] 桌面模式 baseURL: ${axiosInstance.defaults.baseURL}`)
-  })()
-
-  try {
-    await tauriBackendReadyPromise
-  } finally {
-    tauriBackendReadyPromise = null
+    axiosInstance.defaults.baseURL = await connectLocalService(invoke, runtimePerformance.network)
   }
-}
-
-/**
- * 初始化 API（应用启动时调用一次）
- */
-export async function initApiClient(): Promise<void> {
-  let port: number | null = null
-  try {
-    const { invoke } = await import('@tauri-apps/api/core')
-    const first = await invoke<number>('get_backend_port')
-    if (first > 0) {
-      port = first
-    } else if (isTauriRuntime()) {
-      console.log('[API] 等待后端就绪...')
-      port = await waitForTauriBackendPort(
-        cmd => invoke<number>(cmd),
-        runtimePerformance.network.tauriBackendWaitMs,
-        runtimePerformance.network.tauriBackendPollMs,
-      )
-    }
-  } catch (e) {
-    console.warn('[API] Tauri IPC 调用失败:', e)
-  }
-
-  if (port != null && port > 0) {
-    const newBaseURL = `http://127.0.0.1:${port}/api/v1`
-    axiosInstance.defaults.baseURL = newBaseURL
-    console.log(`[API] 桌面模式 baseURL: ${newBaseURL}`)
-
-    const healthy = await waitForTauriBackendHealth(
-      port,
-      runtimePerformance.network.tauriBackendWaitMs,
-      runtimePerformance.network.tauriBackendPollMs,
-    )
-    if (!healthy) {
-      axiosInstance.defaults.baseURL = API_BASE_URL
-      console.warn('[API] 后端健康检查未通过，等待请求门禁继续处理')
-    }
-  } else if (isTauriRuntime()) {
-    console.warn('[API] Tauri 下未能通过 IPC 取得端口，等待请求门禁继续处理')
-  }
-
   syncLegacyRootsFromV1()
-  await initTauriConnection()
+}
+
+export function initApiClient(): Promise<void> {
+  connection ??= configureApi().catch(error => {
+    connection = undefined
+    throw error
+  })
+  return connection
 }
 
 function formatAxiosUserSummary(err: AxiosError): string {
@@ -251,7 +117,11 @@ function formatAxiosUserSummary(err: AxiosError): string {
 }
 
 axiosInstance.interceptors.request.use(async config => {
-  await ensureTauriBackendReady()
+  await initApiClient()
+  // Axios 在执行拦截器前已经合并了旧默认值。
+  if (isTauriRuntime() && config.baseURL === API_BASE_URL) {
+    config.baseURL = axiosInstance.defaults.baseURL
+  }
   return config
 })
 

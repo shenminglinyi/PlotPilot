@@ -1,7 +1,7 @@
 <template>
   <div class="story-timeline">
     <div class="timeline-header">
-      <n-text strong style="font-size: 14px">时间轴</n-text>
+      <n-text strong style="font-size: var(--font-size-body)">时间轴</n-text>
       <n-space :size="8">
         <n-button size="small" :loading="creating" @click="handleCreateSnapshot">
           ＋ 创建快照
@@ -60,13 +60,13 @@
                 size="tiny"
                 round
               >
-                {{ snapshot.kind === 'MANUAL' ? '🟣 手动快照' : '🔵 自动快照' }}
+                {{ snapshot.kind === 'MANUAL' ? '手动快照' : '自动快照' }}
               </n-tag>
               <div class="snapshot-name">{{ snapshot.name }}</div>
-              <n-text depth="3" style="font-size: 10px">{{ formatTime(snapshot.created_at) }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ formatTime(snapshot.created_at) }}</n-text>
             </div>
 
-            <n-text v-if="row.story_events.length === 0 && row.snapshots.length === 0" depth="3" style="font-size: 11px">
+            <n-text v-if="row.story_events.length === 0 && row.snapshots.length === 0" depth="3" class="pp-text-caption">
               —
             </n-text>
           </div>
@@ -367,13 +367,13 @@ async function handleCreateSnapshot() {
 
 .event-title,
 .snapshot-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   margin: 4px 0;
 }
 
 .event-desc {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-top: 2px;
 }

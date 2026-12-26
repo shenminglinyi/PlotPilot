@@ -31,7 +31,7 @@
           class="kb-json-editor"
           :status="jsonError ? 'error' : undefined"
         />
-        <n-text v-if="jsonError" type="error" depth="3" style="font-size: 12px; margin-top: 8px; display: block;">
+        <n-text v-if="jsonError" type="error" depth="3" style="font-size: var(--font-size-caption); margin-top: 8px; display: block;">
           {{ jsonError }}
         </n-text>
       </n-tab-pane>
@@ -105,7 +105,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab,
         color: { background: '#e0e7ff', border: '#6366f1' },
-        font: { size: 13 },
       })
     }
     if (!nodeSeen.has(oid)) {
@@ -116,7 +115,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab,
         color: { background: '#fce7f3', border: '#db2777' },
-        font: { size: 13 },
       })
     }
     const pred = (f.predicate || '').trim() || '—'
@@ -129,7 +127,6 @@ const buildVisData = () => {
       label: pred.length > 28 ? `${pred.slice(0, 26)}…` : pred,
       title: tip,
       arrows: 'to',
-      font: { size: 11, align: 'middle' },
     })
   }
 
@@ -231,7 +228,7 @@ onMounted(() => {
 }
 
 .kb-hint {
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .kb-tabs {
@@ -257,7 +254,7 @@ onMounted(() => {
 }
 
 .kb-json-editor {
-  font-family: 'Consolas', 'Monaco', monospace;
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
 }
 </style>

@@ -1,21 +1,21 @@
 <template>
-  <n-card title="📈 张力心电图" size="small" :bordered="true" class="tension-card">
+  <n-card title="张力心电图" size="small" :bordered="true" class="tension-card">
     <template #header-extra>
       <n-text
         v-if="loading && tensionData.length > 0"
         depth="3"
-        style="font-size: 10px; margin-right: 6px"
+        style="font-size: var(--font-size-caption); margin-right: 6px"
       >
         同步中…
       </n-text>
       <n-tag v-if="curveStats?.is_flat" type="error" size="small">
-        📉 曲线过于平缓
+        <PpActivity /> 曲线过于平缓
       </n-tag>
       <n-tag v-else-if="hasLowTension" type="warning" size="small">
-        ⚠️ 检测到低张力章节
+        <PpWarning /> 检测到低张力章节
       </n-tag>
-      <n-button v-if="tensionData.length > 0" size="tiny" quaternary @click="manualRefresh">↻</n-button>
-      <n-text v-if="!loading && tensionData.length > 0" depth="3" style="font-size: 10px; min-width: 2.8em; text-align: right">
+      <n-button v-if="tensionData.length > 0" size="tiny" quaternary @click="manualRefresh"><PpRefresh /></n-button>
+      <n-text v-if="!loading && tensionData.length > 0" depth="3" style="font-size: var(--font-size-caption); min-width: 2.8em; text-align: right">
         {{ countdown }}s
       </n-text>
     </template>
@@ -29,9 +29,9 @@
     <!-- 空状态 -->
     <div v-else-if="!evaluatedData.length" class="chart-container chart-empty">
       <n-empty description="暂无张力数据" size="small">
-        <template #icon><span style="font-size:36px">📈</span></template>
+        <template #icon><span style="font-size:var(--font-size-display)"><PpActivity /></span></template>
         <template #extra>
-          <n-text depth="3" style="font-size:11px">写作章节后自动生成张力评分</n-text>
+          <n-text depth="3" class="pp-text-caption">写作章节后自动生成张力评分</n-text>
         </template>
       </n-empty>
     </div>
@@ -44,9 +44,9 @@
       v-if="curveStats?.is_flat && evaluatedData.length >= 3"
       type="error"
       :show-icon="false"
-      style="margin-top: 8px; font-size: 12px"
+      style="margin-top: 8px; font-size: var(--font-size-caption)"
     >
-      📉 张力方差仅 {{ curveStats.variance.toFixed(2) }}，曲线过于平缓！
+      <PpActivity /> 张力方差仅 {{ curveStats.variance.toFixed(2) }}，曲线过于平缓！
       评分可能需要校准，或写作引擎需注入更多冲突。
     </n-alert>
 
@@ -55,9 +55,9 @@
       v-else-if="curveStats && curveStats.consecutive_low >= 2"
       type="warning"
       :show-icon="false"
-      style="margin-top: 8px; font-size: 12px"
+      style="margin-top: 8px; font-size: var(--font-size-caption)"
     >
-      ⚠️ 连续 {{ curveStats.consecutive_low }} 章低张力（&lt;4.0）· 读者可能正在流失，建议尽快制造冲突
+      <PpWarning /> 连续 {{ curveStats.consecutive_low }} 章低张力（&lt;4.0）· 读者可能正在流失，建议尽快制造冲突
     </n-alert>
 
     <!-- 低张力警告 -->
@@ -65,7 +65,7 @@
       v-else-if="hasLowTension && evaluatedData.length > 0"
       type="warning"
       :show-icon="false"
-      style="margin-top: 8px; font-size: 12px"
+      style="margin-top: 8px; font-size: var(--font-size-caption)"
     >
       第 {{ lowTensionChapters.join('、') }} 章张力偏低 · 建议插入缓冲章或调整剧情节奏
     </n-alert>
@@ -75,7 +75,7 @@
       v-if="curveStats && curveStats.unevaluated_count > 0"
       type="info"
       :show-icon="false"
-      style="margin-top: 4px; font-size: 11px"
+      style="margin-top: 4px; font-size: var(--font-size-caption)"
     >
       ℹ️ {{ curveStats.unevaluated_count }} 章尚未完成张力评估（图中以虚线标记）
     </n-alert>
@@ -83,17 +83,17 @@
     <!-- 底部统计 -->
     <div v-if="evaluatedData.length > 0" class="chart-stats">
       <n-space :size="12" align="center">
-        <n-text depth="3" style="font-size:10px">
+        <n-text depth="3" class="pp-text-caption">
           {{ evaluatedData.length }} 章 · 均值 {{ avgTension.toFixed(1) }} · 峰值 {{ maxTension.toFixed(1) }}
         </n-text>
         <n-divider vertical style="margin:0" />
         <n-text
-          :style="{ fontSize: '10px', color: getTensionColor(avgTension) }"
+          :style="{ fontSize: 'var(--font-size-caption)', color: getTensionColor(avgTension) }"
         >
           {{ getTensionLabel(avgTension) }}
         </n-text>
         <n-divider vertical style="margin:0" />
-        <n-text depth="3" style="font-size:10px">
+        <n-text depth="3" class="pp-text-caption">
           方差 {{ curveStats?.variance.toFixed(2) ?? '—' }}
         </n-text>
       </n-space>
@@ -102,12 +102,16 @@
 </template>
 
 <script setup lang="ts">
+import { Activity as PpActivity, Refresh as PpRefresh, Warning as PpWarning } from '@/components/icons'
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import '../../plugins/echarts'
 import { graphic, init, type ECharts, type EChartsCoreOption } from 'echarts/core'
 import { monitorApi } from '../../api/monitor'
 import type { TensionCurveStats } from '../../api/monitor'
 import { runtimePerformance } from '../../config/performance'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
+
+const typeStore = useFontSizeStore()
 import { isRequestCanceled } from '../../utils/requestCancel'
 
 interface TensionData {
@@ -348,12 +352,14 @@ function renderChart() {
   // 未评估章节用虚线连接，已评估用实线
   const evaluatedFlags = tensionData.value.map((d) => d.evaluated)
 
+  const type = typeStore.chart
   const option: EChartsCoreOption = {
+    textStyle: { fontFamily: type.fontFamily, fontSize: type.label },
     grid: {
       left: 36,
       right: 16,
-      top: 24,
-      bottom: 28,
+      top: type.caption * 2 + 6,
+      bottom: type.caption * 3 + 10,
       containLabel: false,
     },
     xAxis: {
@@ -361,14 +367,14 @@ function renderChart() {
       data: chapterNumbers,
       name: '章节',
       nameLocation: 'middle',
-      nameGap: 22,
-      nameTextStyle: { color: '#888', fontSize: 10 },
+      nameGap: type.caption * 2 + 4,
+      nameTextStyle: { color: '#888', fontSize: type.caption },
       axisLine: { lineStyle: { color: '#444' } },
       axisTick: { show: true, lineStyle: { color: '#555' } },
       axisLabel: {
         color: '#999',
-        fontSize: 10,
-        interval: chapterNumbers.length > 15 ? 'auto' : 0,
+        fontSize: type.caption,
+        interval: 'auto',
         rotate: chapterNumbers.length > 20 ? 45 : 0,
       },
       boundaryGap: false,
@@ -381,7 +387,7 @@ function renderChart() {
       interval: 2,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#888', fontSize: 10 },
+      axisLabel: { color: '#888', fontSize: type.caption },
       splitLine: { lineStyle: { color: '#333', type: 'dashed' } },
     },
     series: [
@@ -422,7 +428,7 @@ function renderChart() {
             formatter: '警戒线',
             position: 'end',
             color: '#f0a020',
-            fontSize: 10,
+            fontSize: type.caption,
           },
           lineStyle: { color: '#f0a020', type: 'dashed', width: 1.5 },
           data: [{ yAxis: tensionThreshold.value }],
@@ -430,7 +436,7 @@ function renderChart() {
         markPoint: {
           symbol: 'pin',
           symbolSize: 36,
-          label: { fontSize: 9, color: '#fff' },
+          label: { fontSize: type.caption, color: '#fff' },
           data: [
             { type: 'max', name: '最高', itemStyle: { color: '#d03050' } },
             { type: 'min', name: '最低', itemStyle: { color: '#666' } },
@@ -442,7 +448,7 @@ function renderChart() {
       trigger: 'axis',
       backgroundColor: 'rgba(0, 0, 0, 0.85)',
       borderColor: '#444',
-      textStyle: { color: '#fff', fontSize: 12 },
+      textStyle: { color: '#fff', fontSize: type.label },
       confine: true,
       formatter: (params: any) => {
         const pt = params[0]
@@ -453,14 +459,14 @@ function renderChart() {
         const ch = tensionData.value.find((d) => d.chapter_number === Number(chNum))
 
         let html = `<div style="padding:4px 8px"><b>第 ${chNum} 章</b>`
-        if (ch?.title) html += `<br/><span style="color:#aaa;font-size:11px">${ch.title}</span>`
+        if (ch?.title) html += `<br/><span style="color:#aaa;font-size:var(--font-size-caption)">${ch.title}</span>`
 
         if (!isEval) {
           html += `<br/><span style="color:#999">⏳ 尚未评估</span>`
         } else {
           html += `<br/><span style="color:${getTensionColor(tension)}">▲ ${tension.toFixed(1)}</span>`
           html += ` <span style="color:#666">${getTensionLabel(tension)}</span>`
-          if (tension < tensionThreshold.value) html += `<br/><span style="color:#f0a020">⚠️ 低于警戒</span>`
+          if (tension < tensionThreshold.value) html += `<br/><span style="color:#f0a020">低于警戒</span>`
         }
         html += `</div>`
         return html
@@ -492,10 +498,10 @@ function getTensionColor(t: number): string {
 }
 
 function getTensionLabel(t: number): string {
-  if (t >= 8) return '🔥 高潮'
-  if (t >= 6) return '⚡ 冲突'
-  if (t >= 4) return '🌊 暗流'
-  return '💤 平缓'
+  if (t >= 8) return '高潮'
+  if (t >= 6) return '冲突'
+  if (t >= 4) return '暗流'
+  return '平缓'
 }
 
 function handleResize() {
@@ -521,9 +527,10 @@ function relayout() {
 }
 
 // ==================== 监听 ====================
+watch(() => typeStore.chart, renderChart, { flush: 'post' })
 watch(() => props.novelId, () => void loadTensionData())
 
-// 🔥 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动），同时重置倒计时
+// 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动），同时重置倒计时
 watch(() => props.refreshKey, (newKey) => {
   if (newKey && newKey > 0) {
     startAutoRefresh()
@@ -614,7 +621,7 @@ defineExpose({ relayout, manualRefresh })
 }
 
 .chart-loading-text {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--text-color-3);
 }
 

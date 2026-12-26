@@ -7,14 +7,18 @@
       class="project-deck"
       :class="{ 'is-dragging': pointer.active, 'is-settling': settling }"
       role="listbox"
+      aria-label="作品书架，左右键切换，回车进入"
+      @focus="onDeckFocus"
+      @focusin="cancelCollapse"
+      @focusout="onDeckBlur"
       :aria-activedescendant="selectedBook ? 'deck-book-' + selectedBook.slug : undefined"
       tabindex="0"
-      @keydown.left.prevent="selectAt(selectedIndex - 1)"
-      @keydown.right.prevent="selectAt(selectedIndex + 1)"
-      @keydown.home.prevent="selectAt(0)"
-      @keydown.end.prevent="selectAt(books.length - 1)"
-      @keydown.enter.prevent="selectedBook && emit('open', selectedBook.slug)"
-      @keydown.space.prevent="selectedBook && emit('open', selectedBook.slug)"
+      @keydown.left.self.prevent="selectAt(selectedIndex - 1)"
+      @keydown.right.self.prevent="selectAt(selectedIndex + 1)"
+      @keydown.home.self.prevent="selectAt(0)"
+      @keydown.end.self.prevent="selectAt(books.length - 1)"
+      @keydown.enter.self.prevent="selectedBook && emit('open', selectedBook.slug)"
+      @keydown.space.self.prevent="selectedBook && emit('open', selectedBook.slug)"
       @wheel="handleWheel"
       @pointerdown="handlePointerDown"
       @pointermove="handlePointerMove"
@@ -25,7 +29,7 @@
       <div class="project-deck__tree" aria-hidden="true" />
       <div class="project-deck__floor" aria-hidden="true" />
       <article
-        v-for="(book, index) in books"
+        v-for="{ book, index } in shelf.visible"
         :id="'deck-book-' + book.slug"
         :key="book.slug"
         class="project-deck-card project-deck-book"
@@ -52,10 +56,7 @@
         <span class="project-deck-card__spine" aria-hidden="true">
           <span class="project-deck-card__spine-number numeric">{{ String(index + 1).padStart(2, '0') }}</span>
           <strong>{{ book.title }}</strong>
-          <svg class="deck-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-            <path d="M12 7v14" />
-            <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-          </svg>
+          <PpBookOpen class="deck-icon" />
         </span>
         <span class="project-deck-card__thickness" aria-hidden="true" />
         <span class="project-deck-card__gloss" aria-hidden="true">
@@ -66,48 +67,36 @@
         <span class="project-deck-card__number numeric">{{ String(index + 1).padStart(2, '0') }}</span>
         <div class="project-deck-card__toolbar">
           <span class="project-deck-card__state"><i />{{ book.stage_label }}</span>
-          <span v-if="book.genre" class="project-deck-card__genre">{{ book.genre }}</span>
           <button
             type="button"
             class="project-deck-card__settings is-delete"
+            :tabindex="index === selectedIndex ? 0 : -1"
             title="删除书目"
             :aria-label="`删除《${book.title}》`"
             :disabled="busy"
             @pointerdown.stop
             @click.stop="emit('delete', book.slug)"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              <path d="M10 11v6" />
-              <path d="M14 11v6" />
-            </svg>
+            <PpTrash />
           </button>
         </div>
-        <span class="project-deck-card__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true">
-            <path d="M12 7v14" />
-            <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
-          </svg>
-        </span>
         <div class="project-deck-card__title">
-          <small>{{ book.genre || '未分类' }}</small>
-          <strong>{{ book.title }}</strong>
+          <div class="project-deck-card__genre">
+            <span class="project-deck-card__icon" aria-hidden="true"><PpBookOpen /></span>
+            <small>{{ book.genre || '未分类' }}</small>
+          </div>
+          <strong :title="book.title">{{ book.title }}</strong>
           <p>{{ bookSummary(book) }}</p>
         </div>
         <div v-if="book.target_chapters" class="project-deck-card__progress">
           <span><i :style="{ width: bookProgress(book) + '%' }" /></span>
-          <em class="numeric">{{ bookProgress(book) }}%</em>
+          <strong class="numeric">{{ bookProgress(book) }}%</strong>
         </div>
         <footer>
           <span class="numeric">{{ book.chapter_count || 0 }}<template v-if="book.target_chapters">/{{ book.target_chapters }}</template> 章</span>
           <strong>{{ formatCount(book.word_count) }} 字</strong>
           <button v-if="index === selectedIndex" type="button" title="进入创作" aria-label="进入创作" @pointerdown.stop @click.stop="emit('open', book.slug)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M7 7h10v10" />
-              <path d="M7 17 17 7" />
-            </svg>
+            <PpArrowRight />
           </button>
         </footer>
       </article>
@@ -118,16 +107,14 @@
     </div>
     <button v-else type="button" class="project-deck-empty" @click="emit('new-book')">
       <span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path d="M5 12h14" />
-          <path d="M12 5v14" />
-        </svg>
-      </span><strong>建立第一本书</strong><em>从作品设定开始</em>
+        <PpPlus />
+      </span><strong>建立第一本书</strong><small>从作品设定开始</small>
     </button>
 
     <div v-if="books.length > 1" class="project-deck-dots" aria-label="书籍快速切换">
+      <button v-if="books.length > 9" class="step" aria-label="上一本" :disabled="selectedIndex <= 0" @click="selectAt(selectedIndex - 1)"><ChevronLeft /></button>
       <button
-        v-for="(book, index) in books"
+        v-for="{ book, index } in pageButtons"
         :key="'dot-' + book.slug"
         type="button"
         :class="{ 'is-active': index === selectedIndex }"
@@ -135,12 +122,15 @@
         :aria-current="index === selectedIndex ? 'true' : undefined"
         @click="selectAt(index)"
       />
+      <button v-if="books.length > 9" class="step" aria-label="下一本" :disabled="selectedIndex === books.length - 1" @click="selectAt(selectedIndex + 1)"><ChevronRight /></button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ArrowRight as PpArrowRight, ChevronLeft, ChevronRight, BookOpen as PpBookOpen, Plus as PpPlus, Trash as PpTrash } from '@/components/icons'
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { COVER_GAP, bookWindow, shelfLayout } from './shelfLayout'
 
 export interface DeckBookItem {
   slug: string
@@ -154,7 +144,7 @@ export interface DeckBookItem {
   word_count?: number
 }
 
-const props = defineProps<{ books: DeckBookItem[]; loading?: boolean; busy?: boolean }>()
+const props = defineProps<{ books: DeckBookItem[]; initialSlug?: string; loading?: boolean; busy?: boolean }>()
 const emit = defineEmits<{ open: [slug: string]; delete: [slug: string]; 'new-book': [] }>()
 
 const deckRef = ref<HTMLElement | null>(null)
@@ -162,8 +152,12 @@ const deckWidth = ref(0)
 const dragX = ref(0)
 const settling = ref(false)
 const suppressClick = ref(false)
-// 检视器持久选中不会自动展开书；悬停即选，停止交互 3 秒后收回书脊。
+// 首次进入和筛选后都给读者一个可翻开的封面，刷新已有列表时保留当前选中。
 const expandedSlug = ref<string | null>(null)
+watch(() => props.books, books => {
+  if (books.some(book => book.slug === expandedSlug.value)) return
+  expandedSlug.value = books.find(book => book.slug === props.initialSlug)?.slug ?? books[0]?.slug ?? null
+}, { immediate: true })
 let collapseTimer: ReturnType<typeof setTimeout> | undefined
 
 function cancelCollapse() {
@@ -171,12 +165,21 @@ function cancelCollapse() {
   collapseTimer = undefined
 }
 
+function onDeckFocus() {
+  if (deckRef.value?.matches(':focus-visible') && selectedIndex.value < 0) selectAt(0)
+}
+
+function onDeckBlur(event: FocusEvent) {
+  if (!deckRef.value?.contains(event.relatedTarget as Node | null)) scheduleCollapse()
+}
+
 function scheduleCollapse() {
   cancelCollapse()
   collapseTimer = setTimeout(() => {
-    expandedSlug.value = null
-    hover.index = -1
     collapseTimer = undefined
+    if (deckRef.value?.matches(':focus-visible') || deckRef.value?.querySelector(':focus-visible')) return
+    if (shelf.value.fits) expandedSlug.value = null
+    hover.index = -1
   }, 3000)
 }
 const pointer = reactive({
@@ -211,7 +214,7 @@ function kindAccent(genre: string): string {
 }
 
 function bookSummary(book: DeckBookItem): string {
-  const premise = book.premise?.trim()
+  const premise = book.premise?.slice(0, 180).trim()
   if (premise) return premise
   if (book.chapter_count) return `第 ${book.chapter_count + 1} 章待推进 · ${book.stage_label}`
   return '从故事锚点开始建立创作方向'
@@ -246,41 +249,20 @@ function selectAt(index: number) {
 const RACK_ROTATE_Y = 82
 const ACTIVE_ROTATE_Y = -8
 const RACK_ROTATE_Z = -1.8
-const RACK_GAP = 88
-
-/*
- * 槽距随舞台自适应：短书架拉开到能读成多本书，长书架收紧保证都在框内。
- */
-const RACK_PITCH_MAX = 100
-const rackPitch = computed(() => {
-  const span = deckWidth.value
-  const count = props.books.length
-  if (!span || count <= 1) return 0
-  return Math.max(62, Math.min(RACK_PITCH_MAX, (span - RACK_GAP * 2) / count))
-})
-
-/*
- * 固定槽位整体平移，保证无论选中谁书架都居中。
- */
-const rackCenterOffset = computed(() => {
-  const gaps = props.books.length - 1
-  if (gaps <= 0) return 0
-  return -(gaps / 2) * rackPitch.value
-})
+const shelf = computed(() => shelfLayout(props.books, deckWidth.value, selectedIndex.value))
+const pageButtons = computed(() => bookWindow(props.books, selectedIndex.value, 9))
 
 function cardStyle(index: number): Record<string, string | number> {
   const offset = index - selectedIndex.value
   const distance = Math.abs(offset)
-  const shelfOffset = index - (props.books.length - 1) / 2
   const isActive = offset === 0
   const isHovered = index === hover.index && !pointer.active
-  const gap = selectedIndex.value >= 0 ? RACK_GAP : 0
-  const rackX = index * rackPitch.value
+  const gap = selectedIndex.value >= 0 ? COVER_GAP : 0
+  const rackX = (index - shelf.value.center) * shelf.value.pitch
     + (isActive ? 0 : Math.sign(offset) * gap)
-    + rackCenterOffset.value
   const dragInfluence = dragX.value * Math.max(0.52, 1 - distance * 0.06)
   const hoverX = isHovered ? hover.x * 8 : 0
-  const hoverY = isHovered ? -18 + hover.y * 2.2 : 0
+  const hoverY = isHovered ? -12 + hover.y * 2.2 : 0
   const hoverZ = isHovered ? 16 : 0
   const baseRotationY = isActive ? ACTIVE_ROTATE_Y : RACK_ROTATE_Y
   const rotationY = baseRotationY + (isActive && isHovered ? hover.x * 2.8 : 0)
@@ -301,7 +283,7 @@ function cardStyle(index: number): Record<string, string | number> {
     '--shine-x': `${hover.x * 26}px`,
     '--shine-y': `${hover.y * 20}px`,
     // 左侧书页压住右侧书页；悬停书压过所有人。
-    zIndex: isHovered ? 200 : isActive ? 180 : 120 - index,
+    zIndex: isHovered ? 200 : isActive ? 180 : 100 - Math.round(index - shelf.value.center),
   }
 }
 
@@ -421,13 +403,15 @@ function handleWheel(event: WheelEvent) {
   const verticalPageScroll = window.matchMedia('(max-width: 820px)').matches
     && Math.abs(event.deltaY) >= Math.abs(event.deltaX)
   if (verticalPageScroll) return
+  if (props.books.length < 2 || event.ctrlKey) return
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  const direction = Math.sign(delta)
+  if ((direction < 0 && selectedIndex.value <= 0) || (direction > 0 && selectedIndex.value === props.books.length - 1)) return
   event.preventDefault()
   const now = performance.now()
-  if (now - lastWheelAt < 180) return
-  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
-  if (Math.abs(delta) < 7) return
+  if (now - lastWheelAt < 180 || Math.abs(delta) < 7) return
   lastWheelAt = now
-  selectAt(selectedIndex.value + (delta > 0 ? 1 : -1))
+  selectAt(selectedIndex.value + direction)
 }
 
 // deck 元素只在书列表加载后才存在，因此监听 ref 而非在 mount 时测量。
@@ -473,7 +457,7 @@ onUnmounted(() => {
 .project-deck {
   position: relative;
   /* 卡片 absolute 不撑高：舞台必须自带腔体，否则 3D 场景以 0 高容器塌陷 */
-  min-height: 400px;
+  min-height: clamp(384px, 46vh, 448px);
   overflow: hidden;
   outline: none;
   perspective: 1180px;
@@ -525,8 +509,9 @@ onUnmounted(() => {
   height: 270px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 18px;
+  gap: 6px;
+  padding: 13px;
+  line-height: var(--line-height-tight);
   border: 1px solid rgba(248, 255, 251, 0.56);
   border-radius: 8px;
   background:
@@ -634,13 +619,13 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 2px;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
 }
 
 .project-deck-card__spine-number {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   opacity: 0.65;
 }
 
@@ -770,7 +755,7 @@ onUnmounted(() => {
   gap: 6px;
   align-self: stretch;
   min-height: 26px;
-  padding-right: 28px;
+  padding-right: 22px;
 }
 
 .project-deck-card:not(.is-active):not(.is-hovered) .project-deck-card__title p,
@@ -831,24 +816,26 @@ onUnmounted(() => {
   top: 15px;
   right: 15px;
   color: currentColor;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   opacity: 0.58;
 }
 
 .project-deck-card__state {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   align-self: flex-start;
   min-height: 26px;
-  padding: 5px 8px;
+  padding: 4px 6px;
   border: 1px solid rgba(28, 46, 38, 0.18);
   border-radius: 5px;
   background: rgba(244, 250, 247, 0.22);
   color: inherit;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .project-deck-card__state i {
@@ -866,42 +853,25 @@ onUnmounted(() => {
 .project-deck-card.is-stage-reviewing .project-deck-card__state i { background: #8b5cf6; }
 .project-deck-card.is-stage-completed .project-deck-card__state i { background: #10b981; }
 
-/* 类型指纹小签：悬停时与操作行同现 */
 .project-deck-card__genre {
-  overflow: hidden;
-  max-width: 92px;
-  padding: 3px 7px;
-  border: 1px solid color-mix(in srgb, var(--kind-accent, #2563eb) 38%, rgba(28, 46, 38, 0.14));
-  border-radius: 999px;
-  color: var(--kind-accent, #2563eb);
-  background: rgba(255, 255, 255, 0.18);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
 .project-deck-card__icon {
-  position: relative;
-  width: 44px;
-  height: 44px;
+  flex: none;
   display: grid;
-  align-self: flex-end;
   place-items: center;
-  margin: 8px 2px 0 0;
-  border: 1px solid color-mix(in srgb, var(--kind-accent, #2563eb) 32%, rgba(20, 36, 28, 0.17));
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, var(--kind-accent) 40%, transparent);
   border-radius: 50%;
-  background:
-    radial-gradient(circle at 34% 26%, color-mix(in srgb, var(--kind-accent, #2563eb) 35%, white), rgba(255, 255, 255, 0.12) 54%, rgba(20, 36, 28, 0.08));
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.55), 0 7px 16px rgba(40, 32, 20, 0.08);
-  color: inherit;
+  background: color-mix(in srgb, var(--kind-accent) 18%, transparent);
 }
 
-.project-deck-card__icon svg {
-  width: 21px;
-  height: 21px;
-}
+.project-deck-card__icon svg { width: 15px; height: 15px; }
 
 .project-deck-card.is-active .project-deck-card__icon {
   border-color: rgba(226, 255, 240, 0.34);
@@ -911,14 +881,15 @@ onUnmounted(() => {
 
 .project-deck-card__title {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
-  margin-top: auto;
+  margin-block: auto;
 }
 
 .project-deck-card__title small {
   color: currentColor;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   opacity: 0.72;
   max-width: 145px;
   overflow: hidden;
@@ -930,10 +901,11 @@ onUnmounted(() => {
   display: -webkit-box;
   overflow: hidden;
   color: currentColor;
-  font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 1.3;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--line-height-tight);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -943,12 +915,12 @@ onUnmounted(() => {
   overflow: hidden;
   margin: 2px 0 0;
   color: currentColor;
-  font-size: 10px;
-  line-height: 1.45;
-  opacity: 0.72;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
+  opacity: 0.92;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  min-height: 29px;
+  overflow-wrap: anywhere;
 }
 
 .project-deck-card.is-active .project-deck-card__title strong,
@@ -962,7 +934,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 11px;
 }
 
 .project-deck-card__progress > span {
@@ -985,12 +956,11 @@ onUnmounted(() => {
   opacity: 0.88;
 }
 
-.project-deck-card__progress em {
+.project-deck-card__progress strong {
   min-width: 29px;
   color: currentColor;
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   text-align: right;
 }
 
@@ -999,30 +969,33 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   min-height: 27px;
-  margin-top: 8px;
   color: currentColor;
-  font-size: 9px;
+  font-size: var(--font-size-caption);
   opacity: 0.75;
 }
 
 .project-deck-card footer span {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .project-deck-card footer strong {
   overflow: hidden;
   max-width: 84px;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .project-deck-card footer button {
+  flex: none;
   width: 25px;
   height: 25px;
   margin-left: auto;
   display: grid;
   place-items: center;
+  background: rgba(255, 255, 255, 0.56);
   border: 1px solid currentColor;
   border-radius: 6px;
   color: currentColor;
@@ -1067,6 +1040,16 @@ onUnmounted(() => {
   transition: width 160ms ease, background-color 160ms ease;
 }
 
+.project-deck-dots .step {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: var(--font-size-section);
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+}
+.project-deck-dots .step:disabled { opacity: .4; cursor: default }
 .project-deck-dots button.is-active {
   width: 24px;
   background: var(--color-brand);
@@ -1103,13 +1086,12 @@ onUnmounted(() => {
 
 .project-deck-empty strong {
   color: var(--app-text-primary);
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
-.project-deck-empty em {
+.project-deck-empty small {
   color: var(--app-text-muted);
-  font-size: 11px;
-  font-style: normal;
+  font-size: var(--font-size-caption);
 }
 
 .project-deck--loading {

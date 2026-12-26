@@ -127,13 +127,13 @@ onMounted(() => {
 }
 
 .job-type {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: #667eea;
 }
 
 .job-message {
   margin-bottom: 12px;
   color: #666;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 </style>

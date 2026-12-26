@@ -65,13 +65,12 @@ watch(() => props.currentStage, (stage) => {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   overflow: hidden;
-  font-family: 'Courier New', monospace;
 }
 .stream-header {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 14px;
   background: var(--card-color); border-bottom: 1px solid var(--border-color);
-  font-size: 12px; color: var(--text-color-2);
+  font-size: var(--font-size-label); color: var(--text-color-2);
 }
 .pulse-dot {
   width: 7px; height: 7px; border-radius: 50%;
@@ -84,7 +83,7 @@ watch(() => props.currentStage, (stage) => {
   height: 200px; overflow-y: auto;
   padding: 12px 16px;
 }
-.stream-text { color: var(--text-color-1); font-size: 13px; line-height: 1.8; white-space: pre-wrap; }
+.stream-text { color: var(--text-color-1); font: var(--type-manuscript); letter-spacing: var(--tracking-prose); white-space: pre-wrap; }
 .cursor { color: #18a058; animation: blink 1s step-end infinite; }
 @keyframes blink { 50%{opacity:0} }
 </style>

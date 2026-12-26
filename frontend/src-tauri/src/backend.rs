@@ -391,6 +391,14 @@ impl BackendManager {
         None
     }
 
+    /// 原生预启动和前端重试共用同一把管理器锁。仍在初始化的进程直接复用。
+    pub fn ensure_started(&mut self) -> Result<u16, String> {
+        if self.is_running() {
+            return Ok(self.get_port());
+        }
+        self.spawn_only()
+    }
+
     /// 启动后端并等待就绪（重启后端等需在同一线程内连续完成的场景）
     pub fn start_and_wait(&mut self, timeout_secs: u64) -> Result<u16, String> {
         let port = self.spawn_only()?;

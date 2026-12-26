@@ -8,7 +8,7 @@
         <span class="group-hint">立即生效并自动保存</span>
       </div>
       <div class="theme-grid">
-        <div
+        <button type="button" :aria-pressed="themeStore.mode === option.value"
           v-for="option in themeOptions"
           :key="option.value"
           class="theme-tile"
@@ -30,72 +30,76 @@
             </div>
           </div>
           <div class="tile-meta">
-            <span class="tile-icon" v-html="option.icon"></span>
+            <component :is="option.icon" class="tile-icon" :size="17" />
             <span class="tile-name">{{ option.label }}</span>
-            <svg v-if="themeStore.mode === option.value" class="tile-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" width="16" height="16">
-              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd"/>
-            </svg>
+            <PpCircleCheck v-if="themeStore.mode === option.value" class="tile-check" :size="18" />
           </div>
-        </div>
+        </button>
       </div>
     </div>
 
-    <!-- ── 界面字号 ────────────────────────────────── -->
     <div class="section-group">
       <div class="group-header">
         <span class="group-title">界面字号</span>
-        <span class="group-hint">悬停预览 · 点击保存</span>
+        <span class="group-hint">悬停预览，点击保存</span>
       </div>
-
-      <div class="size-layout">
-        <!-- 4 个字号卡 -->
-        <div class="size-cards">
-          <button
-            v-for="opt in fontSizeOptions"
-            :key="opt.value"
-            type="button"
-            class="size-card"
-            :class="{ active: fontSizeStore.preset === opt.value, hovering: hoverPreset === opt.value }"
-            @mouseenter="hoverPreset = opt.value"
-            @mouseleave="hoverPreset = null"
-            @click="handleFontSizeChange(opt.value)"
-          >
-            <span class="size-aa" :style="{ fontSize: opt.previewRem }">Aa</span>
-            <span class="size-name">{{ opt.label }}</span>
-            <span class="size-pct">{{ opt.hint }}</span>
-          </button>
-        </div>
-
-        <!-- 实时预览区：字号随悬停/选中变化 -->
-        <div class="size-preview-box" :style="previewBoxStyle">
-          <div class="preview-chapter-label">第十二章 · 目标 {{ previewWordCount }} 字</div>
-          <p class="preview-body-text">
-            这是一段示例正文，展示当前字号下的阅读体验。全托管节拍续写已完成
-            <strong>{{ previewWordCountDone }}</strong> 字，排版与行距随界面档位同步缩放。
-          </p>
-          <div class="preview-status-row">
-            <span class="preview-progress-bar">
-              <span class="preview-progress-fill" :style="{ width: '68%' }"></span>
-            </span>
-            <span class="preview-pct-label">68%</span>
-          </div>
-        </div>
+      <div class="size-cards" role="group" aria-label="界面字号">
+        <button
+          v-for="opt in FONT_SIZE_PRESETS"
+          :key="opt.value"
+          type="button"
+          class="size-card"
+          :aria-pressed="fontSizeStore.preset === opt.value"
+          @mouseenter="hoverPreset = opt.value"
+          @mouseleave="hoverPreset = null"
+          @focus="hoverPreset = opt.value"
+          @blur="hoverPreset = null"
+          @click="fontSizeStore.setPreset(opt.value)"
+        >
+          <span aria-hidden="true" :data-font-size="opt.value">文 Aa</span>
+          {{ opt.label }}
+        </button>
       </div>
     </div>
 
+    <div class="section-group">
+      <div class="group-header">
+        <span class="group-title">小说正文</span>
+        <span class="group-hint">用于写作和章节预览</span>
+      </div>
+      <div class="reading-options">
+        <label>字号
+          <select v-model="size">
+            <option :value="null">跟随界面</option>
+            <option v-for="px in readingSizes" :key="px" :value="px">{{ px }} px</option>
+          </select>
+        </label>
+        <label>行距
+          <select v-model="spacing">
+            <option value="compact">紧凑</option>
+            <option value="normal">标准</option>
+            <option value="relaxed">宽松</option>
+          </select>
+        </label>
+      </div>
+      <div class="size-preview-box" :data-font-size="effectivePreset">
+        <div class="preview-header">
+          <strong>第十二章　夜航</strong>
+          <span>1,286 字</span>
+        </div>
+        <p>窗外最后一盏灯熄灭时，远处传来一声汽笛。她合上笔记本，终于看见了那座岛。</p>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { CircleCheck as PpCircleCheck, Display as PpDisplay, Flame as PpFlame, Moon as PpMoon, Sun as PpSun } from '@/components/icons'
 import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { useThemeStore, type ThemeMode } from '@/stores/themeStore'
-import {
-  FONT_SIZE_PRESETS,
-  FONT_SIZE_SCALES,
-  useFontSizeStore,
-  type FontSizePreset,
-} from '@/stores/fontSizeStore'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
+import { FONT_SIZE_PRESETS, readingSizes, type FontSizePreset, type ManuscriptStyle } from '@/design/typography'
 
 const message = useMessage()
 const themeStore = useThemeStore()
@@ -103,57 +107,44 @@ const fontSizeStore = useFontSizeStore()
 
 const hoverPreset = ref<FontSizePreset | null>(null)
 
-const fontSizeOptions = FONT_SIZE_PRESETS
+const effectivePreset = computed(() => hoverPreset.value ?? fontSizeStore.preset)
 
-const effectivePreset = computed<FontSizePreset>(() => hoverPreset.value ?? fontSizeStore.preset)
+function manuscriptOption<K extends keyof ManuscriptStyle>(key: K) {
+  return computed({
+    get: () => fontSizeStore.manuscript[key],
+    set: (value: ManuscriptStyle[K]) => fontSizeStore.setManuscript({ [key]: value }),
+  })
+}
 
-const previewBoxStyle = computed(() => {
-  const scale = FONT_SIZE_SCALES[effectivePreset.value]
-  return { fontSize: `${scale * 14}px` }
-})
-
-const previewWordCount = computed(() => {
-  const scale = FONT_SIZE_SCALES[effectivePreset.value]
-  return scale >= 1.2 ? '1,500' : scale >= 1.1 ? '1,800' : '2,000'
-})
-const previewWordCountDone = computed(() => {
-  const scale = FONT_SIZE_SCALES[effectivePreset.value]
-  return scale >= 1.2 ? '1,020' : scale >= 1.1 ? '1,224' : '1,360'
-})
+const size = manuscriptOption('size')
+const spacing = manuscriptOption('spacing')
 
 const themeOptions = computed(() => [
   {
     value: 'light' as ThemeMode,
     label: '浅色',
     previewClass: 'prev-light',
-    icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="#f59e0b" width="14" height="14"><circle cx="10" cy="10" r="4"/><path d="M10 2v1.5M10 16.5V18M3.22 3.22l1.06 1.06m11.44 11.44 1.06 1.06M2 10h1.5M16.5 10H18M4.28 15.72l1.06-1.06M14.66 5.34l1.06-1.06" stroke="#f59e0b" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>',
+    icon: PpSun,
   },
   {
     value: 'dark' as ThemeMode,
     label: '深色',
     previewClass: 'prev-dark',
-    icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="#818cf8" width="14" height="14"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"/></svg>',
+    icon: PpMoon,
   },
   {
     value: 'anchor' as ThemeMode,
     label: '黑金',
     previewClass: 'prev-anchor',
-    icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="14" height="14"><defs><linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#d4a843"/><stop offset="100%" stop-color="#f5d485"/></linearGradient></defs><path d="M10 2l2.09 4.26L17 7.27l-3.5 3.41.83 4.82L10 13.27l-4.33 2.23.83-4.82L3 7.27l4.91-.71z" fill="url(#g1)"/></svg>',
+    icon: PpFlame,
   },
   {
     value: 'auto' as ThemeMode,
     label: '跟随系统',
     previewClass: 'prev-auto',
-    icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="14" height="14"><rect x="2" y="3" width="16" height="12" rx="2" stroke="#94a3b8" stroke-width="1.5" fill="none"/><path d="M7 15v2m6-2v2M5 17h10" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    icon: PpDisplay,
   },
 ])
-
-function handleFontSizeChange(next: FontSizePreset) {
-  if (fontSizeStore.preset === next) return
-  fontSizeStore.setPreset(next)
-  const label = fontSizeOptions.find((o) => o.value === next)?.label ?? next
-  message.success(`字号已设为「${label}」`)
-}
 
 function handleThemeChange(newMode: ThemeMode) {
   const opt = themeOptions.value.find((o) => o.value === newMode)
@@ -174,6 +165,7 @@ function handleThemeChange(newMode: ThemeMode) {
 
 <style scoped>
 .theme-section {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
@@ -187,39 +179,32 @@ function handleThemeChange(newMode: ThemeMode) {
 }
 
 .group-header {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   gap: 0.625rem;
 }
 
 .group-title {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--app-text-muted);
+  font: var(--type-section);
+  color: var(--app-text-primary);
 }
 
 .group-hint {
-  font-size: calc(var(--font-size-xs) * 0.96);
+  font: var(--type-caption);
   color: var(--app-text-muted);
-  opacity: 0.7;
 }
 
-/* ── 主题 2×2 网格 ── */
-.theme-grid {
+.theme-grid, .size-cards, .reading-options {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
   gap: 0.625rem;
-}
-
-@media (min-width: 500px) {
-  .theme-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .theme-tile {
+  color: var(--app-text-primary);
+  padding: 0;
+  text-align: left;
   border-radius: 0.875rem;
   border: 1.5px solid var(--app-border, #e2e8f0);
   overflow: hidden;
@@ -229,7 +214,7 @@ function handleThemeChange(newMode: ThemeMode) {
 }
 
 .theme-tile:hover {
-  border-color: #a5b4fc;
+  border-color: var(--color-brand);
   box-shadow: 0 3px 12px rgba(79, 70, 229, 0.1);
   transform: translateY(-1px);
 }
@@ -312,8 +297,8 @@ function handleThemeChange(newMode: ThemeMode) {
 
 .tile-name {
   flex: 1;
-  font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -329,131 +314,54 @@ function handleThemeChange(newMode: ThemeMode) {
   color: var(--color-gold, #d4a843);
 }
 
-/* ── 字号卡 + 预览 ── */
-.size-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.size-cards {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
+.size-card, .reading-options select {
+  font: var(--type-label);
+  cursor: pointer;
+  border: 1px solid var(--app-border);
+  border-radius: 0.625rem;
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+  padding: 0.5rem 0.75rem;
 }
 
 .size-card {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.875rem 0.625rem 0.75rem;
-  border-radius: 0.8125rem;
-  border: 1.5px solid var(--app-border, #e2e8f0);
-  background: var(--app-surface);
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.size-card:hover,
-.size-card.hovering {
-  border-color: #a5b4fc;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.1);
-  transform: translateY(-1px);
-}
-
-.size-card.active {
-  border-color: var(--color-brand, #2563eb);
-  background: rgba(37, 99, 235, 0.05);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.09), 0 2px 8px rgba(37, 99, 235, 0.1);
-}
-
-[data-theme='anchor'] .size-card.active {
-  border-color: var(--color-gold, #d4a843);
-  background: rgba(212, 168, 67, 0.07);
-  box-shadow: 0 0 0 3px rgba(212, 168, 67, 0.12), 0 2px 8px rgba(212, 168, 67, 0.1);
-}
-
-[data-theme='anchor'] .size-card:hover,
-[data-theme='anchor'] .size-card.hovering {
-  border-color: rgba(212, 168, 67, 0.5);
-}
-
-.size-aa {
-  font-weight: 700;
-  line-height: 1;
-  color: var(--app-text-primary);
-  letter-spacing: -0.02em;
-  transition: font-size 0.1s ease;
-}
-
-.size-name {
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--app-text-secondary);
-}
-
-.size-pct {
-  font-size: calc(var(--font-size-xs) * 0.88);
-  color: var(--app-text-muted);
-}
-
-/* 实时预览框 */
-.size-preview-box {
-  border-radius: 0.75rem;
-  border: 1px solid var(--app-border, #e2e8f0);
-  background: var(--app-surface-subtle, #f8fafc);
-  padding: 0.875rem 1rem;
-  transition: font-size 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  user-select: none;
-}
-
-.preview-chapter-label {
-  font-size: 0.75em;
-  font-weight: 700;
-  color: var(--app-text-muted);
-  letter-spacing: 0.03em;
-  margin-bottom: 0.375rem;
-}
-
-.preview-body-text {
-  line-height: 1.7;
-  color: var(--app-text-secondary);
-  margin-bottom: 0.625rem;
-}
-
-.preview-status-row {
-  display: flex;
-  align-items: center;
+  align-items: baseline;
+  justify-content: center;
   gap: 0.5rem;
+  flex-wrap: wrap;
+  color: var(--app-text-secondary);
+}
+.size-card span { font: var(--type-title); }
+.size-card:hover, .reading-options select:hover { border-color: var(--color-brand); }
+.size-card[aria-pressed="true"] {
+  color: var(--color-brand);
+  background: var(--color-brand-light);
+  border-color: currentColor;
 }
 
-.preview-progress-bar {
-  flex: 1;
-  height: 0.25rem;
-  border-radius: 0.125rem;
-  background: var(--app-border, #e2e8f0);
-  overflow: hidden;
-  display: block;
+.reading-options { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
+.reading-options label { font: var(--type-label); color: var(--app-text-secondary); }
+.reading-options select { display: block; width: 100%; margin-top: 0.375rem; font: var(--type-body); }
+.size-preview-box {
+  padding: 1rem 1.25rem;
+  background: var(--app-surface-subtle);
+  border-radius: 0.75rem;
+  color: var(--app-text-primary);
 }
-
-.preview-progress-fill {
-  display: block;
-  height: 100%;
-  border-radius: 0.125rem;
-  background: var(--color-brand, #2563eb);
-  transition: width 0.3s ease;
+.preview-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--app-divider);
+  padding-bottom: 0.625rem;
 }
+.preview-header strong { font: var(--type-section); }
+.preview-header span { font: var(--type-caption); color: var(--app-text-secondary); }
+.size-preview-box p { font: var(--type-manuscript); letter-spacing: var(--tracking-prose); margin: 0.625rem 0 0; }
 
-[data-theme='anchor'] .preview-progress-fill {
-  background: var(--color-gold, #d4a843);
-}
-
-.preview-pct-label {
-  font-size: 0.75em;
-  font-weight: 600;
-  color: var(--app-text-muted);
-  white-space: nowrap;
+@container (max-width: 38rem) {
+  .theme-grid, .size-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 </style>

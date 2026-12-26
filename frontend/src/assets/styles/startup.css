@@ -1,0 +1,150 @@
+/* 首帧独立于 Vue，所有资源均随安装包离线提供。 */
+#boot-splash {
+  --sky: #e3f2ff;
+  --cloud: #fbfdff;
+  --ink: #102843;
+  --muted: #465e79;
+  --accent: #165ed1;
+  --on-accent: white;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--cloud), var(--sky) 72%);
+  color: var(--ink);
+  font: var(--type-body);
+  text-align: center;
+  user-select: none;
+}
+
+.dark #boot-splash {
+  --sky: #192e49;
+  --cloud: #101929;
+  --ink: #eff7ff;
+  --muted: #c0d4eb;
+  --accent: #6bb4ff;
+  --on-accent: #102037;
+}
+
+[data-theme="anchor"] #boot-splash {
+  --sky: #352d20;
+  --cloud: #161514;
+  --ink: #f9eed7;
+  --muted: #dfca9e;
+  --accent: #edc780;
+  --on-accent: #302719;
+}
+
+.boot-landscape {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  right: 0;
+  width: max(110%, 168vh);
+  max-width: none;
+  height: min(66vh, max(36.67vw, 56vh));
+  object-fit: cover;
+  object-position: 80% 62%;
+  mask-image: linear-gradient(to bottom, transparent, black 34%);
+  pointer-events: none;
+}
+
+.dark .boot-landscape {
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / .1) 22%, black 92%);
+  filter: brightness(.56) saturate(1.35);
+}
+
+[data-theme="anchor"] .boot-landscape {
+  filter: brightness(.65);
+  mix-blend-mode: luminosity;
+}
+
+.dark .boot-brand img { filter: drop-shadow(0 0 1px #c0eaff80) }
+
+#boot-flight {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+#flight-plane { filter: drop-shadow(0 7px 8px rgba(21, 84, 148, .16)) }
+
+.boot-content {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94vw, 540px);
+}
+
+.boot-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .24em;
+  margin: 0;
+  white-space: nowrap;
+  color: inherit;
+  font-size: var(--wordmark-size);
+}
+
+.boot-brand img {
+  width: 1.24em;
+  height: 1.24em;
+  object-fit: contain;
+}
+
+.boot-brand span {
+  margin-left: .25em;
+  padding-left: .72em;
+  border-left: 1px solid color-mix(in srgb, var(--ink) 23%, transparent);
+  font-size: var(--wordmark-subtitle-size);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
+}
+
+#boot-splash [role="status"] { margin-top: clamp(20px, 3.6vh, 38px) }
+
+#boot-status {
+  margin: 0;
+  color: var(--muted);
+  letter-spacing: var(--tracking-wide);
+  font-weight: var(--font-weight-medium);
+}
+
+#boot-detail {
+  margin: 6px auto 0;
+  font-size: var(--font-size-body);
+  color: var(--muted);
+  text-wrap: balance;
+}
+
+#boot-retry {
+  margin-top: 20px;
+  padding: 9px 24px;
+  font: var(--type-label);
+  border: 0;
+  border-radius: 9px;
+  color: var(--on-accent);
+  background: var(--accent);
+  cursor: pointer;
+}
+
+#boot-retry:hover { filter: brightness(1.1) }
+#boot-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+#boot-splash[data-state="error"] .boot-content { top: 29% }
+#boot-splash[data-state="error"] [role="status"] { margin-top: 18px }
+#boot-splash[data-state="error"] #boot-status { color: var(--ink); font-size: var(--font-size-title); font-weight: var(--font-weight-strong) }
+#boot-splash[data-state="ready"] { opacity: 0; pointer-events: none; transition: opacity .18s ease-out }
+
+@media (max-aspect-ratio: 5/4) {
+  .boot-landscape { right: 50%; transform: translateX(50%); width: 155vh; height: 51.67vh }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot-splash[data-state="ready"] { transition: none }
+}

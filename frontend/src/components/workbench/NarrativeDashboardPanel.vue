@@ -5,7 +5,7 @@
     <header class="pp-panel-header ndp-header">
       <div class="pp-panel-header-main">
         <div class="ndp-title-row">
-          <h2 class="pp-panel-title">叙事简报</h2>
+          <h2 class="pp-panel-title">全书概览</h2>
           <n-tag
             v-if="currentChapter"
             size="small"
@@ -17,11 +17,11 @@
             第 {{ currentChapter.number }} 章
           </n-tag>
         </div>
-        <p class="pp-panel-lead">三系统联合感知 · 实时快照</p>
+        <p class="pp-panel-lead">选择章节后查看本章规则、角色与伏笔</p>
       </div>
       <n-tooltip trigger="hover">
         <template #trigger>
-          <n-button size="tiny" quaternary :loading="loading" @click="load">
+          <n-button size="tiny" quaternary :loading="loading" @click="evolution.reload(); ledger.reload(); load()">
             <template #icon><n-icon size="13"><RefreshOutline /></n-icon></template>
           </n-button>
         </template>
@@ -137,13 +137,13 @@
         <!-- ③ 未兑承诺 ──────────────────────────────────────── -->
         <div class="pp-section">
           <div class="pp-section-header">
-            <span class="pp-section-label">未兑承诺</span>
+            <button type="button" class="pp-jump ndp-ledger" @click="openSettingsPanel('foreshadow')">待兑现伏笔 →</button>
             <span
               v-if="pendingForeshadows.length > 0"
               class="pp-chip"
               :class="hasCriticalPromise ? 'pp-chip--danger' : 'pp-chip--warning'"
             >{{ pendingForeshadows.length }}</span>
-            <span v-else class="pp-chip pp-chip--success">已清</span>
+            <span v-else-if="pendingCount === 0" class="pp-chip">0</span>
           </div>
           <div v-if="urgentForeshadows.length > 0" class="pp-section-body ndp-promises-body">
             <div
@@ -170,7 +170,7 @@
             </div>
           </div>
           <div v-else class="ndp-empty-sm">
-            <span class="ndp-empty-text-sm">暂无待兑现的叙事承诺</span>
+            <span class="ndp-empty-text-sm">{{ ledger.failed.value ? '读取失败，请刷新重试' : pendingCount === null ? '读取中…' : '暂无待兑现的伏笔' }}</span>
           </div>
         </div>
 
@@ -178,9 +178,7 @@
         <div class="pp-section">
           <div class="pp-section-header">
             <span class="pp-section-label">角色当下</span>
-            <span class="pp-jump" role="button" tabindex="0" @click="goToCharacterPanel" @keydown.enter="goToCharacterPanel">
-              档案 →
-            </span>
+            <button type="button" class="pp-jump" @click="goToCharacterPanel">档案 →</button>
           </div>
           <div v-if="mainCharacters.length > 0" class="pp-section-body ndp-cast-body">
             <div
@@ -231,7 +229,7 @@
                 <div class="ndp-engine-row">
                   <span class="ndp-engine-key">叙事债务</span>
                   <span class="pp-chip" :class="pendingForeshadows.length > 0 ? 'pp-chip--warning' : 'pp-chip--success'">
-                    {{ pendingForeshadows.length }} 条待兑
+                    {{ ledger.failed.value ? '读取失败' : pendingCount === null ? '读取中…' : pendingCount + ' 条待兑' }}
                   </span>
                 </div>
                 <div class="ndp-engine-row">
@@ -252,13 +250,15 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { RefreshOutline } from '@vicons/ionicons5'
-import { narrativeEngineApi, type StoryEvolutionReadModel } from '@/api/narrativeEngine'
-import { foreshadowApi, type ForeshadowEntry } from '@/api/foreshadow'
+import {
+  Refresh as RefreshOutline,
+} from '@/components/icons'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
+import type { ForeshadowEntry } from '@/api/foreshadow'
 import { characterPsycheApi, type CharacterPsycheDTO } from '@/api/engineCore'
 import { bibleApi, type CharacterDTO } from '@/api/bible'
 import type { StorylineDTO } from '@/api/workflow'
-import { WORKBENCH_OPEN_SETTINGS_PANEL_EVENT } from '@/workbench/deskEvents'
+import { openSettingsPanel } from '@/workbench/deskEvents'
 import {
   getCharacterRoleIcon,
   getCharacterRoleSortOrder,
@@ -294,8 +294,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 // ── State ────────────────────────────────────────────────────────
 const loading = ref(false)
-const storyEvolution = ref<StoryEvolutionReadModel | null>(null)
-const pendingForeshadows = ref<ForeshadowEntry[]>([])
+const { evolution, ledger, pendingCount, pendingEntries: pendingForeshadows } = useWorkbenchResources()
+const { data: storyEvolution } = evolution
 const psyches = ref<CharacterPsycheDTO[]>([])
 const bibleChars = ref<CharacterDTO[]>([])
 
@@ -425,9 +425,7 @@ function roleEmoji(role: string): string {
 }
 
 function goToCharacterPanel(): void {
-  window.dispatchEvent(
-    new CustomEvent(WORKBENCH_OPEN_SETTINGS_PANEL_EVENT, { detail: { panel: 'sandbox' } }),
-  )
+  openSettingsPanel('sandbox')
 }
 
 // ── Data Loading ──────────────────────────────────────────────────
@@ -435,14 +433,11 @@ async function load(): Promise<void> {
   if (!props.slug) return
   loading.value = true
   try {
-    const [evo, fs, ps, bible] = await Promise.allSettled([
-      narrativeEngineApi.getStoryEvolution(props.slug),
-      foreshadowApi.list(props.slug, 'pending'),
+    const [, ps, bible] = await Promise.allSettled([
+      evolution.ensure(),
       characterPsycheApi.list(props.slug),
       bibleApi.getBible(props.slug),
     ])
-    if (evo.status === 'fulfilled') storyEvolution.value = evo.value
-    if (fs.status === 'fulfilled') pendingForeshadows.value = fs.value
     if (ps.status === 'fulfilled') psyches.value = ps.value.characters ?? []
     if (bible.status === 'fulfilled') bibleChars.value = bible.value.characters ?? []
   } finally {
@@ -456,6 +451,7 @@ onMounted(() => { void load() })
 </script>
 
 <style scoped>
+.ndp-ledger { margin-left: 0; margin-right: auto; }
 /* ── Layout ──────────────────────────────────────────────────────── */
 
 .ndp {
@@ -491,9 +487,9 @@ onMounted(() => { void load() })
   align-items: center;
   padding: 2px 10px;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   flex-shrink: 0;
 }
 
@@ -525,9 +521,9 @@ onMounted(() => { void load() })
 }
 
 .ndp-moment-stats {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary);
-  line-height: 1.4;
+  line-height: var(--line-height-title);
 }
 
 .ndp-moment-pct {
@@ -589,11 +585,11 @@ onMounted(() => { void load() })
 }
 
 .ndp-phase-label {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   flex: 1;
   text-align: center;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
   transition: color 0.2s;
 }
 
@@ -611,15 +607,14 @@ onMounted(() => { void load() })
 
 .ndp-phase-label--active {
   color: var(--color-brand, #2563eb);
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .ndp-phase-hint {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
-  line-height: 1.45;
-  font-style: italic;
+  line-height: var(--line-height-title);
 }
 
 /* ── ② 活跃线体 ─────────────────────────────────────────────────── */
@@ -634,7 +629,7 @@ onMounted(() => { void load() })
   align-items: center;
   gap: 8px;
   padding: 5px 0;
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .ndp-thread-row + .ndp-thread-row {
@@ -685,11 +680,11 @@ onMounted(() => { void load() })
 
 .ndp-thread-milestone {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   min-width: 28px;
   text-align: right;
-  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── ③ 未兑承诺 ─────────────────────────────────────────────────── */
@@ -704,8 +699,8 @@ onMounted(() => { void load() })
   align-items: flex-start;
   gap: 7px;
   padding: 5px 0;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
 }
 
 .ndp-promise-row + .ndp-promise-row {
@@ -735,9 +730,9 @@ onMounted(() => { void load() })
 
 .ndp-promise-origin {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
   margin-top: 1px;
   white-space: nowrap;
 }
@@ -754,11 +749,11 @@ onMounted(() => { void load() })
 
 .ndp-promise-due {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   white-space: nowrap;
-  font-weight: 600;
-  font-family: var(--font-mono, monospace);
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
   margin-top: 1px;
 }
 
@@ -771,12 +766,12 @@ onMounted(() => { void load() })
 }
 
 .ndp-promise-due--muted {
-  font-weight: 400;
+  font-weight: var(--font-weight-body);
 }
 
 .ndp-promise-more {
   padding: 6px 0 2px;
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   text-align: center;
 }
@@ -807,8 +802,8 @@ onMounted(() => { void load() })
 }
 
 .ndp-cast-avatar {
-  font-size: 20px;
-  line-height: 1;
+  font-size: var(--font-size-heading);
+  line-height: var(--line-height-single);
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -826,21 +821,21 @@ onMounted(() => { void load() })
 }
 
 .ndp-cast-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .ndp-cast-state-chip {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   padding: 1px 6px;
 }
 
 .ndp-cast-belief {
   margin: 3px 0 0;
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -896,7 +891,7 @@ onMounted(() => { void load() })
 }
 
 .ndp-engine-key {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
 }
 
@@ -908,7 +903,7 @@ onMounted(() => { void load() })
 }
 
 .ndp-empty-text-sm {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 </style>

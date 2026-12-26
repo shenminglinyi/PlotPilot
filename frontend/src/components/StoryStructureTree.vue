@@ -14,7 +14,6 @@
           :data="displayTreeData"
           :node-props="nodeProps"
           :render-label="renderLabel"
-          :render-suffix="renderSuffix"
           :selected-keys="selectedKeys"
           v-model:expanded-keys="expandedKeys"
           block-line
@@ -78,8 +77,8 @@
         <template #extra>
           <n-space vertical :size="8" align="center">
             <n-spin v-if="loading" size="small" />
-            <n-alert v-if="!autopilotEmptyMode" type="info" :show-icon="false" style="font-size: 12px; max-width: 240px; text-align: center;">
-              <strong>提示</strong>：可在正文区直接生成正文
+            <n-alert v-if="!autopilotEmptyMode" type="info" :show-icon="false" style="font-size: var(--font-size-caption); max-width: 240px; text-align: center;">
+              在「辅助撰稿」创建第一章，或到「托管进度」配置托管。
             </n-alert>
           </n-space>
         </template>
@@ -125,6 +124,9 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen as PpBookOpen, Draft as PpDraft, Library as PpLibrary, StoryArc as PpStoryArc } from '@/components/icons'
+const treeIcons = { part: PpLibrary, volume: PpBookOpen, act: PpStoryArc, chapter: PpDraft }
+
 import { ref, computed, h, onMounted, onUnmounted, watch } from 'vue'
 import { NTree, NEmpty, NSpin, NTag, NSpace, NDropdown, NModal, NInput, useMessage, useDialog } from 'naive-ui'
 import { structureApi, type StoryNode } from '@/api/structure'
@@ -191,7 +193,7 @@ function buildChapterFallbackTree() {
       created_at: '',
       updated_at: '',
       level: 1,
-      icon: '📄',
+      icon: 'chapter',
       display_name: '',
       word_count: ch.word_count || 0,
       status: (ch.word_count || 0) > 0 ? 'completed' : 'draft',
@@ -522,12 +524,6 @@ function findChapterNodeId(nodes: StoryNode[], chapterNum: number): string | nul
 }
 
 const convertToTreeNode = (node: StoryNode | PlanningStoryNode): any => {
-  const iconMap: Record<string, string> = {
-    part: '📚',
-    volume: '📖',
-    act: '🎬',
-    chapter: '📄',
-  }
   const n = node.number
   const displayName =
     node.node_type === 'chapter' && typeof n === 'number' && n >= 1
@@ -537,7 +533,7 @@ const convertToTreeNode = (node: StoryNode | PlanningStoryNode): any => {
     key: node.id,
     label: displayName,
     ...node,
-    icon: iconMap[node.node_type] || '📄',
+    icon: node.node_type,
     display_name: displayName,
     children: node.children?.map(convertToTreeNode) || [],
   }
@@ -901,98 +897,39 @@ function buildNodeSummary(node: StoryNode, embeddedSummary: string): string {
   return `${embeddedSummary} ${description}`
 }
 
-// 渲染节点标签
+// 标题和元信息按可用宽度换行，字数与状态作为一个整体，避免深层目录挤掉标题。
 const renderLabel = ({ option }: { option: any }) => {
   const node = option as StoryNode
-  const titleParts = splitEmbeddedSummary(option.display_name, option.node_type)
-  const summary = buildNodeSummary(node, titleParts.summary)
-  const titleRow: any[] = [
-    h('span', { class: 'node-icon', 'aria-hidden': 'true' }, option.icon),
-  ]
-  const kind = nodeKindLabel[option.node_type]
-  if (kind) {
-    titleRow.push(h('span', { class: 'node-kind', 'aria-label': kind }, kind))
-    titleRow.push(h('span', { class: 'node-separator', 'aria-hidden': 'true' }, '｜'))
-  } else if (option.node_type === 'chapter') {
-    titleRow.push(h('span', { class: 'node-separator', 'aria-hidden': 'true' }, '｜'))
-  }
-  titleRow.push(h('span', {
-    class: 'node-title',
-    title: normalizeTreeText(option.display_name),
-    style: {
-      display: 'inline-block',
-      maxWidth: option.node_type === 'part' ? '150px' : option.node_type === 'volume' ? '170px' : '190px',
-      overflow: 'hidden',
-      textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
-      verticalAlign: 'bottom',
-    },
-  }, titleParts.title))
+  const { node_type: type, display_name: name } = node
+  const parts = splitEmbeddedSummary(name, type)
+  const summary = type === 'part' || type === 'volume' ? buildNodeSummary(node, parts.summary) : ''
+  const kind = nodeKindLabel[type]
+  const complete = (node.word_count ?? 0) > 0 || node.status === 'completed'
+  const range = node.chapter_start && node.chapter_end
+    ? `${node.chapter_start}–${node.chapter_end} 章 (${node.chapter_count})`
+    : ''
 
-  if (option.node_type === 'chapter') {
-    const st = (option as StoryNode & { status?: string }).status
-    const hasContent =
-      (option.word_count && option.word_count > 0) || st === 'completed'
-    titleRow.push(
-      h(NTag, {
-        size: 'tiny',
-        type: hasContent ? 'success' : 'default',
-        round: true,
-        class: 'node-status-tag',
-      }, () => (hasContent ? '已收稿' : '未收稿'))
-    )
-  }
-
-  const children: any[] = [
-    h('span', { class: 'node-title-row' }, titleRow),
-  ]
-  if (
-    summary &&
-    ['part', 'volume'].includes(node.node_type)
-  ) {
-    children.push(h('span', {
-      class: 'node-description',
-      title: summary,
-      style: {
-        display: 'block',
-        maxWidth: '360px',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-      },
-    }, summary))
-  }
-
-  return h('span', { class: ['node-label', `node-label--${option.node_type}`] }, children)
-}
-
-// 渲染节点后缀
-const renderSuffix = ({ option }: { option: any }) => {
-  const elements: any[] = []
-  const node = option as StoryNode
-  if (node.node_type === 'chapter' && node.word_count) {
-    elements.push(h('span', { class: 'node-range' }, `${node.word_count}字`))
-  }
-  if (node.chapter_start && node.chapter_end) {
-    elements.push(
-      h('span', { class: 'node-range' }, `${node.chapter_start}-${node.chapter_end}章 (${node.chapter_count})`)
-    )
-  }
-  return elements.length > 0 ? h('span', {}, elements) : null
+  return h('span', { class: ['node-label', `node-label--${type}`] }, [
+    h('span', { class: 'node-title-row' }, [
+      h(treeIcons[type] ?? PpDraft, { class: 'node-icon', size: 16 }),
+      kind && h('span', { class: 'node-kind' }, kind),
+      h('span', { class: 'node-title', title: normalizeTreeText(name) }, parts.title),
+    ]),
+    summary && h('span', { class: 'node-description', title: summary }, summary),
+    (type === 'chapter' || range) && h('span', { class: 'node-meta numeric' }, [
+      type === 'chapter' && h(NTag, {
+        size: 'tiny', type: complete ? 'success' : 'default', round: true,
+      }, () => complete ? '已收稿' : '未收稿'),
+      type === 'chapter' && node.word_count ? `${node.word_count} 字` : range,
+    ]),
+  ])
 }
 
 // 节点属性（右键绑定；预览树禁用菜单）
 const nodeProps = ({ option }: { option: any }) => {
   const node = option as StoryNode
-  const lv = node.level ?? 1
-  const base = {
-    class: `node-level-${lv}`,
-  }
-  if (isMacroPreviewTree.value || node.metadata?.syntheticTreeFallback) {
-    return base
-  }
+  if (isMacroPreviewTree.value || node.metadata?.syntheticTreeFallback) return {}
   return {
-    ...base,
     onContextmenu: (e: MouseEvent) => handleContextMenu(e, node),
   }
 }
@@ -1028,8 +965,8 @@ defineExpose({ loadTree })
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary, var(--n-text-color-2));
   padding: 8px 12px;
   margin: 0 0 10px;
@@ -1137,17 +1074,17 @@ defineExpose({ loadTree })
 }
 
 .macro-planning-card__headline {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, var(--n-text-color-1));
-  line-height: 1.4;
+  line-height: var(--line-height-title);
 }
 
 .macro-planning-card__hint {
   margin: 10px 0 0;
   padding-left: 34px;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary, var(--n-text-color-3));
 }
 
@@ -1209,9 +1146,9 @@ defineExpose({ loadTree })
 .macro-live-error {
   margin: 8px 0 0;
   padding-left: 34px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--n-error-color, #d03050);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1223,14 +1160,9 @@ defineExpose({ loadTree })
 }
 
 .story-structure :deep(.n-tree) {
-  --tree-title-1: #eef3f8;
-  --tree-title-2: #c7d0dd;
-  --tree-title-3: #aeb8c7;
-  --tree-title-4: #9aa6b7;
-  --tree-muted: #8a94a6;
-  --tree-faint: #657084;
-  --tree-hover: rgba(148, 163, 184, 0.08);
-  --tree-active: rgba(59, 130, 246, 0.12);
+  --tree-faint: var(--app-text-muted);
+  --tree-hover: var(--app-surface-subtle);
+  --tree-active: var(--color-brand-light);
   --tree-line: rgba(148, 163, 184, 0.16);
 }
 
@@ -1292,151 +1224,63 @@ defineExpose({ loadTree })
   width: 18px;
 }
 
-.node-label {
-  display: flex;
+/* Naive UI 调用 renderLabel，生成的元素属于树组件的作用域。 */
+.story-structure :deep(.n-tree-node-content__text) {
   min-width: 0;
+  flex: 1;
+}
+
+.story-structure :deep(.node-label) {
   width: 100%;
-  flex-direction: column;
-  gap: 3px;
-  padding: 1px 0;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font: var(--type-label);
+  color: var(--app-text-primary);
 }
 
-.node-title-row {
-  display: inline-flex;
+.story-structure :deep(.node-title-row) {
+  flex: 1 1 8em;
+  display: flex;
   align-items: center;
-  min-width: 0;
-  max-width: 100%;
   gap: 6px;
-}
-
-.node-icon {
-  display: inline-flex;
-  width: 18px;
-  flex: 0 0 18px;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  line-height: 1;
-  opacity: 0.82;
-}
-
-.node-title {
   min-width: 0;
-  max-width: min(360px, 62vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: 0;
 }
-
-.node-kind {
-  display: inline-flex;
-  flex: 0 0 24px;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 18px;
-  padding: 0;
+.story-structure :deep(.node-icon) { flex: none; color: var(--app-text-secondary); }
+.story-structure :deep(.node-kind) {
+  flex: none;
+  font: var(--type-caption);
+  padding: 0 0.3em;
   border-radius: 4px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(148, 163, 184, 0.08);
-  color: var(--tree-faint, var(--app-text-muted));
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
+  color: var(--color-brand);
+  background: var(--color-brand-light);
 }
-
-.node-separator {
-  flex: 0 0 auto;
-  color: rgba(174, 184, 199, 0.74);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.node-label--part .node-title {
-  color: var(--tree-title-1, var(--app-text-primary));
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.node-label--part .node-kind {
-  border-color: rgba(96, 165, 250, 0.24);
-  background: rgba(59, 130, 246, 0.12);
-  color: #9ec5ff;
-}
-
-.node-label--volume .node-title {
-  color: var(--tree-title-2, var(--app-text-secondary));
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.node-label--volume .node-kind {
-  border-color: rgba(212, 168, 83, 0.25);
-  background: rgba(212, 168, 83, 0.1);
-  color: #d5b26b;
-}
-
-.node-label--act .node-title {
-  color: var(--tree-title-3, var(--app-text-secondary));
-  font-size: 13px;
-}
-
-.node-label--act .node-kind {
-  border-color: rgba(148, 163, 184, 0.2);
-  background: rgba(148, 163, 184, 0.08);
-  color: #aeb8c7;
-}
-
-.node-label--chapter .node-title {
-  color: var(--tree-title-4, var(--app-text-muted));
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.node-description {
-  display: block;
-  max-width: min(520px, 68vw);
+.story-structure :deep(.node-title),
+.story-structure :deep(.node-description) {
+  min-width: 0;
   overflow: hidden;
-  color: var(--tree-muted, var(--app-text-muted));
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.5;
-  letter-spacing: 0;
-  opacity: 0.82;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.node-label--part .node-description {
-  color: var(--tree-muted, var(--app-text-muted));
-  opacity: 0.78;
+.story-structure :deep(.node-label--part .node-title) { font: var(--type-section); }
+.story-structure :deep(.node-label--volume .node-title) {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
 }
-
-.node-status-tag {
-  flex: 0 0 auto;
-  margin-left: 2px;
-  opacity: 0.9;
+.story-structure :deep(.node-description) {
+  flex-basis: 100%;
+  color: var(--app-text-secondary);
+  font: var(--type-caption);
 }
-
-.node-range {
+.story-structure :deep(.node-meta) {
   display: inline-flex;
   align-items: center;
-  min-height: 20px;
-  margin-left: 8px;
-  color: var(--tree-faint, var(--app-text-muted));
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.2;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  color: var(--app-text-secondary);
+  font: var(--type-caption);
   white-space: nowrap;
 }
-
-.node-level-1 { font-weight: 650; }
-.node-level-2 { font-weight: 600; }
-.node-level-3 { font-weight: 500; }
-.node-level-4 { font-weight: 500; font-size: 13px; }
 </style>

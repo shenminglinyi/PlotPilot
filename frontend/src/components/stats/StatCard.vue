@@ -1,18 +1,9 @@
 <template>
   <article class="stat-card" :class="{ loading: loading }">
     <div v-if="icon" class="stat-icon-wrap" aria-hidden="true">
-      <svg v-if="icon === 'books'" class="stat-icon-svg" viewBox="0 0 24 24" fill="none">
-        <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H17a3 3 0 0 1 3 3v11a1 1 0 0 1-1.45.9A4 4 0 0 0 16.8 18H6a2 2 0 0 1-2-2V5.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M8 8h8M8 11h8M8 14h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-      <svg v-else-if="icon === 'chapters'" class="stat-icon-svg" viewBox="0 0 24 24" fill="none">
-        <path d="M7 3.8h7.6L19 8.2V20H7V3.8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M14.5 3.8v4.4H19" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-        <path d="M10 11h6M10 14h6M10 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-      <svg v-else-if="icon === 'words'" class="stat-icon-svg" viewBox="0 0 24 24" fill="none">
-        <path d="M4 18.5h16M7 16l2.4-8 2.6 6 2.4-6 2.6 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <PpLibrary v-if="icon === 'books'" class="stat-icon-svg" />
+      <PpDraft v-else-if="icon === 'chapters'" class="stat-icon-svg" />
+      <PpQuill v-else-if="icon === 'words'" class="stat-icon-svg" />
     </div>
     <div class="stat-content">
       <span class="stat-title">{{ title }}</span>
@@ -25,13 +16,14 @@
       </div>
     </div>
     <div v-if="trend && !loading" class="stat-trend" :class="`trend-${trend.direction}`">
-      <span class="trend-arrow">{{ trend.direction === 'up' ? '↑' : '↓' }}</span>
+      <span class="trend-arrow"><PpArrowUp :style="{ transform: trend.direction === 'up' ? 'none' : 'rotate(180deg)' }" /></span>
       <span class="trend-value">{{ trendValue }}%</span>
     </div>
   </article>
 </template>
 
 <script setup lang="ts">
+import { ArrowUp as PpArrowUp, Draft as PpDraft, Library as PpLibrary, Quill as PpQuill } from '@/components/icons'
 import { computed } from 'vue'
 import { NSkeleton } from 'naive-ui'
 
@@ -125,10 +117,10 @@ const trendValue = computed(() => props.trend ? Math.abs(props.trend.value) : 0)
 }
 
 .stat-title {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted, #64748b);
-  font-weight: 500;
-  letter-spacing: 0.01em;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: normal;
 }
 
 .stat-value-wrap {
@@ -138,17 +130,17 @@ const trendValue = computed(() => props.trend ? Math.abs(props.trend.value) : 0)
 }
 
 .stat-value {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: var(--font-size-page);
+  font-weight: var(--font-weight-display);
   color: var(--app-text-primary, #1e293b);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--tracking-title);
 }
 
 .stat-unit {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary, #94a3b8);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .stat-trend {
@@ -160,8 +152,8 @@ const trendValue = computed(() => props.trend ? Math.abs(props.trend.value) : 0)
   gap: 2px;
   padding: 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .stat-trend.trend-up {
@@ -175,10 +167,10 @@ const trendValue = computed(() => props.trend ? Math.abs(props.trend.value) : 0)
 }
 
 .trend-arrow {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .trend-value {
-  letter-spacing: -0.01em;
+  letter-spacing: var(--tracking-title);
 }
 </style>

@@ -1,5 +1,8 @@
 export const storageKeys = {
+  libraryMode: 'plotpilot.library.mode',
+  lastManuscript: 'plotpilot.lastManuscript',
   themeMode: 'plotpilot-theme-mode',
+  manuscriptStyle: 'plotpilot.manuscript.style',
   fontSizePreset: 'plotpilot-font-size-preset',
   dismissedAppUpdate: 'plotpilot.app-update.dismissed',
   statsSidebarCollapsed: 'plotpilot_sidebar_collapsed',

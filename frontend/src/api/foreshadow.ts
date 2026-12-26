@@ -35,8 +35,8 @@ export interface UpdateForeshadowPayload {
   question?: string
   status?: 'pending' | 'consumed'
   consumed_at_chapter?: number
-  suggested_resolve_chapter?: number
-  resolve_chapter_window?: number
+  suggested_resolve_chapter?: number | null
+  resolve_chapter_window?: number | null
   importance?: 'low' | 'medium' | 'high' | 'critical'
   is_priority_for_chapter?: boolean
 }

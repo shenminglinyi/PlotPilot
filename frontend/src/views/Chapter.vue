@@ -5,7 +5,7 @@
       <n-space align="center" :wrap="false">
         <n-button quaternary round @click="goBack">
           <template #icon>
-            <span class="ico-back">←</span>
+            <span class="ico-back"><PpBack /></span>
           </template>
           工作台
         </n-button>
@@ -20,14 +20,14 @@
         <n-button-group>
           <n-button size="small" @click="prevChapter" :disabled="!canPrev">
             <template #icon>
-              <span class="ico-tiny">◀</span>
+              <span class="ico-tiny"><PpChevronLeft /></span>
             </template>
             上一章
           </n-button>
           <n-button size="small" @click="nextChapter" :disabled="!canNext">
             下一章
             <template #icon>
-              <span class="ico-tiny">▶</span>
+              <span class="ico-tiny"><PpChevronRight /></span>
             </template>
           </n-button>
         </n-button-group>
@@ -101,7 +101,7 @@
                   <n-button block :loading="savingAiReview" type="info" secondary @click="runAiReview(true)">
                     生成并写入审定
                   </n-button>
-                  <n-text depth="3" style="font-size: 11px; line-height: 1.45">
+                  <n-text depth="3" style="font-size: var(--font-size-caption); line-height: var(--line-height-title)">
                     基于合并正文（含 chapters/NNN 下分场景 parts）与大纲一句纲；「生成意见」仅填入上方表单项。
                   </n-text>
                 </n-space>
@@ -115,11 +115,11 @@
               </template>
               <n-spin :show="inferenceLoading">
                 <n-space vertical :size="12" style="width: 100%">
-                  <n-alert v-if="inferenceHint" type="info" :title="inferenceHintTitle" style="font-size: 12px">
+                  <n-alert v-if="inferenceHint" type="info" :title="inferenceHintTitle" class="pp-text-label">
                     {{ inferenceHint }}
                   </n-alert>
                   <n-space justify="space-between" align="center">
-                    <n-text depth="3" style="font-size: 12px">
+                    <n-text depth="3" class="pp-text-caption">
                       来自章节元素自动推断的 <code>chapter_inferred</code> 三元组及证据链
                     </n-text>
                     <n-space :size="8">
@@ -163,7 +163,7 @@
                             {{ item.fact.confidence != null ? item.fact.confidence : '—' }}
                           </n-descriptions-item>
                         </n-descriptions>
-                        <n-text depth="3" style="font-size: 11px">证据链（rule / 元素行 / role）</n-text>
+                        <n-text depth="3" class="pp-text-caption">证据链（rule / 元素行 / role）</n-text>
                         <ul class="inf-prov-list">
                           <li v-for="p in item.provenance" :key="p.id">
                             <code>{{ p.rule_id }}</code>
@@ -214,6 +214,8 @@
 </template>
 
 <script setup lang="ts">
+import { rememberManuscript } from '@/domain/readingPosition'
+import { Back as PpBack, ChevronLeft as PpChevronLeft, ChevronRight as PpChevronRight } from '@/components/icons'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
@@ -508,6 +510,7 @@ const loadChapter = async () => {
 
   // Handle chapter data API result
   if (chapterData.status === 'fulfilled') {
+    rememberManuscript(slug, chapterId.value)
     content.value = chapterData.value.content || ''
     if (content.value) {
       createTime.value = new Date(chapterData.value.created_at).toLocaleString('zh-CN', { hour12: false })
@@ -651,8 +654,8 @@ onUnmounted(() => {
 .inf-prov-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .chapter-spin {
@@ -692,16 +695,16 @@ onUnmounted(() => {
 
 .chapter-heading {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
 }
 
 .ico-back {
-  font-size: 15px;
+  font-size: var(--font-size-section);
 }
 
 .ico-tiny {
-  font-size: 10px;
+  font-size: var(--font-size-section);
   opacity: 0.8;
 }
 
@@ -710,20 +713,19 @@ onUnmounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 16px;
+  padding: 20px clamp(16px, 3vw, 40px);
   background: var(--app-surface);
 }
 
 .content-editor {
   flex: 1;
   min-height: 0;
-  font-size: 16px;
-  line-height: 1.85;
 }
 
 .content-editor :deep(textarea) {
-  font-family: 'Source Han Serif SC', 'Noto Serif SC', Georgia, serif;
-  line-height: 1.85;
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
+  padding-inline: max(10px, calc((100% - var(--pp-reading-width)) / 2));
 }
 
 .editor-footer {
@@ -756,14 +758,16 @@ onUnmounted(() => {
 }
 
 .preview-content {
-  font-size: 14px;
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
+  max-width: var(--pp-reading-width); margin:auto;
 }
 
 .review-panel {
   height: 100%;
   min-height: 0;
   padding: 12px 14px;
-  background: linear-gradient(180deg, var(--app-surface-subtle) 0%, rgba(99, 102, 241, 0.06) 100%);
+  background: var(--app-surface-subtle);
   border-left: 1px solid var(--app-border);
 }
 
@@ -784,12 +788,12 @@ onUnmounted(() => {
 }
 
 .meta-line {
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .meta-mono {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
   word-break: break-all;
 }
 </style>

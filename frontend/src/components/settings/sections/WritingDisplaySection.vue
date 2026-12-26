@@ -249,21 +249,21 @@ watch(
 
 .section-title {
   margin: 0 0 0.25rem;
-  font-size: calc(var(--font-size-lg) * 1.06);
-  font-weight: 700;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .section-sub {
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
 }
 
 .book-tag {
   flex-shrink: 0;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   border-radius: 999px;
   background: var(--app-surface-muted, rgba(148, 163, 184, 0.18)) !important;
 }
@@ -291,15 +291,15 @@ watch(
 }
 
 .pref-group-title {
-  font-size: calc(var(--font-size-sm) * 1.04);
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .pref-group-hint {
-  font-size: calc(var(--font-size-xs) * 0.96);
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 /* ── 字数选择 ── */
@@ -347,13 +347,13 @@ watch(
 }
 
 .wc-value {
-  font-size: var(--font-size-base);
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .wc-desc {
-  font-size: calc(var(--font-size-xs) * 0.88);
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
 }
 
@@ -368,7 +368,7 @@ watch(
 }
 
 .wc-unit {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   white-space: nowrap;
 }
@@ -389,16 +389,16 @@ watch(
 
 .toggle-name {
   display: block;
-  font-size: var(--font-size-base);
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   margin-bottom: 0.25rem;
 }
 
 .toggle-hint {
   display: block;
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
   max-width: 440px;
 }
@@ -412,22 +412,22 @@ watch(
 }
 
 .empty-title {
-  font-size: calc(var(--font-size-base) * 1.06);
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   margin-bottom: 0.5rem;
   color: var(--app-text-primary);
 }
 
 .empty-desc {
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
 }
 
 .mono {
-  font-size: calc(var(--font-size-xs) * 0.96);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: var(--font-size-caption);
+  font-family: var(--font-mono);
   padding: 0 0.25rem;
   border-radius: 0.25rem;
   background: var(--app-surface-muted, rgba(148, 163, 184, 0.15));

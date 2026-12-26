@@ -77,14 +77,14 @@
           </div>
         </div>
         <div v-else-if="!searching" class="kp-search-empty">
-          <n-text depth="3" style="font-size: 12px">提示：先用工具把资料写入侧栏，检索命中会更稳定。</n-text>
+          <n-text depth="3" class="pp-text-caption">提示：先用工具把资料写入侧栏，检索命中会更稳定。</n-text>
         </div>
       </n-card>
 
       <!-- 编辑区域 -->
       <div class="kp-edit-section">
         <div class="kp-edit-header">
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="pp-text-caption">
             三元组编辑：图谱总览、JSON 批量编辑、表格编辑
           </n-text>
           <n-space :size="8">
@@ -117,10 +117,10 @@
             <n-space justify="space-between" align="center" class="kp-triples-toolbar">
               <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
                 <template v-if="kgStats">
-                  <span class="pp-chip pp-chip--brand" style="font-size:10px">共 {{ kgStats.total_triples }} 条</span>
-                  <span class="pp-chip pp-chip--success" style="font-size:10px">高 {{ kgStats.confidence_distribution.high }}</span>
-                  <span class="pp-chip pp-chip--warning" style="font-size:10px">中 {{ kgStats.confidence_distribution.medium }}</span>
-                  <span class="pp-chip pp-chip--danger" style="font-size:10px">低 {{ kgStats.confidence_distribution.low }}</span>
+                  <span class="pp-chip pp-chip--brand" style="font-size:var(--font-size-caption)">共 {{ kgStats.total_triples }} 条</span>
+                  <span class="pp-chip pp-chip--success" style="font-size:var(--font-size-caption)">高 {{ kgStats.confidence_distribution.high }}</span>
+                  <span class="pp-chip pp-chip--warning" style="font-size:var(--font-size-caption)">中 {{ kgStats.confidence_distribution.medium }}</span>
+                  <span class="pp-chip pp-chip--danger" style="font-size:var(--font-size-caption)">低 {{ kgStats.confidence_distribution.low }}</span>
                 </template>
               </div>
               <n-space :size="6">
@@ -150,10 +150,10 @@
                     </n-tag>
                     <span class="triple-text">
                       <strong>{{ t.subject }}</strong>
-                      <em> {{ t.predicate }} </em>
+                      <span class="triple-relation">{{ t.predicate }}</span>
                       <strong>{{ t.object }}</strong>
                     </span>
-                    <n-text depth="3" style="font-size:11px">
+                    <n-text depth="3" class="pp-text-caption">
                       {{ (t.confidence * 100).toFixed(0) }}%
                     </n-text>
                   </div>
@@ -165,7 +165,7 @@
                       :title="t.is_starred ? '取消星标（移出 AI 优先位置）' : '星标（保证进入 AI 上下文）'"
                       :loading="starringId === t.id"
                       @click="doStarTriple(t)"
-                    >{{ t.is_starred ? '★' : '☆' }}</n-button>
+                    ><PpStar :fill="t.is_starred ? 'currentColor' : 'none'" :aria-label="t.is_starred ? '取消标记' : '添加标记'"  /></n-button>
                     <n-button
                       v-if="t.source_type !== 'manual'"
                       size="tiny"
@@ -366,7 +366,7 @@
                 <n-space vertical :size="6">
                   <n-space align="center" :size="6">
                     <n-tag type="info" round size="small">{{ entityStateResult.entity_id }}</n-tag>
-                    <n-text depth="3" style="font-size:12px">第 {{ entityStateChapter }} 章时的状态</n-text>
+                    <n-text depth="3" class="pp-text-caption">第 {{ entityStateChapter }} 章时的状态</n-text>
                   </n-space>
                   <div class="entity-state-grid">
                     <template v-for="(v, k) in entityStateDisplay" :key="k">
@@ -376,7 +376,7 @@
                   </div>
                 </n-space>
               </template>
-              <n-alert v-else-if="entityStateError" type="warning" :show-icon="false" style="font-size:12px">
+              <n-alert v-else-if="entityStateError" type="warning" :show-icon="false" class="pp-text-label">
                 {{ entityStateError }}
               </n-alert>
             </n-space>
@@ -408,12 +408,16 @@
 </template>
 
 <script setup lang="ts">
+import { Star as PpStar } from '@/components/icons'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
-import { PeopleOutline, LocationOutline } from '@vicons/ionicons5'
+import {
+  People as PeopleOutline,
+  MapPin as LocationOutline,
+} from '@/components/icons'
 import { chapterApi } from '../../api/chapter'
 import { knowledgeApi } from '../../api/knowledge'
 import { narrativeStateApi } from '../../api/tools'
@@ -837,16 +841,16 @@ onUnmounted(() => {
 
 .kp-title {
   margin: 0 0 6px;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   color: var(--app-text-primary);
 }
 
 .kp-lead {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
   max-width: 520px;
 }
@@ -856,7 +860,7 @@ onUnmounted(() => {
 }
 
 .kp-lead code {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--color-brand-light);
@@ -885,8 +889,8 @@ onUnmounted(() => {
 }
 
 .kp-banner-text {
-  font-size: 11px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
 }
 
@@ -957,29 +961,29 @@ onUnmounted(() => {
 
 .kp-section-icon {
   color: var(--app-text-secondary, #94a3b8);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .kp-section-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--app-text-muted);
 }
 
 .kp-tag-tool {
-  font-size: 10px !important;
-  font-family: ui-monospace, monospace;
+  font-size: var(--font-size-caption) !important;
+  font-family: var(--font-mono);
   color: var(--color-brand) !important;
   background: var(--color-brand-light) !important;
 }
 
 .kp-section-hint {
   margin: 0 0 10px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .kp-card {
@@ -993,8 +997,8 @@ onUnmounted(() => {
 }
 
 .kp-textarea :deep(textarea) {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
 }
 
 .kp-chapters {
@@ -1012,7 +1016,7 @@ onUnmounted(() => {
 }
 
 .kp-chapter-count {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   white-space: nowrap;
 }
@@ -1045,13 +1049,13 @@ onUnmounted(() => {
 }
 
 .kp-ch-num {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .kp-ch-outline {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1073,11 +1077,11 @@ onUnmounted(() => {
 
 .kp-label {
   display: block;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
   margin-bottom: 6px;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
 }
 
 .kp-grid-2 {
@@ -1129,7 +1133,7 @@ onUnmounted(() => {
   background: var(--app-surface-subtle);
   border: 1px solid var(--app-divider);
   border-left: 4px solid var(--triple-accent, var(--app-border));
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .triple-row[data-source="manual"] { --triple-accent: var(--color-success); }
@@ -1153,13 +1157,14 @@ onUnmounted(() => {
   white-space: nowrap;
   flex: 1;
 }
+.triple-relation { margin-inline: 0.4em; color: var(--app-text-secondary); }
 .triple-actions { flex-shrink: 0; }
 
 .entity-state-grid {
   display: grid;
   grid-template-columns: 100px 1fr;
   gap: 4px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 .estate-key {
   color: var(--app-text-muted);
@@ -1283,14 +1288,14 @@ onUnmounted(() => {
 }
 
 .kp-hit-id {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .kp-hit-text {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
 }
 
@@ -1314,13 +1319,13 @@ onUnmounted(() => {
 }
 
 .kp-hit-ch {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 
 .kp-search-more {
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   padding: 4px 0 0;
 }
@@ -1367,21 +1372,21 @@ onUnmounted(() => {
 }
 
 .kp-graph-launch__title {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
 }
 
 .kp-graph-launch__copy,
 .kp-graph-note {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
 }
 
 .kp-graph-launch__action {
   margin-top: auto;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--color-brand);
 }
 

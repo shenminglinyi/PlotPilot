@@ -12,7 +12,7 @@
             <template #trigger>
               <span class="fsw-help-icon">?</span>
             </template>
-            <div style="font-size:12px;line-height:1.6;max-width:200px">
+            <div style="font-size:var(--font-size-caption);line-height:var(--line-height-body);max-width:200px">
               伏笔 ≈ 主角（或读者）当下的疑问；在本阶段兑现并与爽点挂钩即可，不必写论文。
             </div>
           </n-tooltip>
@@ -43,7 +43,7 @@
         class="pp-filter-btn"
         :class="{ 'pp-filter-btn--active': activeFilter === 'due' }"
         @click="activeFilter = 'due'; filterCharacter = null"
-      >本章到期 ↑</button>
+      >本章到期 <PpArrowUp /></button>
       <n-select
         v-if="characterOptions.length > 0"
         v-model:value="filterCharacter"
@@ -71,7 +71,8 @@
     <div class="fsw-content pp-panel-content" style="padding:10px 12px">
 
       <!-- First-load skeleton -->
-      <div v-if="!dataLoaded && loading" class="fsw-skeleton">
+      <n-alert v-if="failed" type="warning">伏笔读取失败，请刷新重试。</n-alert>
+      <div v-else-if="!dataLoaded && loading" class="fsw-skeleton">
         <n-skeleton text :rows="3" />
         <n-skeleton text :rows="3" style="margin-top:10px" />
         <n-skeleton text :rows="3" style="margin-top:10px" />
@@ -82,7 +83,7 @@
         <!-- Pending tab -->
         <template v-if="activeTab === 'pending'">
           <div v-if="filteredPending.length === 0" class="pp-empty">
-            <span class="pp-empty-icon">🪄</span>
+            <span class="pp-empty-icon"><PpThreadLoop /></span>
             <span class="pp-empty-text">{{ activeFilter === 'due' ? '本章无到期伏笔' : '暂无待兑现伏笔' }}</span>
             <n-button v-if="activeFilter === 'all'" size="small" secondary @click="openCreateModal">+ 添加伏笔</n-button>
           </div>
@@ -98,7 +99,7 @@
             >
               <!-- Row 1: importance + question + star -->
               <div class="fsw-card-top">
-                <span class="pp-chip" :class="importanceChipClass(entry.importance)" style="font-size:10px;flex-shrink:0">
+                <span class="pp-chip" :class="importanceChipClass(entry.importance)" style="font-size:var(--font-size-caption);flex-shrink:0">
                   {{ importanceLabel(entry.importance) }}
                 </span>
                 <span class="fsw-question">{{ entry.question }}</span>
@@ -109,19 +110,19 @@
                   :title="entry.is_priority_for_chapter ? '取消本章重点' : '标为本章重点（保证进入 AI 上下文）'"
                   :loading="priorityLoadingId === entry.id"
                   @click="togglePriority(entry)"
-                >{{ entry.is_priority_for_chapter ? '★' : '☆' }}</n-button>
+                ><PpStar :fill="entry.is_priority_for_chapter ? 'currentColor' : 'none'" :aria-label="entry.is_priority_for_chapter ? '取消标记' : '添加标记'"  /></n-button>
               </div>
               <!-- Row 2: meta + actions -->
               <div class="fsw-card-meta">
-                <span class="pp-chip pp-chip--muted" style="font-size:10px">第{{ entry.chapter }}章</span>
-                <span v-if="entry.character_id" class="pp-chip pp-chip--brand" style="font-size:10px">{{ entry.character_id }}</span>
+                <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption)">第{{ entry.chapter }}章</span>
+                <span v-if="entry.character_id" class="pp-chip pp-chip--brand" style="font-size:var(--font-size-caption)">{{ entry.character_id }}</span>
                 <span v-if="entry.suggested_resolve_chapter" class="fsw-resolve-hint">
                   → 第{{ entry.suggested_resolve_chapter }}章兑现
                 </span>
                 <div style="margin-left:auto;display:flex;gap:4px;align-items:center">
                   <n-tooltip>
                     <template #trigger>
-                      <n-button size="tiny" text type="success" :loading="consumingId === entry.id" @click="markConsumed(entry)">✓</n-button>
+                      <n-button size="tiny" text type="success" :loading="consumingId === entry.id" @click="markConsumed(entry)"><PpCheck /></n-button>
                     </template>
                     标记已消费
                   </n-tooltip>
@@ -151,13 +152,13 @@
               class="fsw-card fsw-card--consumed"
             >
               <div class="fsw-card-top">
-                <span class="pp-chip pp-chip--success" style="font-size:10px">✓ 已消费</span>
+                <span class="pp-chip pp-chip--success" style="font-size:var(--font-size-caption)"><PpCheck /> 已消费</span>
                 <span class="fsw-question fsw-question--consumed">{{ entry.question }}</span>
               </div>
               <div class="fsw-card-meta" style="margin-top:4px">
-                <span class="pp-chip pp-chip--muted" style="font-size:10px">第{{ entry.chapter }}章埋</span>
-                <span style="font-size:11px;color:var(--app-text-muted)">→</span>
-                <span class="pp-chip pp-chip--success" style="font-size:10px">第{{ entry.consumed_at_chapter }}章兑现</span>
+                <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption)">第{{ entry.chapter }}章埋</span>
+                <span style="font-size:var(--font-size-caption);color:var(--app-text-muted)">→</span>
+                <span class="pp-chip pp-chip--success" style="font-size:var(--font-size-caption)">第{{ entry.consumed_at_chapter }}章兑现</span>
               </div>
             </div>
           </div>
@@ -219,10 +220,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
-import { storeToRefs } from 'pinia'
-import { RefreshOutline } from '@vicons/ionicons5'
-import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
+import { ArrowUp as PpArrowUp, Check as PpCheck, Star as PpStar, ThreadLoop as PpThreadLoop } from '@/components/icons'
+import { ref, computed } from 'vue'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
+import {
+  Refresh as RefreshOutline,
+} from '@/components/icons'
 import { useMessage } from 'naive-ui'
 import { foreshadowApi } from '../../api/foreshadow'
 import type { ForeshadowEntry } from '../../api/foreshadow'
@@ -239,24 +242,18 @@ interface Props {
   currentChapterNumber?: number | null
 }
 const props = withDefaults(defineProps<Props>(), { currentChapterNumber: null })
-const emit = defineEmits<{ 'pending-count': [count: number] }>()
 const message = useMessage()
-
-// ── state ───────────────────────────────────────────────────────
-const loading = ref(false)
+const { ledger, pendingEntries } = useWorkbenchResources()
+const { loading, failed, reload: load } = ledger
+const entries = computed(() => ledger.data.value ?? [])
+const dataLoaded = computed(() => ledger.data.value != null)
 const saving = ref(false)
-const dataLoaded = ref(false)
-const entries = ref<ForeshadowEntry[]>([])
 const activeTab = ref<'pending' | 'consumed'>('pending')
 const activeFilter = ref<'all' | 'due' | 'char'>('all')
 const filterCharacter = ref<string | null>(null)
 const consumingId = ref<string | null>(null)
 const priorityLoadingId = ref<string | null>(null)
 
-let loadSeq = 0
-
-// ── computed ────────────────────────────────────────────────────
-const pendingEntries = computed(() => entries.value.filter(e => e.status === 'pending'))
 const consumedEntries = computed(() => entries.value.filter(e => e.status === 'consumed'))
 const pendingCount = computed(() => pendingEntries.value.length)
 
@@ -286,26 +283,6 @@ const importanceLabel = getForeshadowImportanceLabel
 const importanceChipClass = getForeshadowImportanceChipClass
 const importanceAccentColor = getForeshadowImportanceAccentColor
 const importanceOptions = FORESHADOW_IMPORTANCE_OPTIONS
-
-// ── load ─────────────────────────────────────────────────────────
-const load = async () => {
-  const seq = ++loadSeq
-  const slug = props.slug
-  loading.value = true
-  try {
-    const result = await foreshadowApi.list(slug)
-    if (seq !== loadSeq || props.slug !== slug) return
-    entries.value = result
-  } catch {
-    if (seq !== loadSeq || props.slug !== slug) return
-    message.error('加载伏笔账本失败')
-  } finally {
-    if (seq === loadSeq) {
-      loading.value = false
-      dataLoaded.value = true
-    }
-  }
-}
 
 // ── CRUD ─────────────────────────────────────────────────────────
 const showModal = ref(false)
@@ -337,6 +314,10 @@ const openEditModal = (entry: ForeshadowEntry) => {
 }
 
 const handleSubmit = async () => {
+  if (form.value.suggested_resolve_chapter != null && form.value.suggested_resolve_chapter < form.value.chapter) {
+    message.warning('预计兑现章不能早于埋入章')
+    return
+  }
   if (!form.value.question.trim()) { message.warning('请填写当下的疑问'); return }
   if (!form.value.character_id.trim()) { message.warning('请输入关联角色'); return }
   saving.value = true
@@ -347,7 +328,7 @@ const handleSubmit = async () => {
         character_id: form.value.character_id,
         chapter: form.value.chapter,
         importance: form.value.importance,
-        suggested_resolve_chapter: form.value.suggested_resolve_chapter ?? undefined,
+        suggested_resolve_chapter: form.value.suggested_resolve_chapter,
       })
       message.success('已保存')
     } else {
@@ -402,8 +383,7 @@ const togglePriority = async (entry: ForeshadowEntry) => {
   try {
     const newVal = !entry.is_priority_for_chapter
     await foreshadowApi.update(props.slug, entry.id, { is_priority_for_chapter: newVal })
-    const idx = entries.value.findIndex(e => e.id === entry.id)
-    if (idx !== -1) entries.value[idx] = { ...entries.value[idx], is_priority_for_chapter: newVal }
+    await load()
   } catch {
     message.error('操作失败')
   } finally {
@@ -415,19 +395,13 @@ const remove = async (id: string) => {
   try {
     await foreshadowApi.remove(props.slug, id)
     message.success('已删除')
-    entries.value = entries.value.filter(e => e.id !== id)
+    await load()
   } catch {
     message.error('删除失败')
   }
 }
 
-// ── lifecycle ─────────────────────────────────────────────────
-const { foreshadowTick } = storeToRefs(useWorkbenchRefreshStore())
-
-onMounted(load)
-watch(pendingCount, n => emit('pending-count', n), { immediate: true })
-watch(foreshadowTick, () => void load())
-watch(() => props.slug, () => void load())
+if (failed.value) void ledger.ensure()
 </script>
 
 <style scoped>
@@ -439,8 +413,8 @@ watch(() => props.slug, () => void load())
   border-radius: 50%;
   background: var(--app-border);
   color: var(--app-text-muted);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -490,8 +464,8 @@ watch(() => props.slug, () => void load())
 .fsw-question {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -499,7 +473,7 @@ watch(() => props.slug, () => void load())
 }
 
 .fsw-question--consumed {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-secondary);
 }
 
@@ -512,7 +486,7 @@ watch(() => props.slug, () => void load())
 }
 
 .fsw-resolve-hint {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 </style>

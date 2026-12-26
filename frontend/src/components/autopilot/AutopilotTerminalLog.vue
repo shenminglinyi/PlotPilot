@@ -504,7 +504,7 @@ function pushRow(data: Record<string, unknown>) {
     rows.value.splice(0, rows.value.length - MAX_ROWS)
   }
 
-  // 🔥 统一刷新策略：所有「会改变侧栏结构/章节列表」的事件都触发 desk-refresh
+  // 统一刷新策略：所有「会改变侧栏结构/章节列表」的事件都触发 desk-refresh
   // 使用去抖合并，避免短时间内（如幕级规划↔审阅来回）连续触发多次 loadDesk
   const needsDeskRefresh =
     t === 'stage_change' ||           // 阶段变更（规划→写作→审计→审阅）
@@ -516,7 +516,7 @@ function pushRow(data: Record<string, unknown>) {
   if (t === 'autopilot_complete') {
     emit('chapter-metrics-refresh')
   }
-  // 🔥 审计事件：张力打分结果优先驱动心电图（不必等整段审计收尾）；audit_complete 再刷一次侧栏/曲线
+  // 审计事件：张力打分结果优先驱动心电图（不必等整段审计收尾）；audit_complete 再刷一次侧栏/曲线
   if (t === 'audit_event') {
     const evtType = meta?.event_type ?? (data as Record<string, unknown>).event_type
     if (evtType === 'audit_tension_result') {
@@ -742,7 +742,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   background: rgba(15, 23, 42, 0.95);
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
 }
@@ -820,9 +820,10 @@ onUnmounted(() => {
   }
 }
 
-.title {
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.terminal-toolbar .title {
+  color: #e2e8f0;
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 
 .toolbar-right {
@@ -846,8 +847,8 @@ onUnmounted(() => {
 .stick-bottom-btn {
   flex-shrink: 0;
   padding: 2px 8px;
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
   color: #a5b4fc;
   background: rgba(79, 70, 229, 0.2);
   border: 1px solid rgba(129, 140, 248, 0.45);
@@ -860,9 +861,9 @@ onUnmounted(() => {
 
 .stage-tag {
   max-width: 11em;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 .stage-tag :deep(.n-tag__content) {
   overflow: hidden;
@@ -872,7 +873,7 @@ onUnmounted(() => {
 
 .progress-strip {
   padding: 8px 14px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: #a5b4fc;
   background: rgba(30, 41, 59, 0.9);
   border-bottom: 1px solid rgba(148, 163, 184, 0.15);
@@ -912,10 +913,9 @@ onUnmounted(() => {
   scroll-behavior: auto;
   overscroll-behavior: contain;
   padding: 10px 10px 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
-    monospace;
-  font-size: 11px;
-  line-height: 1.5;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .line {
@@ -952,9 +952,9 @@ onUnmounted(() => {
   color: #94a3b8;
   background: rgba(148, 163, 184, 0.08);
   text-align: center;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: normal;
 }
 
 .source {
@@ -1024,7 +1024,7 @@ onUnmounted(() => {
   display: inline-block;
   width: 42px;
   color: #bfdbfe;
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .http-path {
@@ -1038,8 +1038,8 @@ onUnmounted(() => {
   padding: 0 5px;
   border-radius: 4px;
   text-align: center;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .http-status--ok {

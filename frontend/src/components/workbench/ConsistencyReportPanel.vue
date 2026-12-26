@@ -144,12 +144,12 @@ function severityLabel(sev: string): string {
 }
 
 .cr-title {
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-body);
 }
 
 .cr-meta {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .cr-list {
@@ -166,16 +166,16 @@ function severityLabel(sev: string): string {
 
 .cr-desc {
   margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--n-text-color);
 }
 
 .cr-suggestions {
   margin: 0;
   padding-left: 1.2em;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .cr-suggestions li + li {

@@ -3,9 +3,9 @@
     <div class="sidebar-head">
       <n-button quaternary size="small" class="back-btn" @click="handleBack">
         <template #icon>
-          <span class="ico-arrow">←</span>
+          <span class="ico-arrow"><PpBack /></span>
         </template>
-        书目列表
+        我的作品
       </n-button>
 
       <!-- 视图模式切换 -->
@@ -24,7 +24,7 @@
       <div v-if="viewMode === 'flat'">
         <div v-if="!chapters.length" class="sidebar-empty">
           <p>暂无章节</p>
-          <p class="hint">可在正文区直接生成下一章正文</p>
+          <p class="hint">在辅助撰稿中创建第一章，或配置托管。</p>
         </div>
         <template v-else>
           <n-list hoverable clickable>
@@ -37,7 +37,7 @@
               <n-thing :title="narrativeOrdinalLabel(ch.number, generationPrefs)">
                 <template #description>
                   <div style="display: flex; flex-direction: column; gap: 4px;">
-                    <n-text depth="3" style="font-size: 12px;">{{ ch.title }}</n-text>
+                    <n-text depth="3" style="font-size: var(--font-size-caption);">{{ ch.title }}</n-text>
                     <n-tag size="small" :type="ch.word_count > 0 ? 'success' : 'default'" round>
                       {{ ch.word_count > 0 ? '已收稿' : '未收稿' }}
                     </n-tag>
@@ -79,12 +79,6 @@
       </div>
     </n-scrollbar>
 
-    <!-- MVP 生文空态提示 -->
-    <div v-if="!chapters.length && viewMode === 'flat'" class="sidebar-foot-hint">
-      <n-alert type="info" :show-icon="false" style="font-size: 12px">
-        <strong>提示</strong>：正文区可直接生成正文
-      </n-alert>
-    </div>
   </aside>
 
   <MacroPlanModal
@@ -95,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import { Back as PpBack } from '@/components/icons'
 import { ref, computed, type ComponentPublicInstance } from 'vue'
 import StoryStructureTree from '@/components/StoryStructureTree.vue'
 import MacroPlanModal from '@/components/workbench/MacroPlanModal.vue'
@@ -207,12 +202,12 @@ const handleTreeLoaded = (hasData: boolean) => {
   margin-bottom: 10px;
   padding-left: 2px;
   color: var(--app-text-muted);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
 }
 
 .ico-arrow {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   margin-right: 3px;
   color: var(--app-text-muted);
 }
@@ -237,9 +232,9 @@ const handleTreeLoaded = (hasData: boolean) => {
 
 .sidebar-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 
 .sidebar-scroll {
@@ -248,21 +243,18 @@ const handleTreeLoaded = (hasData: boolean) => {
   margin: 0 -2px;
 }
 
-.sidebar-foot-hint {
-  padding: 8px 4px;
-  border-top: 1px solid var(--n-divider-color, rgba(0,0,0,.06));
-}
+
 
 .sidebar-empty {
   padding: 12px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-muted);
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 
 .sidebar-empty .hint {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--color-brand, #18a058);
 }
 
@@ -303,8 +295,8 @@ const handleTreeLoaded = (hasData: boolean) => {
 .view-mode-row :deep(.n-base-selection-label) {
   background: transparent;
   color: var(--app-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .view-mode-row :deep(.n-base-selection__border),

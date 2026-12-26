@@ -1,62 +1,63 @@
 <template>
-  <section class="ng-cockpit" aria-label="总编辑驾驶舱">
-    <header class="ng-topbar">
-      <div>
-        <p class="ng-eyebrow">总编辑驾驶舱</p>
-        <h2>叙事治理</h2>
-      </div>
-      <button class="ng-icon-btn" type="button" title="刷新治理状态" @click="loadState">
-        <RefreshOutline class="ng-icon" />
-      </button>
-    </header>
-
-    <div v-if="state" class="ng-status">
-      <div class="ng-metric">
-        <span>承诺命中率</span>
-        <strong>{{ promiseHitRate }}</strong>
-      </div>
-      <div class="ng-metric">
-        <span>章节预算</span>
-        <strong>第 {{ budget.chapter_number }} 章</strong>
-        <small>{{ budget.allowed_reveal_level }} · 新线 {{ budget.max_new_storylines }}</small>
-      </div>
-      <div class="ng-metric">
-        <span>治理状态</span>
-        <strong :class="severityClass">{{ reportSeverity }}</strong>
-        <small>{{ blockReason }}</small>
-      </div>
+  <section class="ng-cockpit" aria-label="剧情检查">
+    <div class="ng-summary">
+      <strong>{{ state ? assessment(state.latest_report) : failed ? '读取失败' : '读取中…' }}</strong>
+      <span v-if="state?.latest_report">承诺命中率 {{ Math.round(state.latest_report.promise_hit_rate * 100) }}%</span>
+      <span v-if="budget">第 {{ budget.chapter_number }} 章 · {{ revealLabel(budget.allowed_reveal_level) }} · 最多新增 {{ budget.max_new_storylines }} 条故事线</span>
+      <n-button size="small" quaternary :loading="loading" :disabled="saving" @click="refreshContract">
+        <Refresh :size="15" /> 刷新
+      </n-button>
     </div>
-
-    <div v-if="state" class="ng-grid">
-      <article class="ng-panel">
+    <n-alert v-if="failed" type="warning">未能获取最新检查结果，请重试。{{ state ? '当前显示上次读取的内容。' : '' }}</n-alert>
+    <div v-if="state && fields" class="ng-grid">
+      <article class="ng-panel ng-contract">
         <div class="ng-panel__head">
           <h3>叙事契约</h3>
-          <button class="ng-text-btn" type="button" :disabled="saving" @click="saveContract">
-            <SaveOutline class="ng-icon" />
-            保存
-          </button>
+          <span v-if="dirty" role="status">未保存</span>
+          <n-button text type="primary" @click="openSettingsPanel('bible')">作品设定 <ArrowUpRight /></n-button>
         </div>
-        <label>
-          书名承诺
-          <input v-model="contractDraft.title_promise" />
+        <label v-for="field in form" :key="field.key">
+          {{ field.label }}
+          <n-input
+            :value="fields[field.key]"
+            :type="field.multiline ? 'textarea' : 'text'"
+            :autosize="field.multiline ? { minRows: 3, maxRows: 10 } : false"
+            :placeholder="field.hint"
+            :disabled="saving"
+            @update:value="change(field.key, $event)"
+          />
         </label>
-        <label>
-          核心问题
-          <textarea v-model="contractDraft.core_question" rows="3" />
-        </label>
-        <label>
-          主题锚点
-          <input v-model="anchorsText" />
-        </label>
-        <label>
-          不可提前兑现
-          <textarea v-model="forbiddenText" rows="3" />
-        </label>
+        <div class="ng-actions">
+          <n-popconfirm v-if="dirty" @positive-click="discard">
+            <template #trigger><n-button size="small" quaternary :disabled="saving">放弃修改</n-button></template>
+            恢复到上次保存的契约？
+          </n-popconfirm>
+          <n-button type="primary" :disabled="!dirty" :loading="saving" @click="save">
+            <SaveDraft :size="16" /> 保存契约
+          </n-button>
+        </div>
       </article>
-
-      <article class="ng-panel">
+      <aside v-if="state.latest_report" class="ng-panel ng-report">
         <div class="ng-panel__head">
-          <h3>Canonical Storylines</h3>
+          <h3>第 {{ state.latest_report.chapter_number }} 章检查报告</h3>
+          <span v-if="state.latest_report.review_status === 'accepted'">已接受</span>
+          <n-button v-else-if="state.latest_report.issues.length" size="small" :loading="accepting" @click="acceptReport">
+            接受建议
+          </n-button>
+        </div>
+        <div class="ng-list">
+          <div v-for="issue in state.latest_report.issues" :key="issue.code + issue.title" class="ng-issue">
+            <span :class="['ng-severity', `ng-severity--${issue.severity}`]">{{ severityLabel(issue.severity) }}</span>
+            <strong>{{ issue.title }}</strong>
+            <p>{{ issue.detail }}</p>
+            <small>{{ issue.suggestion }}</small>
+          </div>
+          <p v-if="state.latest_report.issues.length === 0" class="ng-empty">本次检查没有发现剧情问题。</p>
+        </div>
+      </aside>
+      <article v-if="state.canonical_storylines.length" class="ng-panel">
+        <div class="ng-panel__head">
+          <h3>已确认的故事线</h3>
           <span>{{ state.canonical_storylines.length }}</span>
         </div>
         <div class="ng-list">
@@ -65,143 +66,70 @@
             <p>{{ line.goal || line.conflict || '等待章后事件归并' }}</p>
             <div class="ng-tags">
               <span v-for="tag in line.promise_tags" :key="tag">{{ tag }}</span>
-              <span v-if="line.aliases.length">aliases {{ line.aliases.length }}</span>
+              <span v-if="line.aliases.length">别名 {{ line.aliases.length }}</span>
             </div>
           </div>
-          <p v-if="state.canonical_storylines.length === 0" class="ng-empty">暂无稳定故事线，章后事件会先进入治理层归并。</p>
         </div>
       </article>
 
-      <article class="ng-panel">
+      <article v-if="state.open_debts.length" class="ng-panel">
         <div class="ng-panel__head">
-          <h3>叙事债务</h3>
+          <h3>待兑现事项</h3>
           <span>{{ state.open_debts.length }}</span>
         </div>
         <div class="ng-list">
-          <div v-for="debt in state.open_debts.slice(0, 6)" :key="debtKey(debt)" class="ng-debt">
+          <div v-for="debt in state.open_debts" :key="debtKey(debt)" class="ng-debt">
             <strong>{{ debtTitle(debt) }}</strong>
             <p>{{ debtDetail(debt) }}</p>
           </div>
-          <p v-if="state.open_debts.length === 0" class="ng-empty">没有开放债务。</p>
         </div>
       </article>
 
-      <aside class="ng-panel ng-panel--report">
-        <div class="ng-panel__head">
-          <h3>治理报告</h3>
-          <button
-            v-if="state.latest_report"
-            class="ng-icon-btn"
-            type="button"
-            title="接受治理建议"
-            @click="acceptReport"
-          >
-            <CheckmarkOutline class="ng-icon" />
-          </button>
-        </div>
-        <div v-if="state.latest_report" class="ng-list">
-          <div v-for="issue in state.latest_report.issues" :key="issue.code + issue.title" class="ng-issue">
-            <span :class="['ng-severity', `ng-severity--${issue.severity}`]">{{ issue.severity }}</span>
-            <strong>{{ issue.title }}</strong>
-            <p>{{ issue.detail }}</p>
-            <small>{{ issue.suggestion }}</small>
-          </div>
-          <p v-if="state.latest_report.issues.length === 0" class="ng-empty">最近一章没有结构性治理问题。</p>
-        </div>
-        <p v-else class="ng-empty">尚未生成治理报告。</p>
-      </aside>
     </div>
-
-    <p v-else class="ng-loading">正在读取叙事治理状态...</p>
+    <p v-if="state && !state.latest_report && !state.canonical_storylines.length && !state.open_debts.length" class="ng-empty">
+      章节分析完成后，这里会显示已确认的故事线、待兑现事项和检查报告。
+    </p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { CheckmarkOutline, RefreshOutline, SaveOutline } from '@vicons/ionicons5'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import {
-  applyGovernanceReviewAction,
-  getGovernanceState,
-  updateGovernanceContract,
-  type GovernanceStateDTO,
-} from '@/api/governance'
+import { ArrowUpRight, Refresh, SaveDraft } from '@/components/icons'
+import { computed, ref } from 'vue'
+import { useMessage } from 'naive-ui'
+import { applyGovernanceReviewAction } from '@/api/governance'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
+import { assessment, revealLabel, severityLabel } from '@/domain/narrativeContract'
+import { openSettingsPanel } from '@/workbench/deskEvents'
 
-const props = defineProps<{
-  novelId: string
-}>()
+const props = defineProps<{ novelId: string }>()
+const { governance, contract } = useWorkbenchResources()
+const { data: state, loading, failed } = governance
+const { fields, dirty, saving, change, discard, refreshContract, save } = contract
+const budget = computed(() => state.value?.chapter_budget_preview)
+const form = [
+  { key: 'title_promise', label: '书名承诺', hint: '书名让读者期待什么？', multiline: false },
+  { key: 'core_question', label: '核心问题', hint: '故事最终要回答的问题', multiline: true },
+  { key: 'anchors', label: '主题锚点', hint: '用顿号分隔多个主题', multiline: false },
+  { key: 'forbidden', label: '不可提前兑现', hint: '每行写一项需要保留的悬念', multiline: true },
+] as const
 
-const state = ref<GovernanceStateDTO | null>(null)
-const saving = ref(false)
-const contractDraft = reactive({
-  title_promise: '',
-  core_question: '',
-})
-const anchorsText = ref('')
-const forbiddenText = ref('')
+void governance.ensure()
 
-const budget = computed(() => state.value?.chapter_budget_preview ?? {
-  chapter_number: 1,
-  allowed_reveal_level: 'hint',
-  max_new_storylines: 1,
-})
-
-const promiseHitRate = computed(() => {
-  const rate = state.value?.latest_report?.promise_hit_rate
-  if (typeof rate !== 'number') return '未评估'
-  return `${Math.round(rate * 100)}%`
-})
-
-const reportSeverity = computed(() => state.value?.latest_report?.severity ?? 'ready')
-const severityClass = computed(() => `ng-status-text--${reportSeverity.value}`)
-const blockReason = computed(() => {
-  if (state.value?.latest_report?.should_pause_autopilot) return '严重结构风险已阻断'
-  if (state.value?.latest_report?.issues?.length) return '建议写入下一章预算'
-  return '可继续自动驾驶'
-})
-
-watch(
-  state,
-  (next) => {
-    if (!next) return
-    contractDraft.title_promise = next.contract.title_promise
-    contractDraft.core_question = next.contract.core_question
-    anchorsText.value = next.contract.theme_anchors.join('、')
-    forbiddenText.value = next.contract.forbidden_early_payoffs.join('\n')
-  },
-  { immediate: true },
-)
-
-onMounted(loadState)
-
-async function loadState() {
-  state.value = await getGovernanceState(props.novelId)
-}
-
-async function saveContract() {
-  saving.value = true
-  try {
-    await updateGovernanceContract(props.novelId, {
-      title_promise: contractDraft.title_promise,
-      core_question: contractDraft.core_question,
-      theme_anchors: splitTokens(anchorsText.value),
-      forbidden_early_payoffs: forbiddenText.value.split('\n').map(v => v.trim()).filter(Boolean),
-      reveal_budget: state.value?.contract.reveal_budget ?? {},
-    })
-    await loadState()
-  } finally {
-    saving.value = false
-  }
-}
-
+const message = useMessage()
+const accepting = ref(false)
 async function acceptReport() {
   const report = state.value?.latest_report
-  if (!report) return
-  await applyGovernanceReviewAction(props.novelId, { report_id: report.report_id, action: 'accepted' })
-  await loadState()
-}
-
-function splitTokens(text: string): string[] {
-  return text.split(/[、,，\n]/).map(v => v.trim()).filter(Boolean)
+  if (!report || accepting.value) return
+  accepting.value = true
+  try {
+    await applyGovernanceReviewAction(props.novelId, { report_id: report.report_id, action: 'accepted' })
+    await governance.reload()
+    message.success('已接受检查建议')
+  } catch {
+    message.error('未能接受建议，请重试')
+  } finally {
+    accepting.value = false
+  }
 }
 
 function debtKey(debt: Record<string, unknown>): string {
@@ -209,7 +137,7 @@ function debtKey(debt: Record<string, unknown>): string {
 }
 
 function debtTitle(debt: Record<string, unknown>): string {
-  return String(debt.title ?? debt.debt_type ?? debt.summary ?? '未命名债务')
+  return String(debt.title ?? debt.debt_type ?? debt.summary ?? '未命名事项')
 }
 
 function debtDetail(debt: Record<string, unknown>): string {
@@ -219,249 +147,54 @@ function debtDetail(debt: Record<string, unknown>): string {
 
 <style scoped>
 .ng-cockpit {
-  margin: 12px 16px 0;
-  padding: 16px;
-  height: calc(100% - 28px);
-  min-height: 0;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-surface);
+  container-type: inline-size;
+  padding: 16px clamp(12px, 3cqw, 36px) 28px;
+  overflow-y: auto;
+  color: var(--app-text-primary);
 }
-
-.ng-topbar,
-.ng-panel__head,
-.ng-status,
-.ng-tags {
+.ng-summary, .ng-panel__head, .ng-actions {
   display: flex;
   align-items: center;
-}
-
-.ng-topbar,
-.ng-panel__head {
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
-
-.ng-eyebrow {
-  margin: 0 0 4px;
-  color: var(--app-text-muted);
-  font-size: 12px;
+.ng-summary, .ng-empty, .ng-list p, .ng-panel__head > span, .ng-tags {
+  color: var(--app-text-secondary);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
 }
-
-h2,
-h3,
-p {
-  margin: 0;
+.ng-summary { margin-bottom: 12px; }
+.ng-summary strong {
+  color: var(--color-brand);
+  padding: 3px 10px;
+  background: var(--pp-selected);
+  border-radius: 6px;
 }
-
-h2 {
-  font-size: 20px;
-}
-
-h3 {
-  font-size: 14px;
-}
-
-.ng-status {
-  gap: 10px;
-  margin-top: 14px;
-}
-
-.ng-metric {
-  flex: 1;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-surface-subtle);
-}
-
-.ng-metric span,
-.ng-metric small,
-.ng-empty,
-.ng-line p,
-.ng-debt p,
-.ng-issue p,
-.ng-issue small {
-  color: var(--app-text-muted);
-}
-
-.ng-metric span,
-.ng-metric small {
-  display: block;
-  font-size: 12px;
-}
-
-.ng-metric strong {
-  display: block;
-  margin: 4px 0 2px;
-  font-size: 18px;
-}
-
-.ng-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(260px, 1.1fr) minmax(260px, 1fr) minmax(240px, .9fr) minmax(260px, 1fr);
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 14px;
-}
-
+.ng-summary .n-button, .ng-panel__head .n-button { margin-left: auto; }
+.ng-grid { display: grid; align-items: start; gap: 16px; }
 .ng-panel {
   min-width: 0;
-  min-height: 0;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
+  padding: clamp(14px, 2cqw, 24px);
+  border-radius: 12px;
   background: var(--app-surface);
-}
-
-label {
-  display: block;
-  margin-top: 10px;
-  color: var(--app-text-muted);
-  font-size: 12px;
-}
-
-input,
-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 5px;
-  padding: 8px 9px;
   border: 1px solid var(--app-border);
-  border-radius: 6px;
-  background: var(--app-input-bg, var(--app-surface));
-  color: var(--app-text);
-  font: inherit;
-  resize: vertical;
 }
-
-.ng-icon-btn,
-.ng-text-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  border: 1px solid var(--app-border);
-  border-radius: 6px;
-  background: var(--app-surface);
-  color: var(--app-text);
-  cursor: pointer;
-}
-
-.ng-icon-btn {
-  width: 30px;
-}
-
-.ng-icon {
-  width: 15px;
-  height: 15px;
-}
-
-.ng-text-btn {
-  padding: 0 10px;
-}
-
-.ng-list {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  align-content: start;
-  gap: 9px;
-  margin-top: 10px;
-  overflow: auto;
-}
-
-.ng-line,
-.ng-debt,
-.ng-issue {
-  padding: 9px;
-  border: 1px solid var(--app-border);
-  border-radius: 7px;
-  background: var(--app-surface-subtle);
-}
-
-.ng-line strong,
-.ng-debt strong,
-.ng-issue strong {
-  display: block;
-  font-size: 13px;
-}
-
-.ng-line p,
-.ng-debt p,
-.ng-issue p,
-.ng-issue small {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.ng-tags {
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 7px;
-}
-
-.ng-tags span,
-.ng-severity {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--app-accent-soft);
-  color: var(--app-accent);
-  font-size: 11px;
-}
-
-.ng-severity {
-  margin-bottom: 6px;
-}
-
-.ng-severity--high,
-.ng-severity--critical,
-.ng-status-text--high,
-.ng-status-text--critical {
-  color: var(--app-danger, #b42318);
-}
-
-.ng-loading,
-.ng-empty {
-  padding: 14px 0;
-  font-size: 13px;
-}
-
-@media (max-width: 1180px) {
-  .ng-cockpit {
-    height: auto;
-    min-height: calc(100% - 28px);
-  }
-
-  .ng-grid {
-    grid-template-columns: 1fr 1fr;
-    grid-auto-rows: minmax(360px, auto);
-  }
-}
-
-@media (max-width: 720px) {
-  .ng-cockpit {
-    min-height: auto;
-  }
-
-  .ng-status,
-  .ng-grid {
-    grid-template-columns: 1fr;
-    display: grid;
-  }
+.ng-panel__head { margin-bottom: 16px; }
+.ng-panel__head h3 { font-size: var(--font-size-section); margin: 0; }
+.ng-contract { display: grid; gap: 16px; }
+.ng-contract .ng-panel__head { margin: 0; }
+.ng-contract label { display: grid; gap: 6px; font-weight: var(--font-weight-medium); min-width: 0; }
+.ng-contract :deep(.n-input) { font-weight: var(--font-weight-body); }
+.ng-actions { justify-content: flex-end; }
+.ng-list > div { border-top: 1px solid var(--app-border); padding: 12px 0; overflow-wrap: anywhere; }
+.ng-list p { margin: 4px 0; }
+.ng-tags span, .ng-severity { margin-right: 8px; color: var(--color-brand); }
+.ng-severity--critical, .ng-severity--high { color: var(--color-danger); }
+@container (min-width: 760px) {
+  .ng-grid { grid-template-columns: 1fr 1fr; }
+  .ng-contract { grid-row: span 3; }
+  .ng-contract:only-child { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+  .ng-contract:only-child > :is(.ng-panel__head, .ng-actions) { grid-column: 1 / -1; }
+  .ng-contract:only-child label:nth-of-type(2) { grid-row: 3; }
 }
 </style>

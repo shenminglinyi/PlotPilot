@@ -105,7 +105,7 @@
             <span class="ccm-section-label">上下文锁预览</span>
             <span class="ccm-section-note">随本章角色合同同步生成</span>
           </div>
-          <pre v-if="generatedContext" class="ccm-context">{{ generatedContext }}</pre>
+          <div v-if="generatedContext" class="ccm-context">{{ generatedContext }}</div>
           <div v-if="schedulingLog.length > 0" class="ccm-log">
             <span v-for="line in schedulingLog" :key="line">{{ line }}</span>
           </div>
@@ -269,18 +269,18 @@ watch(
 }
 
 .ccm-title {
-  font-size: var(--font-size-sm);
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--app-text-primary);
 }
 
 .ccm-chapter-tag {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--color-brand-light, rgba(37, 99, 235, 0.1));
   color: var(--color-brand, #2563eb);
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .ccm-actions {
@@ -343,16 +343,16 @@ watch(
 
 .ccm-stat-num {
   display: block;
-  font-size: var(--font-size-xl);
-  line-height: 1;
-  font-weight: 800;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-single);
+  font-weight: var(--font-weight-display);
   color: var(--app-text-primary);
 }
 
 .ccm-stat-label {
   display: block;
   margin-top: 5px;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   white-space: nowrap;
 }
@@ -375,13 +375,13 @@ watch(
 }
 
 .ccm-section-label {
-  font-size: var(--font-size-xs);
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--app-text-primary);
 }
 
 .ccm-section-note {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -430,8 +430,8 @@ watch(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-size-sm);
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
 }
 
 .ccm-item--major .ccm-avatar {
@@ -457,8 +457,8 @@ watch(
 }
 
 .ccm-name {
-  font-size: var(--font-size-sm);
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -468,7 +468,7 @@ watch(
 .ccm-function {
   display: block;
   margin-top: 3px;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
 }
 
@@ -481,8 +481,8 @@ watch(
   height: 18px;
   padding: 0 6px;
   border-radius: 5px;
-  font-size: var(--font-size-xs);
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
 }
 
 .ccm-imp-tag--major {
@@ -528,8 +528,8 @@ watch(
 }
 
 .ccm-candidate-name {
-  font-size: var(--font-size-xs);
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--app-text-primary);
 }
 
@@ -550,8 +550,8 @@ watch(
 
 .ccm-candidate-reason {
   margin: 5px 0 0;
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
 }
 
@@ -572,8 +572,8 @@ watch(
   white-space: pre-wrap;
   word-break: break-word;
   padding: 8px 10px;
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
 }
 
@@ -585,7 +585,7 @@ watch(
 }
 
 .ccm-log span {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   padding: 2px 6px;
   border-radius: 999px;
   background: var(--app-border);

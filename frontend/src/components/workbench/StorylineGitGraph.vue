@@ -11,7 +11,7 @@
       </div>
       <div class="gg-header-right">
         <n-button size="tiny" secondary :loading="loading" @click="loadData">
-          <template #icon>↻</template>
+          <template #icon><PpRefresh /></template>
           刷新
         </n-button>
         <n-tooltip trigger="hover">
@@ -40,7 +40,7 @@
 
       <!-- 空状态 -->
       <div v-else-if="!tracks.length" class="gg-state gg-state--empty">
-        <span class="gg-empty-icon">🌱</span>
+        <span class="gg-empty-icon"><PpStoryArc /></span>
         <p class="gg-empty-title">暂无故事线</p>
         <p class="gg-empty-desc">添加故事线后，Git Graph 将自动生长出分支与合并</p>
       </div>
@@ -50,6 +50,8 @@
         v-else
         ref="svgRef"
         class="gg-svg"
+        :width="svgWidth"
+        :height="svgHeight"
         :viewBox="`0 0 ${svgWidth} ${svgHeight}`"
         preserveAspectRatio="xMinYMin meet"
       >
@@ -224,10 +226,8 @@
               :x="commitCx(cm)"
               :y="commitCy(cm) + 4"
               text-anchor="middle"
-              font-size="9"
-              font-weight="800"
+              font-weight="var(--font-weight-strong)"
               fill="var(--app-text-inverse, #fff)"
-              font-family="var(--font-sans, monospace)"
             >⤝</text>
 
             <!-- 普通 / Branch 节点：圆 -->
@@ -249,10 +249,8 @@
               :x="commitCx(cm)"
               :y="commitCy(cm) - (cm.mergeFrom?.length ? 16 : 14)"
               text-anchor="middle"
-              font-size="10"
-              :font-weight="cm.chapterIndex === currentChapter ? '700' : '500'"
-              :fill="cm.chapterIndex === currentChapter ? '#f59e0b' : '#94a3b8'"
-              font-family="var(--font-sans, monospace)"
+              :class="{ current: cm.chapterIndex === currentChapter }"
+              :fill="cm.chapterIndex === currentChapter ? 'var(--color-brand)' : 'var(--app-text-secondary)'"
               class="gg-commit-label"
             >{{ cm.label }}</text>
 
@@ -261,31 +259,26 @@
               v-if="cm.chapterIndex === currentChapter && isMainTrack(getTrackId(cm))"
               :x="commitCx(cm) + 16"
               :y="commitCy(cm) + 4"
-              font-size="9"
-              font-weight="800"
+              font-weight="var(--font-weight-strong)"
               fill="#f59e0b"
-              font-family="var(--font-sans, monospace)"
             >HEAD</text>
 
             <!-- Branch 标记 -->
             <text
               v-if="cm.branchFrom"
-              :x="commitCx(cm) - 14"
-              :y="commitCy(cm) - 12"
-              font-size="8"
-              fill="#22d3ee"
-              font-family="var(--font-sans, monospace)"
-              opacity="0.8"
+              :x="commitCx(cm)"
+              :y="commitCy(cm) + 28"
+              text-anchor="middle"
+              fill="var(--app-text-secondary)"
             >branch</text>
 
             <!-- Merge 来源数标记 -->
             <text
               v-if="cm.mergeFrom?.length"
-              :x="commitCx(cm) + 15"
+              :x="commitCx(cm) - 15"
               :y="commitCy(cm) + 4"
-              font-size="8"
-              fill="#a78bfa"
-              font-family="var(--font-sans, monospace)"
+              text-anchor="end"
+              fill="var(--color-brand)"
             >×{{ cm.mergeFrom.length }}</text>
           </g>
         </g>
@@ -293,29 +286,24 @@
         <!-- ======== X 轴章节标签 ======== -->
         <g class="gg-x-axis">
           <text
-            v-for="(ch, ci) in visibleChapters"
+            v-for="ch in visibleChapters"
             :key="'xl-' + ch"
             :x="chapterToX(ch)"
             :y="svgHeight - 10"
             text-anchor="middle"
-            :font-size="ci % chapterLabelStep === 0 ? 11 : 9"
-            :font-weight="ci % chapterLabelStep === 0 ? '600' : '400'"
-            :fill="ci % chapterLabelStep === 0 ? '#64748b' : '#475569'"
-            font-family="var(--font-sans, monospace)"
+            fill="var(--app-text-secondary)"
           >Ch.{{ ch }}</text>
           <text
             :x="svgWidth - 10"
-            :y="svgHeight - 22"
+            :y="svgHeight - 32"
             text-anchor="end"
-            font-size="10"
-            fill="#475569"
-            font-family="var(--font-sans, monospace)"
-          >→ 章节 (Chapter) →</text>
+            fill="var(--app-text-secondary)"
+          >章节 →</text>
         </g>
       </svg>
 
       <!-- ======== 左侧轨道标签（HTML overlay） ======== -->
-      <div v-if="tracks.length" class="gg-track-labels">
+      <div v-if="tracks.length" class="gg-track-labels" :style="{ width: labelWidth + 'px' }">
         <div
           v-for="(tr, ti) in tracks"
           :key="'tl-' + tr.id"
@@ -323,7 +311,7 @@
           :style="{ top: trackY(ti) + 'px' }"
         >
           <span class="gg-track-dot" :style="{ background: tr.color, boxShadow: `0 0 6px ${tr.color}40` }" />
-          <span class="gg-track-name">{{ tr.label }}</span>
+          <span class="gg-track-name" :title="tr.label">{{ tr.label }}</span>
           <n-tag size="tiny" round :bordered="false" :type="tr.isMain ? 'success' : 'info'">
             {{ tr.isMain ? 'master' : 'branch' }}
           </n-tag>
@@ -403,7 +391,7 @@
               ↩ 回滚到此 Commit
             </n-button>
             <n-button size="tiny" quaternary @click="activeCommitData = null; activeId = null">
-              ✕ 关闭
+              <PpClose /> 关闭
             </n-button>
           </div>
         </div>
@@ -426,11 +414,13 @@
 </template>
 
 <script setup lang="ts">
+import { Close as PpClose, Refresh as PpRefresh, StoryArc as PpStoryArc } from '@/components/icons'
 import { ref, computed, watch, onMounted } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { workflowApi } from '../../api/workflow'
 import { chroniclesApi } from '../../api/chronicles'
 import { storeToRefs } from 'pinia'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
 import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
 import type { StorylineDTO, StorylineGraphDataDTO, StorylineMergePointDTO } from '../../api/workflow'
 import { formatApiError } from '../../utils/apiError'
@@ -495,11 +485,13 @@ const tooltip = ref({
 })
 
 // ==================== 布局常量 ====================
-const GAP_X = 110             // 章节水平间距
-const GAP_Y = 72              // 轨道垂直间距
-const labelWidth = 130        // 左侧标签区宽度
+// SVG 坐标与 HTML 轨道标签共用像素坐标，预留十二个全角字和节点间的空隙。
+const typeStore = useFontSizeStore()
+const gapX = computed(() => typeStore.chart.caption * (zoomed.value ? 18 : 13))
+const gapY = computed(() => typeStore.chart.caption * (zoomed.value ? 8 : 6))
+const labelWidth = computed(() => typeStore.chart.caption * 14)
 const paddingT = 30           // 顶部留白
-const paddingB = 45           // 底部留白（X轴标签）
+const paddingB = 56           // 底部留白（X轴标签）
 const paddingR = 40           // 右侧留白
 
 // ==================== 颜色系统 ====================
@@ -642,11 +634,11 @@ function getTrackIndex(trackId: string): number {
 }
 
 function trackY(_index: number): number {
-  return paddingT + _index * GAP_Y + GAP_Y / 2
+  return paddingT + (_index + 0.5) * gapY.value
 }
 
 function chapterToX(ch: number): number {
-  return labelWidth + ch * GAP_X + GAP_X / 2
+  return labelWidth.value + (ch + 0.5) * gapX.value
 }
 
 function commitCx(cm: CommitDef): number {
@@ -655,7 +647,7 @@ function commitCx(cm: CommitDef): number {
 
 function commitCy(cm: CommitDef): number {
   const idx = getTrackIndex(cm.trackId)
-  return idx >= 0 ? trackY(idx) : paddingT + GAP_Y / 2
+  return idx >= 0 ? trackY(idx) : trackY(0)
 }
 
 function getTrackId(cm: CommitDef): string {
@@ -686,14 +678,14 @@ function isActiveCommit(cm: CommitDef): boolean {
 
 // ==================== SVG 尺寸 ====================
 const svgWidth = computed(() => {
-  if (!commits.value.length) return labelWidth + 400
+  if (!commits.value.length) return labelWidth.value + 400
   const maxCh = Math.max(...commits.value.map(c => c.chapterIndex), 0)
-  return labelWidth + (maxCh + 1) * GAP_X + paddingR
+  return labelWidth.value + (maxCh + 1) * gapX.value + paddingR
 })
 
 const svgHeight = computed(() => {
   const tc = Math.max(tracks.value.length, 1)
-  return paddingT + tc * GAP_Y + paddingB
+  return paddingT + tc * gapY.value + paddingB
 })
 
 // ==================== 章节显示采样 ====================
@@ -708,12 +700,6 @@ const visibleChapters = computed(() => {
   if (chs.length <= 20) return chs
   const step = Math.ceil(chs.length / 20)
   return chs.filter((_, i) => i % step === 0 || i === chs.length - 1)
-})
-
-const chapterLabelStep = computed(() => {
-  const chs = allChapters.value
-  if (chs.length <= 20) return 1
-  return Math.ceil(chs.length / 20)
 })
 
 const totalChapters = computed(() => allChapters.value.length)
@@ -838,7 +824,7 @@ function selectCommit(cm: CommitDef) {
 // ==================== 回滚逻辑 ====================
 async function confirmRollback(cm: CommitDef) {
   dialog.warning({
-    title: '⚠️ 全息回滚确认',
+    title: '全息回滚确认',
     content: `回滚到 Commit [${cm.label}] (第${cm.chapterIndex}章) 将删除之后所有章节内容。此操作不可撤销，确定继续？`,
     positiveText: '确认回滚',
     negativeText: '取消',
@@ -933,18 +919,18 @@ onMounted(() => void loadData())
 }
 
 .gg-logo {
-  font-size: 18px;
-  line-height: 1;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-single);
   color: var(--color-brand-suppl, #a78bfa);
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
 }
 
 .gg-title {
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #e2e8f0);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-label);
   white-space: nowrap;
 }
 
@@ -973,8 +959,8 @@ onMounted(() => void loadData())
 
 .gg-svg {
   display: block;
-  width: 100%;
-  min-width: max-content;
+  font: var(--type-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==================== 左侧轨道标签 ==================== */
@@ -983,7 +969,6 @@ onMounted(() => void loadData())
   left: 0;
   top: 0;
   bottom: 0;
-  width: labelWidth;
   pointer-events: none;
   z-index: 5;
 }
@@ -991,23 +976,24 @@ onMounted(() => void loadData())
 .gg-track-label {
   position: absolute;
   left: 8px;
+  max-width: calc(100% - 12px);
   transform: translateY(-50%);
   display: flex;
   align-items: center;
   gap: 6px;
   pointer-events: auto;
   padding: 4px 10px;
-  background: rgba(22, 24, 32, 0.9);
+  background: var(--app-surface);
   backdrop-filter: blur(8px);
   border-radius: 8px;
   border: 1px solid rgba(99, 102, 241, 0.12);
   transition: all 0.2s ease;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .gg-track-label:hover {
-  background: rgba(30, 34, 46, 0.95);
+  background: var(--app-surface-subtle);
   border-color: rgba(99, 102, 241, 0.25);
   transform: translateY(-50%) scale(1.03);
 }
@@ -1020,10 +1006,13 @@ onMounted(() => void loadData())
 }
 
 .gg-track-name {
-  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary, #cbd5e1);
-  font-size: 11px;
-  letter-spacing: 0.01em;
+  font-size: var(--font-size-caption);
+  letter-spacing: normal;
 }
 
 /* ==================== 边线样式 ==================== */
@@ -1091,7 +1080,9 @@ onMounted(() => void loadData())
   50% { opacity: 0.08; r: 24; }
 }
 
+.gg-commit-label.current { font-weight: var(--font-weight-display); }
 .gg-commit-label {
+  font-weight: var(--font-weight-medium);
   transition: fill 0.2s ease;
 }
 
@@ -1108,8 +1099,8 @@ onMounted(() => void loadData())
   backdrop-filter: blur(16px);
   border-radius: 10px;
   color: var(--app-text-primary, #e2e8f0);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   pointer-events: none;
   box-shadow:
     0 0 0 1px rgba(99, 102, 241, 0.15),
@@ -1117,7 +1108,6 @@ onMounted(() => void loadData())
     0 0 60px rgba(99, 102, 241, 0.08);
   min-width: 200px;
   max-width: 280px;
-  font-family: var(--font-sans, system-ui);
   overflow: hidden;
 }
 
@@ -1131,16 +1121,16 @@ onMounted(() => void loadData())
 }
 
 .gg-tip-hash {
-  font-family: monospace;
-  font-size: 11px;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--color-brand-suppl, #a78bfa);
 }
 
 .gg-tip-label {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--app-surface-subtle);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .gg-tip-body {
@@ -1157,13 +1147,13 @@ onMounted(() => void loadData())
 
 .gg-tip-k {
   color: var(--app-text-muted, #64748b);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   flex-shrink: 0;
 }
 
 .gg-tip-v {
   color: var(--app-text-secondary, #cbd5e1);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1184,8 +1174,8 @@ onMounted(() => void loadData())
   padding-top: 6px;
   border-top: 1px solid rgba(245, 158, 11, 0.2);
   color: #f59e0b;
-  font-weight: 600;
-  font-size: 11px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-caption);
 }
 
 .gg-tip-footer {
@@ -1195,7 +1185,7 @@ onMounted(() => void loadData())
 }
 
 .gg-tip-hint {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: #475569;
 }
 
@@ -1223,14 +1213,13 @@ onMounted(() => void loadData())
 }
 
 .gg-detail-badge {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   padding: 3px 10px;
   border-radius: 6px;
   background: linear-gradient(135deg, var(--color-brand, #6366f1), var(--color-brand-suppl, #818cf8));
   color: var(--app-text-inverse, #fff);
-  letter-spacing: 0.06em;
-  font-family: var(--font-sans, monospace);
+  letter-spacing: var(--tracking-wide);
 }
 
 .gg-detail-badge--merge {
@@ -1238,26 +1227,26 @@ onMounted(() => void loadData())
 }
 
 .gg-detail-hash {
-  font-family: monospace;
-  font-size: 11px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: #a78bfa;
 }
 
 .gg-detail-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #e2e8f0);
 }
 
 .gg-detail-head-tag {
-  font-size: 9px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   padding: 2px 8px;
   border-radius: 4px;
   background: linear-gradient(135deg, var(--color-warning, #f59e0b), var(--color-danger, #ef4444));
   color: var(--app-text-inverse, #fff);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-wide);
 }
 
 .gg-detail-center {
@@ -1271,7 +1260,7 @@ onMounted(() => void loadData())
 .gg-detail-meta {
   display: flex;
   gap: 16px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary, #94a3b8);
 }
 
@@ -1279,8 +1268,8 @@ onMounted(() => void loadData())
   color: var(--app-text-secondary, #cbd5e1);
 }
 
-.gg-detail-branch .cyan { color: #22d3ee; font-size: 11px; }
-.gg-detail-merge .purple { color: #a78bfa; font-size: 11px; }
+.gg-detail-branch .cyan { color: #22d3ee; font-size: var(--font-size-caption); }
+.gg-detail-merge .purple { color: #a78bfa; font-size: var(--font-size-caption); }
 
 .gg-detail-actions {
   display: flex;
@@ -1297,7 +1286,7 @@ onMounted(() => void loadData())
   padding: 6px 16px;
   background: linear-gradient(180deg, var(--app-surface, #13141c) 0%, var(--app-surface-raised, #161820) 100%);
   border-top: 1px solid var(--app-border, rgba(99, 102, 241, 0.1));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary, #475569);
   flex-shrink: 0;
   border-radius: 0 0 12px 12px;
@@ -1305,17 +1294,16 @@ onMounted(() => void loadData())
 
 .gg-stats b {
   color: var(--app-text-secondary, #94a3b8);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .gg-current-info {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: #f59e0b;
-  font-weight: 600;
-  font-family: var(--font-sans, monospace);
+  font-weight: var(--font-weight-strong);
 }
 
 .gg-current-dot {
@@ -1340,7 +1328,7 @@ onMounted(() => void loadData())
   padding: 60px 20px;
   gap: 12px;
   color: #475569;
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .gg-spinner {
@@ -1357,25 +1345,25 @@ onMounted(() => void loadData())
 }
 
 .gg-empty-icon {
-  font-size: 40px;
-  line-height: 1;
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-single);
   opacity: 0.6;
 }
 
 .gg-empty-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: #94a3b8;
   margin: 0;
 }
 
 .gg-empty-desc {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: #475569;
   margin: 0;
   max-width: 280px;
   text-align: center;
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
 }
 
 /* ==================== Transitions ==================== */

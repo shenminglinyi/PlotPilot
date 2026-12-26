@@ -4,10 +4,18 @@ from fastapi.testclient import TestClient
 
 from domain.novel.value_objects.novel_id import NovelId
 from interfaces.api.dependencies import get_foreshadowing_repository
+from infrastructure.persistence.database.connection import DatabaseConnection
 
 
 class TestForeshadowLedgerAPI:
     """伏笔手账本 API（SQLite）"""
+
+    @pytest.fixture
+    def db(self, tmp_path):
+        # 端点在线程池中访问 SQLite，每个线程独立的 :memory: 连接不会共享表。
+        connection = DatabaseConnection(str(tmp_path / "ledger.db"))
+        yield connection
+        connection.close_all()
 
     @pytest.fixture
     def novel_id(self):
@@ -62,6 +70,41 @@ class TestForeshadowLedgerAPI:
         assert data["question"] == "主角的真实身份究竟是什么？"
         assert data["status"] == "pending"
         assert data["consumed_at_chapter"] is None
+
+    def test_schedule_survives_reload_and_priority_edits(self, client, novel_id, setup_registry):
+        url = f"/api/v1/novels/{novel_id}/foreshadow-ledger"
+        created = client.post(url, json={
+            "entry_id": "lamp", "chapter": 1, "character_id": "keeper",
+            "question": "谁点亮了灯？", "importance": "high",
+            "suggested_resolve_chapter": 3, "resolve_chapter_window": 2,
+        })
+        assert created.status_code == 201
+        assert created.json()["suggested_resolve_chapter"] == 3
+        assert client.put(f"{url}/lamp", json={"is_priority_for_chapter": True}).status_code == 200
+        item = client.get(f"{url}/lamp").json()
+        assert item["importance"] == "high"
+        assert item["suggested_resolve_chapter"] == 3
+        assert item["resolve_chapter_window"] == 2
+        assert item["is_priority_for_chapter"] is True
+        assert client.put(f"{url}/lamp", json={"chapter": 4}).status_code == 400
+        assert client.put(f"{url}/lamp", json={
+            "suggested_resolve_chapter": None, "importance": "critical",
+        }).status_code == 200
+        item = client.get(f"{url}/lamp").json()
+        assert item["suggested_resolve_chapter"] is None
+        assert item["importance"] == "critical"
+        assert item["is_priority_for_chapter"] is True
+
+    def test_busy_ledger_is_not_an_empty_ledger(self, client, novel_id, setup_registry, monkeypatch):
+        import sqlite3
+
+        def locked(*args, **kwargs):
+            raise sqlite3.OperationalError("database is locked")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(type(get_foreshadowing_repository()), "get_by_novel_id", locked)
+            response = client.get(f"/api/v1/novels/{novel_id}/foreshadow-ledger")
+        assert response.status_code == 503
 
     def test_create_duplicate_entry(self, client, novel_id, setup_registry):
         client.post(

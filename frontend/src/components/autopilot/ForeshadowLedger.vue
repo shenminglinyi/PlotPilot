@@ -2,7 +2,7 @@
   <div class="foreshadow-ledger">
     <div class="ledger-header">
       <div class="ledger-title-block">
-        <span class="ledger-title">📖 伏笔雷达</span>
+        <span class="ledger-title"><PpBookOpen /> 伏笔雷达</span>
         <n-text depth="3" class="ledger-sub">
           只读摘要 · 编辑见侧栏伏笔账本
         </n-text>
@@ -74,13 +74,13 @@
                 >
                   {{ importanceLabel(item.importance) }}
                 </n-tag>
-                <n-text depth="3" style="font-size: 12px">
-                  {{ item.is_collected ? '✓ 已回收' : '⏳ 待回收' }}
+                <n-text depth="3" class="pp-text-caption">
+                  {{ item.is_collected ? '已回收' : '待回收' }}
                 </n-text>
               </div>
               <div class="full-item-text">{{ item.description }}</div>
               <div class="full-item-meta">
-                <n-text depth="3" style="font-size: 12px">
+                <n-text depth="3" class="pp-text-caption">
                   第 {{ item.planted_chapter }} 章埋设
                   <template v-if="item.is_collected && item.collected_chapter">
                     · 第 {{ item.collected_chapter }} 章回收
@@ -107,11 +107,11 @@
                 >
                   {{ importanceLabel(item.importance) }}
                 </n-tag>
-                <n-text depth="3" style="font-size: 12px">⏳ 待回收</n-text>
+                <n-text depth="3" class="pp-text-caption">⏳ 待回收</n-text>
               </div>
               <div class="full-item-text">{{ item.description }}</div>
               <div class="full-item-meta">
-                <n-text depth="3" style="font-size: 12px">
+                <n-text depth="3" class="pp-text-caption">
                   第 {{ item.planted_chapter }} 章埋设
                 </n-text>
               </div>
@@ -135,11 +135,11 @@
                 >
                   {{ importanceLabel(item.importance) }}
                 </n-tag>
-                <n-text depth="3" style="font-size: 12px">✓ 已回收</n-text>
+                <n-text depth="3" class="pp-text-caption"><PpCheck /> 已回收</n-text>
               </div>
               <div class="full-item-text">{{ item.description }}</div>
               <div class="full-item-meta">
-                <n-text depth="3" style="font-size: 12px">
+                <n-text depth="3" class="pp-text-caption">
                   第 {{ item.planted_chapter }} 章埋设 · 第 {{ item.collected_chapter }} 章回收
                 </n-text>
               </div>
@@ -152,6 +152,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen as PpBookOpen, Check as PpCheck } from '@/components/icons'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { foreshadowApi } from '../../api/foreshadow'
 import { isRequestCanceled } from '../../utils/requestCancel'
@@ -175,14 +176,14 @@ interface Foreshadow {
 const props = defineProps<{
   novelId: string
   maxRecent?: number  // 最多显示几条最近伏笔，默认 5
-  refreshKey?: number  // 🔥 刷新信号，变化时重新拉数据
+  refreshKey?: number  // 刷新信号，变化时重新拉数据
 }>()
 
 const foreshadows = ref<Foreshadow[]>([])
 const showLedgerModal = ref(false)
 const loading = ref(false)
 
-// 🔥 请求取消控制器：新请求发出前取消上一个未完成的请求
+// 请求取消控制器：新请求发出前取消上一个未完成的请求
 let loadAbortController: AbortController | null = null
 
 // 统计
@@ -222,7 +223,7 @@ const importanceTagType = getForeshadowImportanceTagType
 
 // 与片场「伏笔账本」共用 foreshadow-ledger，经 foreshadowApi 与监控统计对齐
 async function loadForeshadows() {
-  // 🔥 取消上一个未完成的请求，防止并发堆积
+  // 取消上一个未完成的请求，防止并发堆积
   if (loadAbortController) {
     loadAbortController.abort()
   }
@@ -237,7 +238,7 @@ async function loadForeshadows() {
       signal: ac.signal,
       timeout: fetchTimeoutMs,
     })
-    // 🔥 仅在请求未被取消时更新（避免过期响应覆盖新数据）
+    // 仅在请求未被取消时更新（避免过期响应覆盖新数据）
     if (!ac.signal.aborted) {
       foreshadows.value = entries.map((entry) => ({
         id: entry.id,
@@ -279,7 +280,7 @@ function startPolling() {
 
 function stopPolling() {
   polling.stop()
-  // 🔥 停止轮询时取消进行中的请求
+  // 停止轮询时取消进行中的请求
   if (loadAbortController) {
     loadAbortController.abort()
     loadAbortController = null
@@ -292,7 +293,7 @@ watch(() => props.novelId, () => {
   startPolling()
 })
 
-// 🔥 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动）
+// 刷新信号变化时重新加载（由 Dashboard 的 SSE 事件驱动）
 watch(() => props.refreshKey, (newKey) => {
   if (newKey && newKey > 0) void polling.execute()
 })
@@ -338,14 +339,14 @@ onUnmounted(() => {
 }
 
 .ledger-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--text-color-1);
 }
 
 .ledger-sub {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
 }
 
 .ledger-body {
@@ -369,14 +370,14 @@ onUnmounted(() => {
 }
 
 .stat-label {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--text-color-3);
   margin-bottom: 6px;
 }
 
 .stat-value {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   color: var(--text-color-1);
   font-variant-numeric: tabular-nums;
 }
@@ -388,8 +389,8 @@ onUnmounted(() => {
 }
 
 .list-header {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--text-color-2);
   margin-bottom: 4px;
 }
@@ -420,7 +421,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   background: var(--color-target-modal);
   border-radius: 50%;
 }
@@ -433,8 +434,8 @@ onUnmounted(() => {
 }
 
 .item-text {
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--text-color-1);
 }
 
@@ -446,11 +447,11 @@ onUnmounted(() => {
 }
 
 .meta-text {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .importance-tag {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 /* 全部伏笔列表样式 */
@@ -488,8 +489,8 @@ onUnmounted(() => {
 }
 
 .full-item-text {
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--text-color-1);
   margin-bottom: 8px;
 }

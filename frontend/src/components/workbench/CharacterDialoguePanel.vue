@@ -12,7 +12,7 @@
           <n-tag v-if="currentChapterNumber" size="small" round :bordered="false" type="info">
             当前第 {{ currentChapterNumber }} 章
           </n-tag>
-          <n-button size="tiny" secondary @click="openStoryEvolution">故事演进</n-button>
+          <n-button size="tiny" secondary @click="openStoryEvolution">全书脉络</n-button>
         </n-space>
       </div>
     </header>
@@ -67,7 +67,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { LockClosedOutline, PeopleOutline } from '@vicons/ionicons5'
+import {
+  Padlock as LockClosedOutline,
+  People as PeopleOutline,
+} from '@/components/icons'
 import CharacterNavigator from './CharacterNavigator.vue'
 import CharacterProfile from './CharacterProfile.vue'
 import ChapterCastManager from './ChapterCastManager.vue'
@@ -128,7 +131,7 @@ function onSelectCharacter(characterId: string | null) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-body);
   min-width: 0;
 }
 

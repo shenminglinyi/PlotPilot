@@ -1,0 +1,82 @@
+:root {
+  --pp-hit: 34px;
+  --pp-gutter: clamp(22px, 3.8vw, 72px);
+  --pp-panel: 228px;
+  --pp-accent-ink: var(--app-text-inverse);
+  --pp-selected: color-mix(in srgb, var(--color-brand) 10%, var(--app-surface));
+  --pp-success: #137653;
+  --pp-warm: #a05919;
+}
+.dark { color-scheme: dark; --pp-success: #78d9b5; --pp-warm: #f5be78 }
+.pp-icon { display: inline-block; vertical-align: -0.14em; flex: none; pointer-events: none }
+:where(button, a, [tabindex], input, textarea, select):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 3px;
+}
+.pp-button, .pp-link, .pp-nav, .pp-choice {
+  font: inherit;
+  line-height: var(--line-height-ui);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  text-decoration: none;
+  color: var(--app-text-secondary);
+  min-height: var(--pp-hit);
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 0 11px;
+  transition: color .14s, background .14s;
+}
+.pp-link { width: var(--pp-hit); flex: none; padding: 0; font-size: var(--font-size-title) }
+.pp-button { font-weight: var(--font-weight-medium); white-space: nowrap }
+.pp-button:hover, .pp-link:hover, .pp-nav:hover, .pp-choice:hover {
+  color: var(--color-brand);
+  background: var(--pp-selected);
+}
+.pp-button.primary { color: var(--pp-accent-ink); background: var(--color-brand); min-height: 38px; padding: 0 17px; font-weight: var(--font-weight-strong) }
+.pp-button.primary:hover { background: var(--color-brand-hover) }
+.pp-button.danger, .pp-link.danger:hover { color: var(--color-danger) }
+:is(.pp-button,.pp-link,.pp-nav,.pp-choice):disabled { opacity: .48; pointer-events: none }
+.pp-button .pp-icon { font-size: var(--font-size-title) }
+.pp-nav { width: 100%; min-height: 42px; gap: 12px; justify-content: flex-start; padding: 0 13px; white-space: nowrap; font-weight: var(--font-weight-medium) }
+.pp-nav .pp-icon { font-size: var(--font-size-heading) }
+.pp-nav[aria-current=page] { color: var(--color-brand); background: var(--pp-selected); font-weight: var(--font-weight-strong) }
+.pp-options { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--app-surface-subtle); border: 1px solid var(--app-border) }
+.pp-choice { min-height: 28px; border-radius: 6px; font-size: var(--font-size-label); white-space: nowrap }
+.pp-choice[aria-pressed=true] { background: var(--app-surface); color: var(--color-brand); box-shadow: var(--app-shadow-sm); font-weight: var(--font-weight-strong) }
+.pp-choice .pp-icon { font-size: var(--font-size-section) }
+.n-modal.n-card { border-radius: 16px; max-height: 92dvh; overflow: hidden; border-color: var(--app-border); box-shadow: var(--app-shadow-lg) }
+.n-modal.n-card > .n-card__content { min-height: 0; overflow: auto; overscroll-behavior: contain }
+.n-modal.n-card > .n-card-header { padding: 18px 22px }
+.n-modal.n-card > .n-card__action { background: var(--app-surface-subtle); padding: 14px 22px }
+.n-modal .n-card-header__close, .n-drawer .n-base-close { min-width: 30px; min-height: 30px }
+.n-button .pp-icon { vertical-align: middle }
+.n-button__content > .pp-icon:not(:only-child) { margin-right: 6px }
+.n-button:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px }
+.n-card .n-card-header__main { letter-spacing: normal }
+.n-popover, .n-dialog { box-shadow: var(--app-shadow-lg) }
+.pp-spin { animation: pp-rotate 1s linear infinite }
+@keyframes pp-rotate { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
+}
+
+.pp-page-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  border-bottom: 1px solid var(--app-border); padding: 12px 20px;
+  background: var(--app-surface);
+}
+.pp-page-bar h1 {
+  margin: 0 auto 0 0; padding-left: 18px;
+  border-left: 1px solid var(--app-border); font-size: var(--font-size-section);
+  display: inline-flex; align-items: center; gap: 9px;
+}
+.pp-page-bar h1 svg, .cast-title svg { color: var(--color-brand) }
+.pp-page-bar + .graph-container, .location-graph-page .graph-main, .cast-page .net-wrap {
+  background-color: var(--app-surface-subtle);
+  background-image: radial-gradient(var(--app-border-strong) .8px, transparent .8px);
+  background-size: 20px 20px;
+}

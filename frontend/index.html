@@ -2,76 +2,54 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- 使用 loli.net 镜像（国内可访问的 Google Fonts 镜像） -->
-    <link rel="preconnect" href="https://fonts.loli.net" />
-    <link rel="preconnect" href="https://fonts.gstatic.loli.net" crossorigin />
-    <!-- Inter: 现代无衬线字体，适合 UI -->
-    <link
-      href="https://fonts.loli.net/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <!-- JetBrains Mono: 优秀的中英文等宽字体 -->
-    <link
-      href="https://fonts.loli.net/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <!-- Noto Sans SC: 思源黑体，优秀的中文字体 -->
-    <link
-      href="https://fonts.loli.net/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
     <title>PlotPilot · 墨枢 | 作者的领航员</title>
-    <!-- 品牌字标 Anton（OFL）：本地字体，离线可用；PlotPilot 字标专用 -->
-    <link rel="stylesheet" href="/fonts/brand.css" />
-    <style>
-      /* 首屏：在 JS/Vue 挂载前即可显示，避免桌面壳等后端时纯白窗口 */
-      #boot-splash {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 1.25rem;
-        background: linear-gradient(160deg, #0f172a 0%, #1e293b 45%, #312e81 100%);
-        color: #e2e8f0;
-        font-family: system-ui, 'Segoe UI', 'Noto Sans SC', sans-serif;
-        z-index: 2147483647;
-      }
-      #boot-splash .boot-logo {
-        font-size: 1.35rem;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-      }
-      #boot-splash .boot-hint {
-        font-size: 0.875rem;
-        color: #94a3b8;
-      }
-      #boot-splash .boot-spinner {
-        width: 2.5rem;
-        height: 2.5rem;
-        border: 3px solid rgba(129, 140, 248, 0.25);
-        border-top-color: #818cf8;
-        border-radius: 50%;
-        animation: boot-spin 0.85s linear infinite;
-      }
-      @keyframes boot-spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-    </style>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <script src="/boot-theme.js"></script>
+    <link rel="stylesheet" href="/fonts/typography.css" />
+    <link rel="stylesheet" href="/src/assets/styles/startup.css" />
   </head>
   <body>
-    <div id="app">
-      <div id="boot-splash" aria-live="polite">
-        <div class="boot-spinner" aria-hidden="true"></div>
-        <div class="boot-logo">PlotPilot · 墨枢</div>
-        <div class="boot-hint">正在启动本地服务，请稍候…</div>
+    <div id="boot-splash" aria-label="启动 PlotPilot">
+      <img class="boot-landscape" src="/images/home/horizon.webp" alt="" fetchpriority="high" />
+      <svg id="boot-flight" aria-hidden="true" focusable="false" fill="none">
+        <defs>
+          <linearGradient id="flight-trail" gradientUnits="userSpaceOnUse">
+            <stop stop-color="currentColor" stop-opacity="0" />
+            <stop offset="1" stop-color="currentColor" stop-opacity=".85" />
+          </linearGradient>
+          <linearGradient id="flight-far" x2="80%" y2="100%">
+            <stop stop-color="#edfaff" />
+            <stop offset="1" stop-color="#6abdfd" />
+          </linearGradient>
+          <linearGradient id="flight-near" x2="80%" y2="60%">
+            <stop stop-color="#1a5ad5" />
+            <stop offset=".5" stop-color="#038dff" />
+            <stop offset="1" stop-color="#26e4ed" />
+          </linearGradient>
+        </defs>
+        <path id="flight-wake" stroke="url(#flight-trail)" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="6 9" />
+        <g id="flight-plane" stroke-linejoin="round">
+          <path id="flight-left" fill="url(#flight-far)" stroke="#68b6f6" stroke-width=".7" />
+          <path id="flight-keel" fill="#0b397c" />
+          <path id="flight-fold" fill="#1162c8" />
+          <path id="flight-right" fill="url(#flight-near)" stroke="#2295ea" stroke-width=".6" />
+          <path d="M-44 0H94" stroke="#d3faff" stroke-width="1.2" />
+        </g>
+      </svg>
+      <div class="boot-content">
+        <h1 class="boot-brand pp-wordmark">
+          <img src="/src/assets/brand-logo.png" alt="" />
+          PlotPilot <span>墨枢</span>
+        </h1>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p id="boot-status">正在启动</p>
+          <p id="boot-detail" hidden></p>
+        </div>
+        <button id="boot-retry" type="button" hidden>重新连接</button>
       </div>
     </div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app" inert></div>
+    <script type="module" src="/src/startup.ts"></script>
   </body>
 </html>

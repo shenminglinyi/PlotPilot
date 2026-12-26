@@ -1,7 +1,7 @@
 <template>
   <div class="character-graph-page">
-    <n-page-header @back="handleBack" title="人物关系图">
-      <template #extra>
+    <header class="pp-page-bar"><button class="pp-button" @click="handleBack"><Back />工作台</button><h1><Network />人物关系图</h1>
+
         <n-space>
           <n-button @click="handleRefresh" :loading="loading">
             <template #icon>
@@ -10,8 +10,7 @@
             刷新
           </n-button>
         </n-space>
-      </template>
-    </n-page-header>
+    </header>
 
     <div class="graph-container">
       <CharacterRelationGraph
@@ -24,10 +23,13 @@
 </template>
 
 <script setup lang="ts">
+import { Back, Network } from '@/components/icons'
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NPageHeader, NButton, NSpace, NIcon } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
+import {
+  Refresh as RefreshOutline,
+} from '@/components/icons'
 import CharacterRelationGraph from '../components/graphs/CharacterRelationGraph.vue'
 
 const route = useRoute()

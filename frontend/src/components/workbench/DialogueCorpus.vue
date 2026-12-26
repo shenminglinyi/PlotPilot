@@ -2,8 +2,8 @@
   <div class="dialogue-corpus">
     <div class="corpus-header">
       <div class="corpus-header-titles">
-        <n-text strong style="font-size: 14px">对白语料</n-text>
-        <n-text depth="3" style="font-size: 11px">正文自动抽取，用于声线对照</n-text>
+        <n-text strong style="font-size: var(--font-size-body)">对白语料</n-text>
+        <n-text depth="3" class="pp-text-caption">正文自动抽取，用于声线对照</n-text>
       </div>
       <n-button size="small" :loading="loading" @click="load">刷新</n-button>
     </div>
@@ -73,7 +73,7 @@
 
       <!-- 底部统计 -->
       <div v-if="result && result.total_count > 0" class="corpus-footer">
-        <n-text depth="3" style="font-size: 11px">
+        <n-text depth="3" class="pp-text-caption">
           {{ filteredDialogues.length }} / {{ result.total_count }} 条对话
         </n-text>
       </div>
@@ -296,8 +296,8 @@ defineExpose({
 }
 
 .dialogue-content {
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   display: block;
 }
 

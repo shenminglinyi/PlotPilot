@@ -23,6 +23,15 @@ pub fn get_backend_port(manager: State<'_, Mutex<BackendManager>>) -> Result<u16
     Ok(mgr.get_port())
 }
 
+/// 只在子进程已退出时补启动。与更新用的 restart_backend 不同，重连不终止存活的进程。
+#[tauri::command]
+pub async fn ensure_backend_started(
+    manager: State<'_, Mutex<BackendManager>>,
+) -> Result<u16, String> {
+    let mut mgr = manager.lock().map_err(|e| e.to_string())?;
+    mgr.ensure_started()
+}
+
 /// 获取后端运行状态
 #[tauri::command]
 pub fn get_backend_status(

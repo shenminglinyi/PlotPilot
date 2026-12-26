@@ -1,10 +1,21 @@
 <template>
   <div class="autopilot-panel">
-    <section class="ap-hero" aria-label="运行状态">
+    <div v-if="status && !isRunning && !needsReview && !needsRecovery" class="ap-launch">
+      <div>
+        <strong>{{ chapterCount ? '继续撰写' : '从第一章开始' }}</strong>
+        <p>确认目标章节、每章字数和审阅方式后启动。可先在「剧情检查」里完善叙事契约。</p>
+      </div>
+      <n-button type="primary" :loading="toggling" @click="openStartModal">
+        <template #icon><PpHelm /></template>配置并启动托管
+      </n-button>
+    </div>
+    <n-alert v-if="statusPollDisabled" type="warning">未找到这本作品的托管状态，请返回书架重新打开。</n-alert>
+    <n-spin v-else-if="!status && !statusConnectivityFailures" size="small" />
+    <section v-if="status" class="ap-hero" aria-label="运行状态">
       <div class="ap-hero__top">
         <div class="ap-hero__status">
           <span class="ap-dot" :class="dotClass" aria-hidden="true" />
-          <span class="ap-hero__eyebrow">守护进程</span>
+          <span class="ap-hero__eyebrow">托管状态</span>
           <span class="ap-stage-tag" :class="stageTagClass">
             <template v-if="stageTransitioning">
               <span class="skeleton-inline skeleton-pulse" />
@@ -62,15 +73,15 @@
     </section>
 
     <n-alert
-      v-if="statusConnectivityFailures >= 2 && !statusPollDisabled"
+      v-if="statusConnectivityFailures > 0 && !statusPollDisabled"
       type="warning"
       :show-icon="true"
       class="ap-inline-alert"
     >
-      无法连接写作后端。已自动拉长轮询间隔，请确认桌面后端或开发 API 已启动后再试。
+      暂时无法连接写作服务，正在重试。<n-button text @click="workspace.openMonitor">查看原因</n-button>
     </n-alert>
 
-    <section v-if="status" class="ap-kpi-grid" aria-label="关键指标">
+    <section v-if="status && (chapterCount || isRunning)" class="ap-kpi-grid" aria-label="关键指标">
       <article class="ap-kpi">
         <span class="ap-kpi__label">完稿 / 书稿 / 目标</span>
         <span class="ap-kpi__value">
@@ -175,9 +186,11 @@
         <p v-else>
           已连续失败 <strong>{{ status?.consecutive_error_count || 0 }}</strong> 次（达到 3 次会挂起）。
         </p>
-        <p class="recovery-sub">
-          全局 LLM 熔断在守护进程内，无法在此直接展示。下方按钮与「监控大盘 → 熔断保护 → 重置」相同。
-        </p>
+        <p class="recovery-sub">请先检查运行日志，排除故障后再恢复托管。</p>
+        <n-button size="small" @click="workspace.openMonitor">查看原因</n-button>
+        <n-button v-if="!isRunning" type="error" size="small" :loading="toggling" @click="forceStopFromError">
+          <PpStop /> 强制停止
+        </n-button>
         <n-button
           size="small"
           type="primary"
@@ -233,28 +246,14 @@
       :uncommitted-preview="hasUncommittedPreview"
     />
 
-    <!-- 操作按钮 -->
-    <n-space justify="end" size="small">
-      <n-button v-if="canResumeReview" type="warning" ghost size="small" :loading="toggling" @click="resume">
-        再次确认 · 继续
-      </n-button>
-      <n-button v-if="!isRunning && !needsReview && !needsRecovery" type="primary" size="small" :loading="toggling" @click="openStartModal">
-        🚀 启动全托管
-      </n-button>
-      <n-button v-if="isRunning" type="error" ghost size="small" :loading="toggling" @click="stop">
-        ⏹ 停止
-      </n-button>
-      <!-- 🔥 error 状态下显示强制停止按钮（解除挂起 + 停止） -->
-      <n-button v-if="needsRecovery && !isRunning" type="error" size="small" :loading="toggling" @click="forceStopFromError">
-        ⏹ 强制停止
-      </n-button>
-    </n-space>
-
     <!-- 启动配置弹窗 -->
-    <n-modal v-model:show="showStartModal" title="启动全托管" preset="dialog" positive-text="启动" @positive-click="start">
+    <n-modal v-model:show="showStartModal" title="配置托管" preset="dialog" positive-text="启动" negative-text="取消" :loading="toggling" :positive-button-props="{ disabled: checkingModel }" @positive-click="start">
       <n-space vertical :size="12" style="width: 100%">
-        <n-alert type="success" :show-icon="true" style="font-size: 12px">
-          <strong>自动托管</strong>：守护进程已在后端自动启动，配置好参数后点击"启动"即可开始自动写作。
+        <n-alert :type="runtime?.using_mock || (!checkingModel && !runtime?.model) ? 'warning' : 'info'">
+          <template v-if="checkingModel">正在检查模型配置…</template>
+          <template v-else-if="runtime?.using_mock">当前使用模拟模型。要生成真实正文，请先到「AI 工具 → AI 控制台」配置可用模型。</template>
+          <template v-else-if="runtime?.model">当前模型 {{ runtime.model }}</template>
+          <template v-else>未能确认当前模型，请检查 AI 控制台。</template>
         </n-alert>
         <n-form>
           <n-form-item label="目标章数">
@@ -295,13 +294,13 @@
                 <template #checked>开启</template>
                 <template #unchecked>关闭</template>
               </n-switch>
-              <n-text depth="3" style="font-size: 12px">
+              <n-text depth="3" class="pp-text-caption">
                 跳过所有人工审阅
               </n-text>
             </n-space>
           </n-form-item>
 
-          <n-alert type="info" :show-icon="false" style="font-size: 11px; margin-top: -8px">
+          <n-alert type="info" :show-icon="false" style="font-size: var(--font-size-caption); margin-top: -8px">
             <template v-if="startConfig.auto_approve_mode">
               <strong>全自动模式已开启</strong>：系统将跳过所有审阅环节，自动运行直到写完。
             </template>
@@ -316,6 +315,7 @@
 </template>
 
 <script setup>
+import { Helm as PpHelm, Stop as PpStop } from '@/components/icons'
 import { ref, computed, onUnmounted, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import AutopilotWritingStream from './AutopilotWritingStream.vue'
@@ -334,7 +334,12 @@ import { useAIInvocationStore } from '../../stores/aiInvocationStore'
 import { featureFlags } from '../../config/features'
 import { runtimePerformance } from '../../config/performance'
 
+import { llmControlApi } from '@/api/llmControl'
+import { useAutopilotWorkspaceStore } from '@/stores/autopilotWorkspaceStore'
+
+const workspace = useAutopilotWorkspaceStore()
 const props = defineProps({
+  chapterCount: Number,
   novelId: String,
   renderLivePreview: { type: Boolean, default: true },
 })
@@ -355,6 +360,21 @@ const toggling = ref(false)
 const aiPanelOpening = ref(false)
 const planExpanded = ref(false)
 const showStartModal = ref(false)
+const runtime = ref(null)
+const checkingModel = ref(false)
+
+async function checkModel() {
+  runtime.value = null
+  checkingModel.value = true
+  try {
+    const panel = await llmControlApi.getPanel()
+    runtime.value = panel.runtime
+  } catch {
+    message.warning('未能读取模型配置，请在 AI 工具中检查连接')
+  } finally {
+    checkingModel.value = false
+  }
+}
 const startConfig = ref({
   target_chapters: 100,
   target_words_per_chapter: 2500,
@@ -362,7 +382,7 @@ const startConfig = ref({
   auto_approve_mode: true
 })
 
-// 🔧 新增：SSE 连接状态
+// 新增：SSE 连接状态
 const sseConnected = ref(false)
 const sseReconnecting = ref(false)
 let chapterStreamCtrl = null
@@ -407,7 +427,7 @@ function emitChapterChunkThrottled(payload, immediate = false) {
   chapterChunkEmitTimer = setTimeout(flushChapterChunkEmit, CHAPTER_CHUNK_EMIT_INTERVAL_MS)
 }
 
-// 🔥 新增：操作节流保护——防止用户快速连续点击导致请求堆积
+// 新增：操作节流保护——防止用户快速连续点击导致请求堆积
 // toggling 为 true 时按钮已禁用，但需要额外保护异步操作的竞态
 let lastToggleTime = 0
 const TOGGLE_THROTTLE_MS = panelPerformance.toggleThrottleMs
@@ -501,7 +521,7 @@ const activeInvocationLabel = computed(() => {
   const node = status.value?.active_invocation_node_key || ''
   return node ? `${op} / ${node}` : op
 })
-// 🔥 只有运行中且阶段为 writing 时才是真正的"撰写中"
+// 只有运行中且阶段为 writing 时才是真正的"撰写中"
 const isWriting = computed(() =>
   status.value?.autopilot_status === 'running' && status.value?.current_stage === 'writing'
 )
@@ -561,16 +581,16 @@ const needsRecovery = computed(
     status.value?.autopilot_status === 'error' ||
     (status.value?.consecutive_error_count || 0) >= 3
 )
-// 🔥 守护进程存活状态判断
+// 守护进程存活状态判断
 // 核心原则：如果 /status 接口成功返回了共享内存数据（_from_shared_memory），
 // 说明守护进程在运行（否则共享内存不会有数据），不应该仅靠心跳误判。
 // 心跳丢失只应在"完全没有共享内存数据"时才触发降级显示。
 const daemonAlive = computed(() => {
-  // 🔥 如果返回了共享内存实时数据，说明守护进程一定在运行
+  // 如果返回了共享内存实时数据，说明守护进程一定在运行
   // （共享内存是守护进程写入的，有数据 = 守护进程在工作）
   if (status.value?._from_shared_memory) return true
 
-  // 🔥 如果 API 返回了降级状态（DB忙），但有守护进程心跳，说明后端仍在工作
+  // 如果 API 返回了降级状态（DB忙），但有守护进程心跳，说明后端仍在工作
   // 只是 DB 暂时无法读取统计信息，不应显示"后端处理中"
   if (status.value?._degraded && status.value?.daemon_alive) return true
 
@@ -580,7 +600,7 @@ const daemonAlive = computed(() => {
     const age = (Date.now() / 1000) - status.value.daemon_heartbeat_at
     return age < HEARTBEAT_GRACE_SECONDS
   }
-  // 🔥 如果 autopilot_status=running 但没有心跳也没有共享内存，
+  // 如果 autopilot_status=running 但没有心跳也没有共享内存，
   // 可能是首次轮询或守护进程正在启动中，给更长的宽容期
   if (status.value?.autopilot_status === 'running') return true
   return false
@@ -599,7 +619,7 @@ const planTotalWordsHint = computed(() => {
 
 const progressPct = computed(() => {
   const s = status.value
-  if (!s) return 0
+  if (!s || (!props.chapterCount && !isRunning.value)) return 0
   const target = Number(s.target_chapters || 0)
   const completed = Number(s.completed_chapters || 0)
   const manuscript = Number(s.manuscript_chapters ?? completed)
@@ -650,7 +670,7 @@ const stagePresentation = computed(() =>
 
 const stageLabel = computed(() => stagePresentation.value.text)
 
-// 🔥 阶段变更过渡态：检测 current_stage 变化时显示骨架 loading
+// 阶段变更过渡态：检测 current_stage 变化时显示骨架 loading
 const prevStage = ref(null)
 const stageTransitioning = ref(false)
 let stageTransitionTimer = null
@@ -746,19 +766,19 @@ const substepBadgeClass = computed(() => {
 
 const tensionLabel = computed(() => {
   // 张力值范围是 0-100，转换为 0-10 显示
-  const rawT = status.value?.last_chapter_tension || 0
-  if (rawT < 0) return `⏳ 未评估`
+  const rawT = status.value?.last_chapter_tension ?? -1
+  if (!props.chapterCount || rawT < 0) return '未评估'
   const t = Math.round(rawT / 10) // 0-100 转 0-10
-  if (t >= 8) return `🔥 高潮 (${t}/10)`
-  if (t >= 6) return `⚡ 冲突 (${t}/10)`
-  if (t >= 4) return `🌊 暗流 (${t}/10)`
-  return `💤 平缓 (${t}/10)`
+  if (t >= 8) return `高潮 (${t}/10)`
+  if (t >= 6) return `冲突 (${t}/10)`
+  if (t >= 4) return `暗流 (${t}/10)`
+  return `平缓 (${t}/10)`
 })
 
 const tensionColor = computed(() => {
   // 张力值范围是 0-100，转换为 0-10 判断
-  const rawT = status.value?.last_chapter_tension || 0
-  if (rawT < 0) return '#999'
+  const rawT = status.value?.last_chapter_tension ?? -1
+  if (!props.chapterCount || rawT < 0) return 'var(--app-text-muted)'
   const t = Math.round(rawT / 10)
   return t >= 8 ? '#d03050' : t >= 6 ? '#f0a020' : t >= 4 ? '#18a058' : '#36ad6a'
 })
@@ -772,14 +792,14 @@ function formatWords(n) {
 // 后端 /status 已改为纯共享内存读取；超时由运行性能配置统一管理。
 const STATUS_FETCH_TIMEOUT_MS = panelPerformance.statusFetchTimeoutMs
 
-// 🔥 新增：请求去重——如果上一次 fetchStatus 还没返回，不重复发起
+// 新增：请求去重——如果上一次 fetchStatus 还没返回，不重复发起
 let statusFetchInFlight = false
 let lastOpenedInvocationSessionId = ''
 let openingInvocationSessionId = ''
 
-async function fetchStatus() {
+async function fetchStatus(force = false) {
   // 请求去重：上一次还在飞就不重复发
-  if (statusFetchInFlight) return
+  if (statusFetchInFlight && !force) return
 
   statusFetchSeq += 1
   const seq = statusFetchSeq
@@ -794,13 +814,14 @@ async function fetchStatus() {
       signal: ac.signal,
       timeoutMs: STATUS_FETCH_TIMEOUT_MS,
     })
+    if (seq !== statusFetchSeq) return
     statusConnectivityFailures.value = 0
     reconcilePipelineRun(body)
     status.value = body
     emit('status-change', body)
     maybeOpenActiveInvocation(body)
 
-    // 🔍 调试：审计阶段进度日志
+    // 调试：审计阶段进度日志
     if (body.current_stage === 'auditing') {
       console.log(
         '[AutopilotPanel] 审计进度:',
@@ -839,8 +860,10 @@ async function fetchStatus() {
       console.error('[AutopilotPanel] fetchStatus error:', err)
     }
   } finally {
-    statusFetchInFlight = false
-    maybeRestartStatusPollTimer()
+    if (seq === statusFetchSeq) {
+      statusFetchInFlight = false
+      maybeRestartStatusPollTimer()
+    }
   }
 }
 
@@ -1013,7 +1036,7 @@ function startChapterStream() {
       }
       reconnectAttempts = 0  // 重置重连计数
       emit('chapter-start', num)
-      // 🔥 新章节开始写时刷新侧栏，让结构树/章节列表同步（规划后首次写作尤其需要）
+      // 新章节开始写时刷新侧栏，让结构树/章节列表同步（规划后首次写作尤其需要）
       emit('desk-refresh')
     },
     onChapterChunk: (payload) => {
@@ -1046,14 +1069,14 @@ function startChapterStream() {
       if (session !== chapterStreamSession) return
       reconnectAttempts = 0
       void fetchStatus()
-      // 🔥 全书完成/停止时刷新章节列表，确保侧栏「已收稿」状态同步
+      // 全书完成/停止时刷新章节列表，确保侧栏「已收稿」状态同步
       emit('desk-refresh')
     },
     onPausedForReview: () => {
       if (session !== chapterStreamSession) return
       reconnectAttempts = 0
       void fetchStatus()
-      // 🔥 进入待审阅时刷新章节列表和结构树
+      // 进入待审阅时刷新章节列表和结构树
       emit('desk-refresh')
     },
     onConnected: () => {
@@ -1124,7 +1147,7 @@ function stopChapterStream() {
   sseReconnecting.value = false
 }
 
-// 🔧 优化：自适应状态轮询 + SSE 协同
+// 优化：自适应状态轮询 + SSE 协同
 // 策略：
 // - SSE 已连接时：降频兜底（SSE 已实时驱动刷新，轮询仅防断连漏检）
 // - SSE 未连接但运行中：较高频补偿 SSE 缺失
@@ -1169,7 +1192,7 @@ watch(
   { immediate: true }
 )
 
-// 🔥 SSE 连接状态变化时仅调整轮询间隔，不重新管理 SSE 连接（避免与 onDisconnected 双重重连）
+// SSE 连接状态变化时仅调整轮询间隔，不重新管理 SSE 连接（避免与 onDisconnected 双重重连）
 watch(
   () => sseConnected.value,
   () => {
@@ -1201,124 +1224,59 @@ function openStartModal() {
   startConfig.value = {
     target_chapters: target,
     target_words_per_chapter: wpc,
-    max_auto_chapters: target + 20,
+    max_auto_chapters: Math.min(9999, target + 20),
     auto_approve_mode: autoApprove
   }
   showStartModal.value = true
+  void checkModel()
 }
 
 function updateProtectionLimit() {
   const target = startConfig.value.target_chapters
   if (startConfig.value.max_auto_chapters < target + 20) {
-    startConfig.value.max_auto_chapters = target + 20
+    startConfig.value.max_auto_chapters = Math.min(9999, target + 20)
   }
 }
 
 async function start() {
-  if (isToggleThrottled()) return
+  if (toggling.value || checkingModel.value || isRunning.value) return false
+  const { target_chapters, target_words_per_chapter, max_auto_chapters, auto_approve_mode } = startConfig.value
+  if (!target_chapters || !target_words_per_chapter || !max_auto_chapters || max_auto_chapters < target_chapters) {
+    message.warning('请填写目标章数、字数和不小于目标章数的保护上限')
+    return false
+  }
   toggling.value = true
   try {
-    const newTarget = startConfig.value.target_chapters
-    const newWpc = startConfig.value.target_words_per_chapter
-    const currentAutoApprove = status.value?.auto_approve_mode ?? false
-    const newAutoApprove = startConfig.value.auto_approve_mode
+    // 先确认审阅方式写入成功，避免托管按上次的全自动设置启动。
+    if ((status.value?.auto_approve_mode ?? false) !== auto_approve_mode) {
+      await novelApi.updateAutoApproveMode(props.novelId, auto_approve_mode)
+    }
+    await autopilotApi.start(props.novelId, { max_auto_chapters, target_chapters, target_words_per_chapter })
     activePreviewRunId = ''
     resetWritingPreview()
-
-    // 🔥 乐观更新：立即更新本地状态，用户无需等待后端响应
-    const prevStatus = status.value
-    const preserveReviewGate = prevStatus?.current_stage === 'paused_for_review'
-    status.value = {
-      ...status.value,
-      autopilot_status: 'running',
-      current_stage: prevStatus?.current_stage || 'macro_planning',
-      target_chapters: newTarget,
-      target_words_per_chapter: newWpc,
-      auto_approve_mode: newAutoApprove,
-      consecutive_error_count: 0,
-      needs_review: preserveReviewGate ? true : false,
-      requires_ai_review: preserveReviewGate ? prevStatus?.requires_ai_review : false,
-      review_gate: preserveReviewGate ? prevStatus?.review_gate : null,
-      has_active_invocation: preserveReviewGate ? prevStatus?.has_active_invocation : false,
-      active_invocation_session_id: preserveReviewGate ? prevStatus?.active_invocation_session_id : '',
-      active_invocation_status: preserveReviewGate ? prevStatus?.active_invocation_status : '',
-      active_pipeline_step: '',
-      active_pipeline_run_id: '',
-    }
-    emit('status-change', status.value)
     reconnectAttempts = 0
-    message.success('自动驾驶已启动')
-
-    // 目标章数 / 每章字数改由 POST .../start 与 RUNNING 原子落库（避免与 PUT /novels 并行竞态导致仍用默认字数）
-
-    // 并行发送所有请求
-    const requests = []
-
-    if (currentAutoApprove !== newAutoApprove) {
-      requests.push(
-        novelApi.updateAutoApproveMode(props.novelId, newAutoApprove).catch(err => {
-          console.warn('[AutopilotPanel] 更新自动审阅模式失败:', err)
-        })
-      )
-    }
-
-    requests.push(
-      autopilotApi.start(props.novelId, {
-        max_auto_chapters: startConfig.value.max_auto_chapters,
-        target_chapters: newTarget,
-        target_words_per_chapter: newWpc,
-      }).catch(err => {
-        console.warn('[AutopilotPanel] 启动请求失败:', err)
-        // 网络错误或接口错误时回滚
-        status.value = prevStatus
-        emit('status-change', prevStatus)
-        message.error('启动请求失败，请重试')
-      })
-    )
-
-    // 🔥 不 await 所有请求完成，用户已经看到"已启动"的反馈
-    // 后续 fetchStatus 轮询会自动校准状态
-    Promise.allSettled(requests).then(() => {
-      void fetchStatus()  // 请求全部结束后拉一次真实状态
-    })
+    message.success('已提交托管任务')
+    return true
+  } catch {
+    message.error('未能确认启动结果，请检查运行详情和托管状态')
+    return false
   } finally {
+    await fetchStatus(true)
     toggling.value = false
   }
 }
 
 async function stop() {
-  if (isToggleThrottled()) return
-  // 🔥 乐观更新：立即更新本地状态，用户无需等待后端响应
-  const prevStatus = status.value
-  status.value = {
-    ...status.value,
-    autopilot_status: 'stopped',
-    needs_review: false,
-    requires_ai_review: false,
-    review_gate: null,
-  }
-  emit('status-change', status.value)
-  message.info('已停止')
+  if (toggling.value || !isRunning.value) return
   toggling.value = true
-
   try {
-    // 先关闭 SSE 连接，避免阻塞
+    await autopilotApi.stop(props.novelId, panelPerformance.stopRequestTimeoutMs)
     stopChapterStream()
-    // 发送停止请求（带超时）
-    try {
-      await autopilotApi.stop(props.novelId, panelPerformance.stopRequestTimeoutMs)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'AbortError') {
-        message.warning('停止请求超时，但后台可能已处理')
-      } else {
-        // 🔥 网络错误时回滚乐观更新
-        status.value = prevStatus
-        emit('status-change', prevStatus)
-        throw e
-      }
-    }
-    void fetchStatus()
+    message.info('停止请求已确认')
+  } catch {
+    message.warning('未能确认停止结果，正在重新读取托管状态')
   } finally {
+    await fetchStatus(true)
     toggling.value = false
   }
 }
@@ -1359,7 +1317,7 @@ async function resume() {
 }
 
 async function clearCircuitBreaker() {
-  // 🔥 乐观更新：立即清零失败计数
+  // 乐观更新：立即清零失败计数
   const prevStatus = status.value
   status.value = {
     ...status.value,
@@ -1384,7 +1342,7 @@ async function clearCircuitBreaker() {
 
 async function forceStopFromError() {
   if (isToggleThrottled()) return
-  // 🔥 乐观更新：立即设置停止状态
+  // 乐观更新：立即设置停止状态
   const prevStatus = status.value
   status.value = {
     ...status.value,
@@ -1420,7 +1378,7 @@ onUnmounted(() => {
   statusPollDisposed = true
   flushChapterChunkEmit()
   statusFetchSeq += 1
-  statusFetchInFlight = false  // 🔥 重置请求去重标志
+  statusFetchInFlight = false  // 重置请求去重标志
   clearStageTransitionTimer()
   if (statusLastAbort) {
     statusLastAbort.abort()
@@ -1429,9 +1387,24 @@ onUnmounted(() => {
   clearStatusPoll()
   stopChapterStream()
 })
+defineExpose({ stop, isRunning, toggling })
 </script>
 
 <style scoped>
+.ap-launch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+}
+.ap-launch strong { font-size: var(--font-size-title); color: var(--app-text-primary); }
+.ap-launch p { margin: 6px 0 0; color: var(--app-text-secondary); line-height: var(--line-height-body); }
+
 .autopilot-panel {
   --ap-accent: var(--color-success, #22c55e);
   --ap-card-bg: var(--app-surface-raised, var(--app-surface));
@@ -1478,9 +1451,9 @@ onUnmounted(() => {
 }
 
 .ap-hero__eyebrow {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--app-text-muted);
 }
@@ -1492,12 +1465,12 @@ onUnmounted(() => {
 
 .ap-hero__pct-value {
   display: block;
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-single);
   font-variant-numeric: tabular-nums;
   color: var(--app-text-primary);
-  letter-spacing: -0.03em;
+  letter-spacing: var(--tracking-title);
 }
 
 .ap-hero__pct.is-active .ap-hero__pct-value {
@@ -1505,7 +1478,7 @@ onUnmounted(() => {
 }
 
 .ap-hero__pct-label {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-top: 2px;
 }
@@ -1516,14 +1489,14 @@ onUnmounted(() => {
 
 .ap-hero__plan-line {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
 }
 
 .ap-hero__plan-line strong {
   color: var(--app-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .ap-hero__plan-toggle {
@@ -1534,8 +1507,8 @@ onUnmounted(() => {
 .ap-plan-detail {
   margin: 0;
   padding: 10px 12px;
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
   background: color-mix(in srgb, var(--app-text-primary) 3%, transparent);
   border-radius: var(--app-radius-sm, 8px);
@@ -1543,7 +1516,7 @@ onUnmounted(() => {
 }
 
 .ap-inline-alert {
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .ap-inline-alert :deep(.n-alert-body) {
@@ -1600,10 +1573,10 @@ onUnmounted(() => {
 }
 
 .ap-stage-tag {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   padding: 4px 11px;
   border-radius: 999px;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   border: 1px solid transparent;
 }
 
@@ -1684,8 +1657,8 @@ onUnmounted(() => {
 }
 
 .ap-sse-pill {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--app-border);
@@ -1726,25 +1699,25 @@ onUnmounted(() => {
 }
 
 .ap-kpi__label {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--app-text-muted);
 }
 
 .ap-kpi__value {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
 }
 
 .ap-kpi__value--wrap {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
 }
 
 .ap-kpi--location {
@@ -1755,20 +1728,20 @@ onUnmounted(() => {
 .ap-kpi__sep {
   margin: 0 2px;
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .ap-kpi__act {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-secondary);
 }
 
 .ap-kpi__muted {
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .ap-location {
@@ -1786,9 +1759,9 @@ onUnmounted(() => {
   border: 1px solid color-mix(in srgb, var(--color-primary, #2563eb) 18%, var(--app-border));
   background: color-mix(in srgb, var(--color-primary, #2563eb) 7%, transparent);
   color: var(--app-text-secondary);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1796,9 +1769,9 @@ onUnmounted(() => {
   min-width: 0;
   max-width: 100%;
   color: var(--app-text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1819,9 +1792,9 @@ onUnmounted(() => {
   border-radius: 6px;
   background: color-mix(in srgb, var(--app-text-muted) 8%, transparent);
   color: var(--app-text-muted);
-  font-size: 10.5px;
-  font-weight: 650;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1842,9 +1815,9 @@ onUnmounted(() => {
 
 .ap-narrative__label {
   display: block;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--app-text-muted);
   margin-bottom: 6px;
@@ -1852,20 +1825,19 @@ onUnmounted(() => {
 
 .ap-narrative__title {
   display: block;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   margin-bottom: 4px;
 }
 
 .ap-narrative__body {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
 }
 
 .ap-narrative__body--muted {
-  font-style: italic;
   color: var(--app-text-muted);
 }
 
@@ -1885,9 +1857,9 @@ onUnmounted(() => {
 }
 
 .ap-telemetry__title {
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.06em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--app-text-muted);
 }
@@ -1911,14 +1883,14 @@ onUnmounted(() => {
 }
 
 .ap-telemetry__key {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .ap-telemetry__val {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   font-variant-numeric: tabular-nums;
   justify-self: end;
@@ -1927,7 +1899,7 @@ onUnmounted(() => {
 .ap-telemetry__val--focus {
   justify-self: start;
   grid-column: 2;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-secondary);
   word-break: break-word;
 }
@@ -1958,8 +1930,8 @@ onUnmounted(() => {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   background: var(--color-brand-light);
   color: var(--color-brand);
 }
@@ -1992,12 +1964,12 @@ onUnmounted(() => {
 }
 
 .pct-tag {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--color-success-dim);
   color: var(--color-success);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   margin-left: 4px;
 }
 
@@ -2012,7 +1984,7 @@ onUnmounted(() => {
 
 @media (max-width: 520px) {
   .ap-hero__pct-value {
-    font-size: 22px;
+    font-size: var(--font-size-page);
   }
 }
 
@@ -2025,7 +1997,7 @@ onUnmounted(() => {
 }
 
 .ap-review-alert span {
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
   min-width: 0;
 }
 
@@ -2033,8 +2005,8 @@ onUnmounted(() => {
   flex: 0 0 auto;
 }
 
-.recovery-hint p { margin: 0 0 6px; line-height: 1.5; }
-.recovery-sub { font-size: 11px; opacity: 0.95; margin-bottom: 8px !important; }
+.recovery-hint p { margin: 0 0 6px; line-height: var(--line-height-ui); }
+.recovery-sub { font-size: var(--font-size-label); opacity: 0.95; margin-bottom: 8px !important; }
 
 @media (max-width: 640px) {
   .ap-review-alert {

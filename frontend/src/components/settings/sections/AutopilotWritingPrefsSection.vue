@@ -348,23 +348,23 @@ watch(
 
 .prefs-title {
   margin: 0 0 0.375rem;
-  font-size: var(--font-size-xl);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   color: var(--app-text-primary, #0f172a);
 }
 
 .prefs-sub {
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary, #64748b);
   max-width: 520px;
 }
 
 .book-tag {
   flex-shrink: 0;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   border-radius: 999px;
   background: var(--app-surface-muted, rgba(148, 163, 184, 0.18)) !important;
 }
@@ -395,14 +395,14 @@ watch(
 }
 
 .card-title {
-  font-size: calc(var(--font-size-base) * 1.06);
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #0f172a);
 }
 
 .card-caption {
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-ui);
   max-width: 640px;
 }
 
@@ -432,23 +432,23 @@ watch(
 
 .row-title {
   display: block;
-  font-size: var(--font-size-base);
-  font-weight: 500;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary, #1e293b);
   margin-bottom: 0.25rem;
 }
 
 .row-hint {
-  font-size: var(--font-size-xs);
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   display: block;
   max-width: 460px;
 }
 
 .row-title.solo-title {
   margin-bottom: 0;
-  font-size: var(--font-size-base);
-  font-weight: 500;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary, #1e293b);
 }
 
@@ -459,14 +459,14 @@ watch(
 }
 
 .field-label {
-  font-size: var(--font-size-sm);
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary, #334155);
 }
 
 .field-sublabel {
-  font-size: calc(var(--font-size-xs) * 0.92);
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   margin-bottom: 0.25rem;
 }
 
@@ -478,7 +478,7 @@ watch(
 .conductor-error {
   display: block;
   margin-top: 0.75rem;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
 }
 
 .actions {
@@ -499,22 +499,22 @@ watch(
 }
 
 .empty-title {
-  font-size: calc(var(--font-size-base) * 1.06);
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   margin-bottom: 0.5rem;
   color: var(--app-text-primary, #0f172a);
 }
 
 .empty-desc {
   margin: 0;
-  font-size: var(--font-size-sm);
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary, #64748b);
 }
 
 .mono {
-  font-size: var(--font-size-xs);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  font-size: var(--font-size-caption);
+  font-family: var(--font-mono);
   padding: 0 5px;
   border-radius: 4px;
   background: var(--app-surface-muted, rgba(148, 163, 184, 0.15));

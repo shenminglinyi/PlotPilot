@@ -27,7 +27,7 @@
       <n-spin :show="metaLoading">
         <n-card v-if="slug" size="small" :bordered="true" class="status-card">
           <template #header>
-            <span class="card-title">📊 正文结构</span>
+            <span class="card-title"><PpPlot /> 正文结构</span>
           </template>
           <n-empty v-if="!chapterStructure && !metaLoading" description="暂无结构分析" size="small" />
           <div v-else-if="chapterStructure" class="structure-grid">
@@ -56,7 +56,7 @@
       <!-- 自动审阅（AI 章末管线） -->
       <n-card v-if="autopilotChapterReview" size="small" :bordered="true" class="status-card">
         <template #header>
-          <span class="card-title">🤖 自动审阅</span>
+          <span class="card-title">自动审阅</span>
         </template>
         <n-alert
           v-if="chapter && chapter.number !== autopilotChapterReview.chapter_number"
@@ -98,7 +98,7 @@
                 <div class="aftermath-step__body">
                   <div class="aftermath-step__label-row">
                     <span class="aftermath-step__label">{{ step.label }}</span>
-                    <span v-if="step.state === 'done'" class="aftermath-step__ok">✓</span>
+                    <span v-if="step.state === 'done'" class="aftermath-step__ok"><PpCheck /></span>
                     <span v-else-if="step.state === 'fail'" class="aftermath-step__fail">!</span>
                   </div>
                   <span class="aftermath-step__detail">{{ step.detail }}</span>
@@ -115,7 +115,7 @@
               <n-text v-if="autopilotChapterReview.similarity_score != null">
                 {{ Number(autopilotChapterReview.similarity_score).toFixed(3) }}
               </n-text>
-              <n-text v-else depth="3" style="font-size: 12px">
+              <n-text v-else depth="3" class="pp-text-caption">
                 指纹不足（需 ≥10 样本）
               </n-text>
             </div>
@@ -127,7 +127,7 @@
                 size="small"
                 round
               >
-                {{ autopilotChapterReview.drift_alert ? '⚠ 告警' : '✓ 正常' }}
+                {{ autopilotChapterReview.drift_alert ? '告警' : '正常' }}
               </n-tag>
               <n-tag v-else type="default" size="small" round>待采样</n-tag>
             </div>
@@ -163,7 +163,7 @@
               >
                 {{ issue.message }}
               </n-alert>
-              <n-text v-if="autopilotChapterReview.issues.length > 3" depth="3" style="font-size: 11px">
+              <n-text v-if="autopilotChapterReview.issues.length > 3" depth="3" style="font-size: var(--font-size-caption)">
                 还有 {{ autopilotChapterReview.issues.length - 3 }} 条问题...
               </n-text>
             </n-space>
@@ -172,7 +172,7 @@
           <!-- 审阅时间 -->
           <div v-if="autopilotChapterReview.at" class="review-row">
             <n-text depth="3">审阅时间</n-text>
-            <n-text depth="3" style="font-size: 12px">{{ formatTime(autopilotChapterReview.at) }}</n-text>
+            <n-text depth="3" class="pp-text-caption">{{ formatTime(autopilotChapterReview.at) }}</n-text>
           </div>
         </n-space>
       </n-card>
@@ -242,6 +242,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck, Plot as PpPlot } from '@/components/icons'
 import { ref, watch, computed } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { GenerateChapterWorkflowResponse } from '../../api/workflow'
@@ -433,8 +434,8 @@ function onLocationClick(location: number) {
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 /* 章节头部 */
@@ -452,14 +453,14 @@ function onLocationClick(location: number) {
 }
 
 .chapter-number {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-2);
 }
 
 .chapter-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 
@@ -470,7 +471,7 @@ function onLocationClick(location: number) {
 }
 
 .word-count {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .review-row {
@@ -495,8 +496,8 @@ function onLocationClick(location: number) {
 }
 
 .structure-value {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 
@@ -514,7 +515,7 @@ function onLocationClick(location: number) {
 .section-label {
   display: block;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .section-head-row {
@@ -553,8 +554,8 @@ function onLocationClick(location: number) {
 }
 
 .tension-value {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   min-width: 40px;
   text-align: right;
 }
@@ -587,8 +588,8 @@ function onLocationClick(location: number) {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: var(--n-text-color-3);
   background: var(--n-color-modal);
   border: 1px solid var(--n-border-color);
@@ -612,24 +613,24 @@ function onLocationClick(location: number) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 
 .aftermath-step__detail {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   color: var(--n-text-color-3);
 }
 
 .aftermath-step__ok,
 .aftermath-step__fail {
   flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
 }
 
 .aftermath-step__ok {
@@ -680,12 +681,12 @@ function onLocationClick(location: number) {
 }
 
 .quality-item n-text:first-child {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   min-width: 50px;
 }
 
 /* 折叠面板 */
 .qc-collapse :deep(.n-collapse-item__header) {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 </style>

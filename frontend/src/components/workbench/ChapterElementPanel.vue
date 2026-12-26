@@ -12,7 +12,7 @@
         <n-card size="small" :bordered="true" class="ce-card-elements">
           <template #header>
             <div class="ce-card-header-row">
-              <span class="card-title">👥 人物 / 地点 / 道具</span>
+              <span class="card-title"><PpPeople /> 人物 / 地点 / 道具</span>
               <n-space :size="6">
                 <n-select
                   v-model:value="filterType"
@@ -28,13 +28,13 @@
             </div>
           </template>
           <template #header-extra>
-            <n-text depth="3" style="font-size: 11px">本章涉及的元素，来自叙事同步</n-text>
+            <n-text depth="3" class="pp-text-caption">本章涉及的元素，来自叙事同步</n-text>
           </template>
 
           <n-spin :show="loading">
             <n-space vertical :size="8">
               <n-space v-if="groupedCharacters.length" vertical :size="6">
-                <n-text strong class="ce-group-label">👤 人物</n-text>
+                <n-text strong class="ce-group-label"><PpProfile /> 人物</n-text>
                 <n-space vertical :size="4">
                   <div v-for="elem in groupedCharacters" :key="elem.id" class="ce-item-readonly">
                     <n-text class="ce-element-name">{{ getElementDisplayName(elem.element_id, 'character') }}</n-text>
@@ -42,7 +42,7 @@
                     <n-tag :type="getImportanceType(elem.importance)" size="tiny" round>
                       {{ importanceLabel(elem.importance) }}
                     </n-tag>
-                    <n-text v-if="elem.notes" depth="3" style="font-size: 12px; margin-left: 8px">
+                    <n-text v-if="elem.notes" depth="3" style="font-size: var(--font-size-caption); margin-left: 8px">
                       {{ elem.notes }}
                     </n-text>
                   </div>
@@ -50,7 +50,7 @@
               </n-space>
 
               <n-space v-if="groupedLocations.length" vertical :size="6">
-                <n-text strong class="ce-group-label">📍 地点</n-text>
+                <n-text strong class="ce-group-label"><PpMapPin /> 地点</n-text>
                 <n-space vertical :size="4">
                   <div v-for="elem in groupedLocations" :key="elem.id" class="ce-item-readonly">
                     <n-text class="ce-element-name">{{ getElementDisplayName(elem.element_id, 'location') }}</n-text>
@@ -58,7 +58,7 @@
                     <n-tag :type="getImportanceType(elem.importance)" size="tiny" round>
                       {{ importanceLabel(elem.importance) }}
                     </n-tag>
-                    <n-text v-if="elem.notes" depth="3" style="font-size: 12px; margin-left: 8px">
+                    <n-text v-if="elem.notes" depth="3" style="font-size: var(--font-size-caption); margin-left: 8px">
                       {{ elem.notes }}
                     </n-text>
                   </div>
@@ -66,7 +66,7 @@
               </n-space>
 
               <n-space v-if="groupedOther.length" vertical :size="6">
-                <n-text strong class="ce-group-label">📦 其他</n-text>
+                <n-text strong class="ce-group-label"><PpBox /> 其他</n-text>
                 <n-space vertical :size="4">
                   <div v-for="elem in groupedOther" :key="elem.id" class="ce-item-readonly">
                     <n-tag :type="elemTypeColor(elem.element_type)" size="tiny" round>
@@ -77,7 +77,7 @@
                     <n-tag :type="getImportanceType(elem.importance)" size="tiny" round>
                       {{ importanceLabel(elem.importance) }}
                     </n-tag>
-                    <n-text v-if="elem.notes" depth="3" style="font-size: 12px; margin-left: 8px">
+                    <n-text v-if="elem.notes" depth="3" style="font-size: var(--font-size-caption); margin-left: 8px">
                       {{ elem.notes }}
                     </n-text>
                   </div>
@@ -92,7 +92,7 @@
         <!-- 伏笔回收建议 -->
         <n-card size="small" :bordered="true">
           <template #header>
-            <span class="card-title">🔗 伏笔回收建议</span>
+            <span class="card-title"><PpThreadLoop /> 伏笔回收建议</span>
           </template>
           <ForeshadowChapterSuggestionsPanel
             :slug="slug"
@@ -104,71 +104,13 @@
           />
         </n-card>
 
-        <!-- AI 审阅与质检 -->
-        <n-card
-          v-if="lastWorkflowResult && qcChapterNumber != null"
-          size="small"
-          :bordered="true"
-        >
-          <template #header>
-            <span class="card-title">✨ AI 生成质检</span>
-          </template>
-          <n-space vertical :size="10">
-            <n-alert
-              v-if="currentChapterNumber !== qcChapterNumber"
-              type="info"
-              size="small"
-            >
-              为第 {{ qcChapterNumber }} 章质检结果
-            </n-alert>
-
-            <ConsistencyReportPanel
-              :report="lastWorkflowResult.consistency_report"
-              :token-count="lastWorkflowResult.token_count"
-              @location-click="onLocationClick"
-            />
-
-            <n-collapse
-              v-if="lastWorkflowResult.style_warnings && lastWorkflowResult.style_warnings.length > 0"
-              class="qc-collapse"
-            >
-              <n-collapse-item :title="`俗套句式 ${lastWorkflowResult.style_warnings.length} 处`" name="cliche">
-                <n-space vertical :size="6">
-                  <n-alert
-                    v-for="(w, i) in lastWorkflowResult.style_warnings"
-                    :key="i"
-                    :type="w.severity === 'warning' ? 'warning' : 'info'"
-                    :title="w.pattern"
-                    size="small"
-                  >
-                    「{{ w.text }}」
-                  </n-alert>
-                </n-space>
-              </n-collapse-item>
-            </n-collapse>
-
-            <n-collapse v-if="ghostAnnotationLines.length > 0" class="qc-collapse">
-              <n-collapse-item :title="`冲突批注 ${ghostAnnotationLines.length} 条`" name="ghost">
-                <n-space vertical :size="6">
-                  <n-alert
-                    v-for="(line, gi) in ghostAnnotationLines"
-                    :key="gi"
-                    type="warning"
-                    size="small"
-                  >
-                    {{ line }}
-                  </n-alert>
-                </n-space>
-              </n-collapse-item>
-            </n-collapse>
-          </n-space>
-        </n-card>
       </n-space>
     </n-scrollbar>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Box as PpBox, MapPin as PpMapPin, People as PpPeople, Profile as PpProfile, ThreadLoop as PpThreadLoop } from '@/components/icons'
 import { ref, watch, onMounted, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useDebouncedTask } from '../../composables/useDebouncedTask'
@@ -180,10 +122,7 @@ import type { ChapterElementDTO, ElementType } from '../../api/chapterElement'
 import { planningApi } from '../../api/planning'
 import type { StoryNode } from '../../api/planning'
 import { bibleApi, type CharacterDTO, type LocationDTO } from '../../api/bible'
-import type { GenerateChapterWorkflowResponse } from '../../api/workflow'
-import type { AutopilotChapterAudit } from './ChapterStatusPanel.vue'
 import ForeshadowChapterSuggestionsPanel from './ForeshadowChapterSuggestionsPanel.vue'
-import ConsistencyReportPanel from './ConsistencyReportPanel.vue'
 import {
   CHAPTER_ELEMENT_IMPORTANCE_OPTIONS,
   CHAPTER_ELEMENT_RELATION_TYPE_OPTIONS,
@@ -200,16 +139,10 @@ const props = withDefaults(
     slug: string
     currentChapterNumber?: number | null
     readOnly?: boolean
-    lastWorkflowResult?: GenerateChapterWorkflowResponse | null
-    qcChapterNumber?: number | null
-    autopilotChapterReview?: AutopilotChapterAudit | null
   }>(),
   {
     currentChapterNumber: null,
     readOnly: false,
-    lastWorkflowResult: null,
-    qcChapterNumber: null,
-    autopilotChapterReview: null,
   }
 )
 
@@ -256,29 +189,6 @@ const groupedLocations = computed(() =>
 const groupedOther = computed(() =>
   elements.value.filter(e => e.element_type !== 'character' && e.element_type !== 'location')
 )
-
-const ghostAnnotationLines = computed(() => {
-  const raw = props.lastWorkflowResult?.ghost_annotations
-  if (!raw || !Array.isArray(raw) || raw.length === 0) return []
-  const lines: string[] = []
-  for (const item of raw) {
-    if (item == null) continue
-    if (typeof item === 'string') {
-      lines.push(item)
-      continue
-    }
-    if (typeof item === 'object') {
-      const o = item as Record<string, unknown>
-      const msg =
-        (typeof o.message === 'string' && o.message) ||
-        (typeof o.summary === 'string' && o.summary) ||
-        (typeof o.text === 'string' && o.text) ||
-        JSON.stringify(o)
-      lines.push(msg)
-    }
-  }
-  return lines
-})
 
 function findChapterNode(nodes: StoryNode[], num: number): StoryNode | null {
   for (const node of nodes) {
@@ -338,10 +248,6 @@ async function loadBible() {
   }
 }
 
-function onLocationClick(location: number) {
-  message.info(`问题位置约在第 ${location} 字附近`)
-}
-
 watch(() => props.slug, async (slug) => {
   if (slug) {
     elements.value = []
@@ -396,14 +302,14 @@ onMounted(async () => {
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 /* 元素分组标签 */
 .ce-group-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 
@@ -432,14 +338,12 @@ onMounted(async () => {
 }
 
 .ce-element-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   color: var(--n-text-color-1);
   margin-right: 8px;
 }
 
 /* 质检折叠 */
-.qc-collapse :deep(.n-collapse-item__header) {
-  font-size: 12px;
-}
+
 </style>

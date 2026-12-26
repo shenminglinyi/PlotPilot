@@ -32,10 +32,18 @@ export interface TensionCurveResponse {
   stats: TensionCurveStats | null
 }
 
-export interface VoiceDriftApiItem {
-  drift_score?: number
-  status?: string
-  [key: string]: unknown
+export interface VoiceDriftReport {
+  novel_id: string
+  scores: Array<{
+    chapter_number: number
+    similarity_score: number
+    avg_sentence_length: number
+    sentence_count: number
+    computed_at: string
+  }>
+  drift_alert: boolean
+  alert_threshold: number
+  alert_consecutive: number
 }
 
 export const monitorApi = {
@@ -46,7 +54,7 @@ export const monitorApi = {
     ) as unknown as Promise<TensionCurveResponse>
   },
 
-  getVoiceDrift(novelId: string): Promise<VoiceDriftApiItem[]> {
-    return fetchJson<VoiceDriftApiItem[]>(apiRoutes.monitor.voiceDrift(novelId))
+  getVoiceDrift(novelId: string): Promise<VoiceDriftReport> {
+    return fetchJson<VoiceDriftReport>(apiRoutes.monitor.voiceDrift(novelId))
   },
 }

@@ -1,7 +1,7 @@
 <!-- 向导内：用 Bible 地点列表生成简易力导向图（无知识三元组时预览「地图系统」） -->
 <template>
   <div class="blgp">
-    <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 8px">
+    <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 8px">
       地点分布预览（按类型着色；线表示同属一书世界观下的关联占位，可在工作台「地点关系图」中编辑三元组后细化）
     </n-text>
     <div v-if="!locations.length" class="blgp-empty">

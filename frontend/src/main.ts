@@ -8,12 +8,13 @@ import installNaiveComponents from './plugins/naive'
 // 样式
 import './assets/styles/main.css'
 import './assets/styles/tokens-layout.css'
+import './assets/styles/controls.css'
 
-// Tauri API 初始化（动态端口、环境检测）
-import { initApiClient } from './api/config'
 import { installGlobalFeedbackIncidentCapture } from './support/feedbackGlobalInstall'
 
-async function bootstrap() {
+export { initApiClient } from './api/config'
+
+export async function mountWorkspace() {
   const app = createApp(App)
   installGlobalFeedbackIncidentCapture(app)
 
@@ -21,14 +22,7 @@ async function bootstrap() {
   app.use(router)
   app.use(installNaiveComponents)
 
-  // Tauri 下须先拿到真实端口再挂路由，否则首屏请求会打到错误 origin（抽屉/广场像「没连上库」）
-  try {
-    await initApiClient()
-  } catch (err) {
-    console.warn('[Init] API 客户端初始化失败（可稍后重试）:', err)
-  }
-
+  // 路由的首个异步视图加载完再撤掉启动页，避免中间出现空白窗口。
+  await router.isReady()
   app.mount('#app')
 }
-
-void bootstrap()

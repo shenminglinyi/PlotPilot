@@ -11,7 +11,7 @@
         <!-- 章前导演计划 -->
         <n-card v-if="chapterPlan" size="small" :bordered="true" class="cc-card-plan">
           <template #header>
-            <span class="card-title">📋 章前导演计划</span>
+            <span class="card-title"><PpClipboard /> 章前导演计划</span>
           </template>
           <n-descriptions :column="1" label-placement="left" size="small" label-style="white-space: nowrap">
             <n-descriptions-item label="标题">{{ chapterPlan.title || '—' }}</n-descriptions-item>
@@ -73,6 +73,7 @@
 </template>
 
 <script setup lang="ts">
+import { Clipboard as PpClipboard } from '@/components/icons'
 import { ref, onMounted, computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMessage } from 'naive-ui'
@@ -716,8 +717,8 @@ onMounted(async () => {
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .cc-card-script :deep(.n-card-header) {
@@ -741,10 +742,10 @@ onMounted(async () => {
   border: 1px solid var(--app-border);
   background: var(--cc-surface-subtle);
   color: var(--cc-text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: normal;
+  line-height: var(--line-height-single);
 }
 
 .script-alert {
@@ -763,8 +764,8 @@ onMounted(async () => {
   background: var(--cc-surface-subtle);
   color: var(--cc-text);
   font-family: inherit;
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 
 .script-blocks {
@@ -783,16 +784,16 @@ onMounted(async () => {
 .script-block h4 {
   margin: 0 0 8px;
   color: var(--cc-text);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.4;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
 }
 
 .script-block p {
   margin: 0;
   color: var(--cc-text-secondary);
-  font-size: 12px;
-  line-height: 1.65;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   overflow-wrap: anywhere;
 }
 
@@ -836,8 +837,8 @@ onMounted(async () => {
   right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 </style>

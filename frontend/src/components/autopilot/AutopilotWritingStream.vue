@@ -114,7 +114,7 @@ const sessionStartWordCount = ref(0)
 const writingSpeed = ref(0)
 const lastContentLength = ref(0)
 
-// 🔥 打字机效果
+// 打字机效果
 const displayedText = ref('')
 const pendingText = ref('')
 let typewriterTimer: ReturnType<typeof setInterval> | null = null
@@ -276,7 +276,7 @@ const progressBarLabel = computed(() => {
   return `收束中 ${live} 字 → 约 ${t}（已定 ${acc}）`
 })
 
-// 🔥 打字机效果：从 displayedText 逐字追赶到 writingContent
+// 打字机效果：从 displayedText 逐字追赶到 writingContent
 function startTypewriter() {
   if (typewriterTimer) return
   typewriterTimer = setInterval(() => {
@@ -403,13 +403,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .stream-cursor {
   color: var(--color-success, #22c55e);
   animation: blink 1s step-end infinite;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 @keyframes blink {
@@ -431,15 +431,15 @@ onUnmounted(() => {
   border-radius: 4px;
   background: var(--color-success-light, rgba(34, 197, 94, 0.15));
   color: var(--color-success, #22c55e);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 /* ★ V9 子步骤徽章 */
 .substep-indicator {
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   background: rgba(99, 102, 241, 0.12);
   color: #6366f1;
 }
@@ -498,8 +498,8 @@ onUnmounted(() => {
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 9px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: rgba(0, 0, 0, 0.4);
   font-variant-numeric: tabular-nums;
 }
@@ -509,21 +509,21 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
   text-align: right;
   max-width: 56%;
-  line-height: 1.35;
+  line-height: var(--line-height-title);
 }
 
 .stats-plan {
   color: var(--text-color-2);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .stats-detail {
-  font-weight: 400;
+  font-weight: var(--font-weight-body);
 }
 
 .stats-extra {
   color: #b45309;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .speed {
@@ -542,16 +542,15 @@ onUnmounted(() => {
   margin: 0;
   white-space: pre-wrap;
   word-wrap: break-word;
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-color-2);
-  font-family: var(--font-mono);
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
+  color: var(--app-text-primary);
 }
 
 .cursor-inline {
   color: #18a058;
   animation: blink 1s step-end infinite;
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 /* 非流式间隙：与全托管顶栏呼应的品牌紫蓝占位，避免空白跳变 */
@@ -577,9 +576,9 @@ onUnmounted(() => {
 }
 
 .idle-title {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   color: var(--app-text-primary, #0f172a);
 }
 
@@ -619,13 +618,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   color: var(--app-text-secondary, #64748b);
 }
 
 .idle-stage {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary, #475569);
 }
 
@@ -636,8 +635,8 @@ onUnmounted(() => {
 .idle-beat-focus {
   margin: 3px 0 0;
   padding: 0;
-  font-size: 10px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   color: var(--app-text-muted, #94a3b8);
   max-width: 100%;
   overflow: hidden;
@@ -665,17 +664,17 @@ onUnmounted(() => {
 
 .idle-lead {
   margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #1e293b);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .idle-hint {
   margin: 0 0 8px;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted, #94a3b8);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .idle-skeleton {

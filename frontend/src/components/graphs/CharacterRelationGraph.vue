@@ -107,7 +107,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: [lab, izh && `重要程度：${izh}`, f.description].filter(Boolean).join('\n'),
         color: getColorByImportance(importance),
-        font: { size: 14 },
         shape: 'box',
         borderWidth: 2,
       })
@@ -123,7 +122,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: [lab, ozh && `重要程度：${ozh}`].filter(Boolean).join('\n'),
         color: getColorByImportance(oimp),
-        font: { size: 13 },
         shape: 'box',
         borderWidth: 2,
       })
@@ -139,7 +137,6 @@ const buildVisData = () => {
       label: pred.length > 28 ? `${pred.slice(0, 26)}…` : pred,
       title: tip,
       arrows: 'to',
-      font: { size: 11, align: 'middle' },
     })
   }
 
@@ -218,8 +215,8 @@ onMounted(async () => {
 }
 
 .crg-hint {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   max-width: min(100%, 480px);
 }
 

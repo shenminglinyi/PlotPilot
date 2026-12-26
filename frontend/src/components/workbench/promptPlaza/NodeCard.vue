@@ -123,24 +123,24 @@ const sourceLabel = computed(() => {
   gap: 6px;
 }
 .card-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .card-key {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-family: var(--font-mono, 'SF Mono', 'Fira Code', monospace);
+  font-family: var(--font-mono);
 }
 
 /* 描述 */
 .card-desc {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -156,12 +156,12 @@ const sourceLabel = computed(() => {
   gap: 4px;
 }
 .var-label {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-right: 2px;
 }
 .more-vars {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 
@@ -182,11 +182,11 @@ const sourceLabel = computed(() => {
   margin-top: auto;
 }
 .footer-item {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 .version-badge {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 .source-text {
   overflow: hidden;
@@ -196,12 +196,12 @@ const sourceLabel = computed(() => {
   flex: 1;
 }
 .builtin-badge {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   background: linear-gradient(135deg, var(--color-brand), var(--color-purple));
   color: var(--app-text-inverse);
   padding: 1px 6px;
   border-radius: 4px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 </style>

@@ -1,15 +1,12 @@
 <template>
   <div class="ap-ops" :class="{ 'ap-ops--dag': subview === 'dag' }">
     <header class="ap-ops__bar">
-      <n-text strong class="ap-ops__title">工作流监控</n-text>
-      <n-switch
-        :value="subview === 'dag'"
-        size="medium"
-        @update:value="onSubviewSwitch"
-      >
-        <template #checked>DAG 画布</template>
-        <template #unchecked>实时日志</template>
-      </n-switch>
+      <div class="pp-options" role="group" aria-label="运行详情视图">
+        <button v-for="item in views" :key="item.id" type="button" class="pp-choice"
+          :aria-pressed="item.id === subview" @click="subview = item.id">
+          {{ item.label }}
+        </button>
+      </div>
     </header>
 
     <AutopilotDAGView
@@ -18,8 +15,16 @@
       @desk-refresh="handleMonitorRefresh"
     />
 
+    <div v-else-if="subview === 'protection'" class="ap-ops__protection">
+      <CircuitBreakerStatus
+        :novel-id="novelId"
+        :refresh-key="0"
+        @breaker-open="message.error('连续错误过多，托管已停止')"
+        @breaker-reset="handleBreakerReset"
+      />
+    </div>
+
     <div v-else class="ap-ops__monitor">
-      <p class="ap-ops__hint">引擎子步骤、节拍与章节流日志；DAG 节点高亮请切换上方开关。</p>
       <AutopilotTerminalLog
         class="ap-ops__log"
         :novel-id="novelId"
@@ -34,7 +39,17 @@
 import { storeToRefs } from 'pinia'
 import { useAutopilotWorkspaceStore } from '@/stores/autopilotWorkspaceStore'
 import AutopilotTerminalLog from './AutopilotTerminalLog.vue'
-import AutopilotDAGView from './AutopilotDAGView.vue'
+import { defineAsyncComponent } from 'vue'
+import { useMessage } from 'naive-ui'
+
+const AutopilotDAGView = defineAsyncComponent(() => import('./AutopilotDAGView.vue'))
+const CircuitBreakerStatus = defineAsyncComponent(() => import('./CircuitBreakerStatus.vue'))
+const message = useMessage()
+const views = [
+  { id: 'monitor', label: '运行日志' },
+  { id: 'dag', label: '流程图' },
+  { id: 'protection', label: '熔断保护' },
+] as const
 
 const props = defineProps<{
   novelId: string
@@ -48,8 +63,9 @@ const emit = defineEmits<{
 const workspace = useAutopilotWorkspaceStore()
 const { operationsSubview: subview } = storeToRefs(workspace)
 
-function onSubviewSwitch(isDag: boolean) {
-  workspace.setOperationsSubview(isDag ? 'dag' : 'monitor')
+function handleBreakerReset() {
+  message.success('熔断器已重置，可以重新启动托管')
+  emit('desk-refresh')
 }
 
 function handleMonitorRefresh() {
@@ -85,8 +101,9 @@ function handleChapterMetricsRefresh() {
   background: var(--app-surface);
 }
 
-.ap-ops__title {
-  font-size: var(--font-size-sm);
+.ap-ops__protection {
+  padding: 20px;
+  overflow-y: auto;
 }
 
 .ap-ops__monitor {
@@ -95,14 +112,6 @@ function handleChapterMetricsRefresh() {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.ap-ops__hint {
-  flex-shrink: 0;
-  margin: 8px 14px 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--app-text-muted);
 }
 
 .ap-ops__log {

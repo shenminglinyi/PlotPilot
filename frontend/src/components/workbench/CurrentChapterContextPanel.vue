@@ -33,7 +33,7 @@
       </div>
       <n-tooltip>
         <template #trigger>
-          <n-button size="tiny" quaternary :loading="loading" @click="reload">
+          <n-button size="tiny" quaternary :loading="loading" @click="reload(); ledger.reload()">
             <template #icon><n-icon size="13"><RefreshOutline /></n-icon></template>
           </n-button>
         </template>
@@ -50,11 +50,11 @@
           <span class="pp-section-label">世界规则</span>
           <n-spin v-if="loadingWorld" :size="10" />
           <span v-if="!loadingWorld && !hasWorldRules" class="pp-chip pp-chip--muted" style="margin-left:auto">未配置</span>
-          <span class="pp-jump" @click="$emit('jump-tab', 'worldbuilding')">编辑 →</span>
+          <button type="button" class="pp-jump" @click="$emit('jump-tab', 'worldbuilding')">编辑 →</button>
         </div>
         <div v-if="!loadingWorld && !hasWorldRules" class="pp-section-body" style="padding-top:6px;padding-bottom:8px">
-          <span style="font-size:12px;color:var(--app-text-muted)">暂无世界规则，</span>
-          <span class="pp-jump" style="margin-left:0;font-size:12px" @click="$emit('jump-tab', 'worldbuilding')">去填写 →</span>
+          <span style="font-size:var(--font-size-caption);color:var(--app-text-muted)">暂无世界规则，</span>
+          <button type="button" class="pp-jump" style="margin-left:0;font-size:var(--font-size-caption)" @click="$emit('jump-tab', 'worldbuilding')">去填写 →</button>
         </div>
         <div v-else-if="hasWorldRules" class="pp-section-body">
           <div v-if="worldRules.power_system" class="pp-kv">
@@ -75,14 +75,14 @@
       <!-- 人物心理 Avatar Rail -->
       <div class="pp-section">
         <div class="pp-section-header">
-          <span class="pp-section-label">人物心理</span>
+          <span class="pp-section-label">本章提及的角色</span>
           <n-spin v-if="loadingChars" :size="10" />
-          <span class="pp-jump" @click="$emit('jump-tab', 'sandbox')">编辑 →</span>
+          <button type="button" class="pp-jump" @click="$emit('jump-tab', 'sandbox')">编辑 →</button>
         </div>
         <div class="pp-section-body" style="padding-top:8px;padding-bottom:8px">
-          <div v-if="!loadingChars && characters.length === 0" style="font-size:12px;color:var(--app-text-muted)">
-            暂无角色心理档案，
-            <span class="pp-jump" style="margin-left:0;font-size:12px" @click="$emit('jump-tab', 'sandbox')">去填写 →</span>
+          <div v-if="!loadingChars && characters.length === 0" style="font-size:var(--font-size-caption);color:var(--app-text-muted)">
+            暂无匹配的角色，
+            <button type="button" class="pp-jump" style="margin-left:0;font-size:var(--font-size-caption)" @click="$emit('jump-tab', 'sandbox')">查看档案 →</button>
           </div>
           <div v-else class="pp-rail char-rail">
             <n-tooltip
@@ -97,32 +97,33 @@
                   :style="{ '--pp-avatar-bg': charAvatarColor(c.name) }"
                 >{{ c.name.slice(0, 2) }}</div>
               </template>
-              <div style="font-size:12px;line-height:1.6">
-                <div style="font-weight:700;margin-bottom:3px">{{ c.name }}</div>
-                <div v-if="c.wound"><span style="color:var(--color-danger);font-weight:600">伤</span> {{ c.wound }}</div>
-                <div v-if="c.core_belief"><span style="color:var(--color-brand);font-weight:600">信</span> {{ c.core_belief }}</div>
+              <div style="font-size:var(--font-size-caption);line-height:var(--line-height-body)">
+                <div style="font-weight:var(--font-weight-strong);margin-bottom:3px">{{ c.name }}</div>
+                <div v-if="c.wound"><span style="color:var(--color-danger);font-weight:var(--font-weight-strong)">伤</span> {{ c.wound }}</div>
+                <div v-if="c.core_belief"><span style="color:var(--color-brand);font-weight:var(--font-weight-strong)">信</span> {{ c.core_belief }}</div>
               </div>
             </n-tooltip>
-            <div
+            <button type="button"
               v-if="characters.length > 5"
               class="char-overflow"
               @click="$emit('jump-tab', 'sandbox')"
-            >+{{ characters.length - 5 }}</div>
+            >+{{ characters.length - 5 }}</button>
           </div>
         </div>
       </div>
 
-      <!-- 本章到期伏笔 -->
+      <!-- 重点与临近到期的伏笔 -->
       <div class="pp-section">
         <div class="pp-section-header">
-          <span class="pp-section-label">本章到期伏笔</span>
+          <span class="pp-section-label">重点与临近到期的伏笔</span>
           <n-spin v-if="loadingFs" :size="10" />
-          <span v-if="dueForeshadows.length > 0" class="pp-chip pp-chip--warning" style="font-size:10px">{{ dueForeshadows.length }}</span>
-          <span class="pp-jump" @click="$emit('jump-tab', 'foreshadow')">管理 →</span>
+          <span v-if="dueForeshadows.length > 0" class="pp-chip pp-chip--warning" style="font-size:var(--font-size-caption)">{{ dueForeshadows.length }}</span>
+          <button type="button" class="pp-jump" @click="$emit('jump-tab', 'foreshadow')">管理 →</button>
         </div>
         <div class="pp-section-body" style="padding:8px 12px">
-          <div v-if="!loadingFs && dueForeshadows.length === 0" style="font-size:12px;color:var(--app-text-muted);padding:4px 0">
-            本章无到期伏笔
+          <div v-if="ledgerFailed">伏笔读取失败，请刷新重试。</div>
+          <div v-else-if="!loadingFs && dueForeshadows.length === 0" style="font-size:var(--font-size-caption);color:var(--app-text-muted);padding:4px 0">
+            本章暂无重点或临近到期的伏笔
           </div>
           <div v-else class="pp-card-list fs-list">
             <div
@@ -135,11 +136,11 @@
               }"
             >
               <div class="fs-row-top">
-                <span class="pp-chip" :class="importanceChipClass(f.importance)" style="font-size:10px">
+                <span class="pp-chip" :class="importanceChipClass(f.importance)" style="font-size:var(--font-size-caption)">
                   {{ importanceLabel(f.importance) }}
                 </span>
                 <span class="fs-question">{{ f.question }}</span>
-                <span class="pp-chip pp-chip--muted" style="font-size:10px">第{{ f.chapter }}章</span>
+                <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption)">第{{ f.chapter }}章</span>
               </div>
               <div class="fs-row-actions">
                 <n-button
@@ -149,7 +150,7 @@
                   :title="f.is_priority_for_chapter ? '取消本章重点' : '标为本章重点（保证进入 AI 上下文）'"
                   :loading="priorityLoadingId === f.id"
                   @click="togglePriority(f)"
-                >{{ f.is_priority_for_chapter ? '★' : '☆' }}</n-button>
+                ><PpStar :fill="f.is_priority_for_chapter ? 'currentColor' : 'none'" :aria-label="f.is_priority_for_chapter ? '取消标记' : '添加标记'"  /></n-button>
                 <n-button
                   size="tiny"
                   text
@@ -157,7 +158,7 @@
                   title="标记此伏笔本章已使用"
                   :loading="consumeLoadingId === f.id"
                   @click="markConsumed(f)"
-                >✓</n-button>
+                ><PpCheck /></n-button>
               </div>
             </div>
           </div>
@@ -175,7 +176,7 @@
             </template>
             填写后直接注入 AI 上下文，优先于自动推断。例：男主必须得知线人被杀的消息，场景定在夜市。
           </n-tooltip>
-          <span v-if="hintSaveStatus" class="pp-chip" :class="hintStatusChipClass" style="margin-left:auto;font-size:10px">
+          <span v-if="hintSaveStatus" class="pp-chip" :class="hintStatusChipClass" style="margin-left:auto;font-size:var(--font-size-caption)">
             {{ hintStatusLabel }}
           </span>
         </div>
@@ -195,11 +196,16 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck, Star as PpStar } from '@/components/icons'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { RefreshOutline, CreateOutline } from '@vicons/ionicons5'
+import {
+  Refresh as RefreshOutline,
+  PageEdit as CreateOutline,
+} from '@/components/icons'
 import { worldbuildingApi } from '@/api/worldbuilding'
 import { characterPsycheApi, type CharacterPsycheDTO } from '@/api/engineCore'
 import { foreshadowApi, type ForeshadowEntry } from '@/api/foreshadow'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
 import { chapterApi } from '@/api/chapter'
 import type { GenerationPrefsDTO } from '@/api/novel'
 import { narrativeOrdinalLabel } from '@/utils/narrativeUnitLabel'
@@ -284,7 +290,12 @@ async function fetchWorld() {
 
 // ── characters ──────────────────────────────────────────────────
 const loadingChars = ref(false)
-const characters = ref<CharacterPsycheDTO[]>([])
+const profiles = ref<CharacterPsycheDTO[]>([])
+const chapterText = ref('')
+const characters = computed(() => {
+  const text = chapterText.value + '\n' + generationHint.value
+  return profiles.value.filter(person => person.name && text.includes(person.name))
+})
 const visibleChars = computed(() => characters.value.slice(0, 5))
 let charsFetchSeq = 0
 
@@ -303,7 +314,7 @@ async function fetchChars() {
   const slug = props.slug
   const seq = ++charsFetchSeq
   if (!slug) {
-    characters.value = []
+    profiles.value = []
     loadingChars.value = false
     return
   }
@@ -311,7 +322,7 @@ async function fetchChars() {
   try {
     const res = await characterPsycheApi.list(slug)
     if (seq !== charsFetchSeq || props.slug !== slug) return
-    characters.value = (res?.characters ?? []).slice(0, 8)
+    profiles.value = res?.characters ?? []
   } catch {
     /* silent */
   } finally {
@@ -320,18 +331,17 @@ async function fetchChars() {
 }
 
 // ── foreshadows ─────────────────────────────────────────────────
-const loadingFs = ref(false)
-const allPendingFs = ref<ForeshadowEntryWithPriority[]>([])
+const { ledger, pendingEntries: allPendingFs } = useWorkbenchResources()
+const { loading: loadingFs, failed: ledgerFailed } = ledger
 const consumeLoadingId = ref<string | null>(null)
 const priorityLoadingId = ref<string | null>(null)
-let foreshadowFetchSeq = 0
 
 const dueForeshadows = computed(() => {
   const ch = props.currentChapter?.number ?? null
   if (ch == null) return allPendingFs.value.filter(f => f.suggested_resolve_chapter != null).slice(0, 5)
   const window = ch + 2
   return allPendingFs.value
-    .filter(f => f.suggested_resolve_chapter != null && f.suggested_resolve_chapter <= window)
+    .filter(f => f.is_priority_for_chapter || (f.suggested_resolve_chapter != null && f.suggested_resolve_chapter <= window))
     .sort((a, b) => {
       if (a.is_priority_for_chapter && !b.is_priority_for_chapter) return -1
       if (!a.is_priority_for_chapter && b.is_priority_for_chapter) return 1
@@ -344,26 +354,6 @@ const importanceLabel = getForeshadowImportanceLabel
 const importanceChipClass = getForeshadowImportanceChipClass
 const importanceAccentColor = getForeshadowImportanceAccentColor
 
-async function fetchForeshadows() {
-  const slug = props.slug
-  const seq = ++foreshadowFetchSeq
-  if (!slug) {
-    allPendingFs.value = []
-    loadingFs.value = false
-    return
-  }
-  loadingFs.value = true
-  try {
-    const entries = await foreshadowApi.list(slug, 'pending')
-    if (seq !== foreshadowFetchSeq || props.slug !== slug) return
-    allPendingFs.value = entries
-  } catch {
-    /* silent */
-  } finally {
-    if (seq === foreshadowFetchSeq) loadingFs.value = false
-  }
-}
-
 async function markConsumed(f: ForeshadowEntryWithPriority) {
   const ch = props.currentChapter?.number
   const slug = props.slug
@@ -371,8 +361,7 @@ async function markConsumed(f: ForeshadowEntryWithPriority) {
   consumeLoadingId.value = f.id
   try {
     await foreshadowApi.markConsumed(slug, f.id, ch)
-    if (props.slug !== slug || props.currentChapter?.number !== ch) return
-    allPendingFs.value = allPendingFs.value.filter(e => e.id !== f.id)
+    if (props.slug === slug) await ledger.reload()
   } catch {
     /* silent */
   } finally {
@@ -388,8 +377,7 @@ async function togglePriority(f: ForeshadowEntryWithPriority) {
     const newPriority = !f.is_priority_for_chapter
     await foreshadowApi.update(slug, f.id, { is_priority_for_chapter: newPriority })
     if (props.slug !== slug) return
-    const idx = allPendingFs.value.findIndex(e => e.id === f.id)
-    if (idx !== -1) allPendingFs.value[idx] = { ...allPendingFs.value[idx], is_priority_for_chapter: newPriority }
+    await ledger.reload()
   } catch {
     /* silent */
   } finally {
@@ -452,6 +440,7 @@ async function fetchHint() {
   try {
     const chapter = await chapterApi.getChapter(slug, ch)
     if (seq !== hintFetchSeq || props.slug !== slug || props.currentChapter?.number !== ch) return
+    chapterText.value = chapter.content ?? ''
     generationHint.value = chapter.generation_hint ?? ''
   } catch {
     /* silent */
@@ -464,21 +453,21 @@ const loading = computed(() => loadingWorld.value || loadingChars.value || loadi
 function reload() {
   fetchWorld()
   fetchChars()
-  fetchForeshadows()
   fetchHint()
 }
 
 onMounted(reload)
 watch(() => props.slug, reload)
 watch(() => props.currentChapter?.number, () => {
-  fetchForeshadows()
+  generationHint.value = ''
+  chapterText.value = ''
+  hintSaveStatus.value = ''
   fetchHint()
 })
 
 onUnmounted(() => {
   worldFetchSeq++
   charsFetchSeq++
-  foreshadowFetchSeq++
   hintFetchSeq++
   hintSaveSeq++
   if (hintSaveTimer) {
@@ -518,14 +507,14 @@ onUnmounted(() => {
 }
 
 .ctx-chapter-label {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
 }
 
 .ctx-word-count {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -538,7 +527,7 @@ onUnmounted(() => {
 }
 
 .ctx-pct-label {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
@@ -568,13 +557,13 @@ onUnmounted(() => {
 
 .char-overflow {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   background: var(--app-border);
   border-radius: 999px;
   padding: 2px 7px;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   transition: background 0.15s;
 }
 
@@ -612,8 +601,8 @@ onUnmounted(() => {
 .fs-question {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -650,9 +639,9 @@ onUnmounted(() => {
 }
 
 .ctx-hint-title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--color-brand);
 }
@@ -663,8 +652,8 @@ onUnmounted(() => {
   border-radius: 50%;
   background: var(--color-brand-border);
   color: var(--color-brand);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;

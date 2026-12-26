@@ -10,13 +10,13 @@
     :title="modalHeadline"
   >
     <template #header-extra>
-      <n-text v-if="uiPhase === 'form'" depth="3" style="font-size: 12px">
+      <n-text v-if="uiPhase === 'form'" depth="3" class="pp-text-caption">
         AI 为本幕生成章节大纲，确认后写入结构树
       </n-text>
       <span v-else-if="uiPhase === 'stream'" class="apm-subtitle apm-subtitle--live">
         <span class="live-dot" />{{ statusMessage }}
       </span>
-      <n-text v-else-if="uiPhase === 'edit'" depth="3" style="font-size: 12px">
+      <n-text v-else-if="uiPhase === 'edit'" depth="3" class="pp-text-caption">
         已生成 {{ chapters.length }} 章规划，可编辑后确认
       </n-text>
     </template>
@@ -34,7 +34,7 @@
           :max="20"
           style="width: 120px"
         />
-        <n-text depth="3" style="margin-left: 8px; font-size: 12px">（不填则由引擎/幕节点推荐）</n-text>
+        <n-text depth="3" style="margin-left: 8px; font-size: var(--font-size-caption)">（不填则由引擎/幕节点推荐）</n-text>
       </n-form-item>
 
       <n-space justify="end" :size="10">
@@ -69,7 +69,7 @@
           >
             <n-space vertical :size="6">
               <n-text strong>{{ ch.title || `第 ${idx + 1} 章` }}</n-text>
-              <n-text depth="3" style="font-size: 13px; white-space: pre-wrap">
+              <n-text depth="3" style="font-size: var(--font-size-label); white-space: pre-wrap">
                 {{ ch.outline || '（无大纲）' }}
               </n-text>
               <n-space v-if="ch.bible_elements?.length" :size="6">
@@ -355,7 +355,7 @@ async function confirm() {
 }
 
 .apm-subtitle {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--n-text-color-3);
 }
 .apm-subtitle--live {
@@ -403,8 +403,8 @@ async function confirm() {
 }
 .apm-llm-label {
   padding: 6px 10px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-3);
   border-bottom: 1px solid var(--n-border-color);
 }
@@ -413,9 +413,9 @@ async function confirm() {
   padding: 10px 12px;
   max-height: 160px;
   overflow: auto;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  line-height: 1.45;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   color: var(--n-text-color);
   white-space: pre-wrap;
   word-break: break-word;

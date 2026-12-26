@@ -2,7 +2,7 @@
 import logging
 import sqlite3
 from fastapi import APIRouter, Depends, HTTPException, Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 from datetime import datetime
 from dataclasses import replace
@@ -22,7 +22,16 @@ router = APIRouter(tags=["foreshadow-ledger"])
 _DB_TIMEOUT_SECONDS = 5.0
 
 
-class CreateSubtextEntryRequest(BaseModel):
+Importance = Literal["low", "medium", "high", "critical"]
+
+
+class EntrySchedule(BaseModel):
+    suggested_resolve_chapter: Optional[int] = Field(None, ge=1)
+    resolve_chapter_window: Optional[int] = Field(None, ge=0)
+
+
+class CreateSubtextEntryRequest(EntrySchedule):
+    importance: Importance = "medium"
     entry_id: str = Field(..., description="条目 ID")
     chapter: int = Field(..., ge=1, description="埋入章节")
     character_id: str = Field(..., description="关联角色")
@@ -34,7 +43,8 @@ class CreateSubtextEntryRequest(BaseModel):
     )
 
 
-class UpdateSubtextEntryRequest(BaseModel):
+class UpdateSubtextEntryRequest(EntrySchedule):
+    importance: Optional[Importance] = None
     chapter: Optional[int] = Field(None, ge=1)
     character_id: Optional[str] = None
     question: Optional[str] = Field(None, min_length=1, max_length=4000)
@@ -73,7 +83,7 @@ def _entry_to_response(entry: SubtextLedgerEntry) -> SubtextEntryResponse:
     )
 
 
-def _run_sync(fn, timeout: float = _DB_TIMEOUT_SECONDS):
+async def _run_sync(fn, timeout: float = _DB_TIMEOUT_SECONDS):
     """🔥 统一辅助：将同步 DB 操作移到线程池，带超时保护。
 
     避免同步 SQLite 操作阻塞 FastAPI 事件循环，
@@ -82,7 +92,7 @@ def _run_sync(fn, timeout: float = _DB_TIMEOUT_SECONDS):
     import asyncio
     loop = asyncio.get_running_loop()
     try:
-        return asyncio.wait_for(
+        return await asyncio.wait_for(
             loop.run_in_executor(None, fn),
             timeout=timeout,
         )
@@ -119,6 +129,9 @@ async def create_subtext_entry(
                 character_id=request.character_id.strip(),
                 question=request.question.strip(),
                 status="pending",
+                importance=request.importance,
+                suggested_resolve_chapter=request.suggested_resolve_chapter,
+                resolve_chapter_window=request.resolve_chapter_window,
             )
             registry.add_subtext_entry(entry)
             repo.save(registry)
@@ -141,68 +154,39 @@ async def list_subtext_entries(
     避免阻塞 FastAPI 事件循环导致 /status 等 API 也超时。
     """
     def _sync_list():
-        try:
-            registry = repo.get_by_novel_id(NovelId(novel_id))
-            if not registry:
-                raise HTTPException(status_code=404, detail=f"Novel {novel_id} not found")
+        registry = repo.get_by_novel_id(NovelId(novel_id))
+        if not registry:
+            raise HTTPException(status_code=404, detail=f"Novel {novel_id} not found")
 
-            results: List[SubtextEntryResponse] = []
+        results: List[SubtextEntryResponse] = []
 
-            from domain.novel.value_objects.foreshadowing import ForeshadowingStatus
+        from domain.novel.value_objects.foreshadowing import ForeshadowingStatus
 
-            for f in registry.foreshadowings:
-                entry_status = "pending" if f.status == ForeshadowingStatus.PLANTED else "consumed"
-                if status and entry_status != status:
-                    continue
-                results.append(
-                    SubtextEntryResponse(
-                        id=f.id,
-                        chapter=f.planted_in_chapter,
-                        character_id="",
-                        question=f.description,
-                        status=entry_status,
-                        consumed_at_chapter=f.resolved_in_chapter,
-                        created_at=datetime.utcnow().isoformat(),
-                    )
+        for f in registry.foreshadowings:
+            entry_status = "pending" if f.status == ForeshadowingStatus.PLANTED else "consumed"
+            if status and entry_status != status:
+                continue
+            results.append(
+                SubtextEntryResponse(
+                    id=f.id,
+                    chapter=f.planted_in_chapter,
+                    character_id="",
+                    question=f.description,
+                    status=entry_status,
+                    consumed_at_chapter=f.resolved_in_chapter,
+                    created_at=datetime.utcnow().isoformat(),
                 )
+            )
 
-            for e in registry.subtext_entries:
-                if status and e.status != status:
-                    continue
-                results.append(_entry_to_response(e))
+        for e in registry.subtext_entries:
+            if status and e.status != status:
+                continue
+            results.append(_entry_to_response(e))
 
-            return results
-        except sqlite3.OperationalError as e:
-            # 🔥 DB 被锁时快速返回空列表，避免阻塞事件循环导致 /status 也超时
-            if "locked" in str(e).lower() or "busy" in str(e).lower():
-                logger.warning("foreshadow-ledger DB 被锁，返回空列表: %s", e)
-                return []
-            raise
-        except HTTPException:
-            raise
-        except Exception as e:
-            raise
+        return results
 
-    try:
-        import asyncio
-        loop = asyncio.get_running_loop()
-        # 🔥 列表查询用较短超时，超时时返回空列表（降级而非报错）
-        return await asyncio.wait_for(
-            loop.run_in_executor(None, _sync_list),
-            timeout=_DB_TIMEOUT_SECONDS,
-        )
-    except asyncio.TimeoutError:
-        logger.warning("foreshadow-ledger 查询超时（%.1fs），返回空列表", _DB_TIMEOUT_SECONDS)
-        return []
-    except HTTPException:
-        raise
-    except sqlite3.OperationalError as e:
-        if "locked" in str(e).lower() or "busy" in str(e).lower():
-            logger.warning("foreshadow-ledger DB 被锁，返回空列表: %s", e)
-            return []
-        raise HTTPException(status_code=500, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+    # 繁忙与空账本有不同含义，沿用统一的 503 处理，客户端可保留上次读取结果。
+    return await _run_sync(_sync_list)
 
 
 @router.get("/novels/{novel_id}/foreshadow-ledger/{entry_id}", response_model=SubtextEntryResponse)
@@ -244,26 +228,16 @@ async def update_subtext_entry(
             if not entry:
                 raise HTTPException(status_code=404, detail=f"Entry {entry_id} not found")
 
-            new_q = request.question.strip() if request.question is not None else entry.question
-            new_char = request.character_id.strip() if request.character_id is not None else entry.character_id
-
-            updated_entry = replace(
-                entry,
-                chapter=request.chapter if request.chapter is not None else entry.chapter,
-                character_id=new_char,
-                question=new_q,
-                status=request.status if request.status is not None else entry.status,
-                consumed_at_chapter=(
-                    request.consumed_at_chapter
-                    if request.consumed_at_chapter is not None
-                    else entry.consumed_at_chapter
-                ),
-                is_priority_for_chapter=(
-                    request.is_priority_for_chapter
-                    if request.is_priority_for_chapter is not None
-                    else getattr(entry, "is_priority_for_chapter", False)
-                ),
-            )
+            # 未提交的字段保持原值，显式 null 清除预计章或兑现窗口。
+            changes = request.model_dump(exclude_unset=True)
+            for key in ("question", "character_id"):
+                if changes.get(key) is not None:
+                    changes[key] = changes[key].strip()
+            nullable = {"suggested_resolve_chapter", "resolve_chapter_window", "consumed_at_chapter"}
+            changes = {key: value for key, value in changes.items() if value is not None or key in nullable}
+            if changes.get("status") == "pending":
+                changes["consumed_at_chapter"] = None
+            updated_entry = replace(entry, **changes)
 
             registry.update_subtext_entry(entry_id, updated_entry)
             repo.save(registry)

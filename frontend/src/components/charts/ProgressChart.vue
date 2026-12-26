@@ -6,6 +6,9 @@
 import { computed } from 'vue'
 import ChartWrapper from './ChartWrapper.vue'
 import type { EChartsOption } from 'echarts'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
+
+const typeStore = useFontSizeStore()
 import { CHART_COLORS } from '@/constants/chartTheme'
 
 const props = withDefaults(defineProps<{
@@ -26,8 +29,8 @@ const chartOption = computed<EChartsOption>(() => {
       left: 'center',
       top: 'center',
       textStyle: {
-        fontSize: 24,
-        fontWeight: 'bold'
+        fontSize: typeStore.chart.page,
+        fontWeight: typeStore.chart.strong
       }
     },
     series: [
@@ -41,8 +44,8 @@ const chartOption = computed<EChartsOption>(() => {
         emphasis: {
           label: {
             show: true,
-            fontSize: 16,
-            fontWeight: 'bold'
+            fontSize: typeStore.chart.section,
+            fontWeight: typeStore.chart.strong
           }
         },
         data: [

@@ -5,32 +5,31 @@
     <header class="pp-panel-header">
       <div class="pp-panel-header-main">
         <div class="bible-title-row">
-          <div class="wb-icon-badge" style="background:#4f46e5">
+          <div class="wb-icon-badge">
             <n-icon size="14"><DocumentTextOutline /></n-icon>
           </div>
           <span class="pp-panel-title">作品设定</span>
-          <n-tag size="small" round :bordered="false" class="bible-badge">Story Bible</n-tag>
         </div>
         <div v-if="biblePanelDataReady" class="bible-header-stats">
           <span
             class="pp-chip"
             :class="stats.premiseOk ? 'pp-chip--success' : 'pp-chip--muted'"
-            style="font-size:10px"
-          >梗概 {{ stats.premiseOk ? '✓ 已填' : '待填' }}</span>
+            style="font-size:var(--font-size-caption)"
+          >梗概 {{ stats.premiseOk ? '已填' : '待填' }}</span>
           <span
             class="pp-chip"
             :class="stats.styleOk ? 'pp-chip--success' : 'pp-chip--muted'"
-            style="font-size:10px"
-          >文风 {{ stats.styleOk ? '✓ 已填' : '待填' }}</span>
+            style="font-size:var(--font-size-caption)"
+          >文风 {{ stats.styleOk ? '已填' : '待填' }}</span>
         </div>
         <div v-else class="bible-header-stats">
-          <span class="pp-chip pp-chip--muted" style="font-size:10px;opacity:.45">梗概 …</span>
-          <span class="pp-chip pp-chip--muted" style="font-size:10px;opacity:.45">文风 …</span>
+          <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption);opacity:.45">梗概 …</span>
+          <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption);opacity:.45">文风 …</span>
         </div>
       </div>
       <div class="pp-panel-actions">
         <n-button size="small" secondary :loading="generating" @click="generateBible" title="用 AI 根据小说标题重新生成设定">
-          ✦ AI 生成
+          <template #icon><Sparkles /></template>AI 生成
         </n-button>
         <n-button size="small" type="primary" :loading="saving" @click="save">保存</n-button>
       </div>
@@ -42,7 +41,7 @@
       <!-- 创作契约 -->
       <div v-if="hasBookLock" class="pp-section">
         <div class="pp-section-header">
-          <div class="wb-icon-badge" style="background:#6366f1">
+          <div class="wb-icon-badge">
             <n-icon size="14"><LockClosedOutline /></n-icon>
           </div>
           <span class="pp-section-label">创作契约</span>
@@ -73,7 +72,7 @@
           <!-- 文风公约卡片 -->
           <div v-if="hasStyleNotesDetail" class="bible-style-card">
             <div class="bible-style-card-header">
-              <div class="bible-style-icon">{{ stylePresetIcon }}</div>
+              <div class="bible-style-icon"><component :is="stylePresetIcon" /></div>
               <div class="bible-style-info">
                 <div class="bible-style-label">
                   <span>{{ stylePresetTag.label }}</span>
@@ -83,7 +82,7 @@
                   :type="stylePresetTag.tagType"
                   size="small"
                   :bordered="false"
-                  style="font-size:10px"
+                  style="font-size:var(--font-size-caption)"
                 >
                   {{ stylePresetTag.matched ? '内置模板' : '自定义公约' }}
                 </n-tag>
@@ -96,7 +95,7 @@
       <!-- 梗概锁定 -->
       <div class="pp-section">
         <div class="pp-section-header">
-          <div class="wb-icon-badge" style="background:#7c3aed">
+          <div class="wb-icon-badge">
             <n-icon size="14"><BookmarkOutline /></n-icon>
           </div>
           <span class="pp-section-label">梗概锁定</span>
@@ -107,7 +106,7 @@
             @click="generatePremiseKnowledge"
             style="margin-left:auto"
             title="根据 Bible 生成或刷新梗概锁定"
-          >✦ AI 生成</n-button>
+          ><template #icon><Sparkles /></template>AI 生成</n-button>
         </div>
         <div class="pp-section-body" style="padding-bottom:2px">
           <n-input
@@ -170,13 +169,19 @@
 </template>
 
 <script setup lang="ts">
+import { styleIcon } from '@/components/icons/styles'
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useMessage } from 'naive-ui'
-import { DocumentTextOutline, LockClosedOutline, BookmarkOutline } from '@vicons/ionicons5'
+import {
+  Sparkles,
+  Document as DocumentTextOutline,
+  Padlock as LockClosedOutline,
+  Bookmark as BookmarkOutline,
+} from '@/components/icons'
 import { bibleApi } from '../../api/bible'
 import type { CharacterDTO, LocationDTO, TimelineNoteDTO, StyleNoteDTO } from '../../api/bible'
 import { knowledgeApi } from '../../api/knowledge'
-import { MARKET_STYLE_PRESETS, getMarketStylePresetIcon, matchPresetValue } from '@/constants/marketStylePresets'
+import { MARKET_STYLE_PRESETS, matchPresetValue } from '@/constants/marketStylePresets'
 import { novelApi } from '@/api/novel'
 import { parseGenreWorldFromPremise } from '@/utils/premisePresets'
 import { formatApiError, getHttpStatus } from '@/utils/apiError'
@@ -300,9 +305,9 @@ const stylePresetTag = computed(() => {
 
 const stylePresetIcon = computed(() => {
   const t = (state.value.style_notes || '').trim()
-  if (!t) return '文'
+  if (!t) return styleIcon()
   const m = matchPresetValue(t)
-  return getMarketStylePresetIcon(m)
+  return styleIcon(m)
 })
 
 const stats = computed(() => {
@@ -618,14 +623,6 @@ function onBiblePanelSoftReload() {
   margin-bottom: 6px;
 }
 
-.bible-badge {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  background: rgba(79, 70, 229, 0.1) !important;
-  color: #4338ca !important;
-}
-
 .bible-header-stats {
   display: flex;
   align-items: center;
@@ -660,14 +657,14 @@ function onBiblePanelSoftReload() {
 }
 
 .bible-contract-card__k {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 
 .bible-contract-card__v {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-title);
   color: var(--app-text-primary);
   word-break: break-word;
 }
@@ -690,22 +687,22 @@ function onBiblePanelSoftReload() {
 }
 
 .bible-directive__k {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .bible-directive__v {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
   word-break: break-word;
 }
 
 /* ── Textareas ───────────────────────────────────── */
 .bible-textarea :deep(textarea) {
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 
 .bible-textarea-readonly :deep(textarea) {
@@ -735,7 +732,7 @@ function onBiblePanelSoftReload() {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: var(--font-size-heading);
   border-radius: 8px;
   background: var(--app-surface);
   border: 1px solid var(--app-border);
@@ -750,25 +747,25 @@ function onBiblePanelSoftReload() {
 }
 
 .bible-style-label {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 
 .bible-style-summary {
-  font-size: 11px;
-  font-weight: 400;
-  line-height: 1.45;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-title);
   color: var(--app-text-secondary);
 }
 
 .bible-style-content {
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
   white-space: pre-wrap;
   word-break: break-all;
@@ -779,8 +776,8 @@ function onBiblePanelSoftReload() {
 
 /* ── JSON modal ──────────────────────────────────── */
 .bible-json-input :deep(textarea) {
-  font-family: 'Consolas', 'Monaco', monospace;
-  font-size: 12px;
-  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-body);
 }
 </style>

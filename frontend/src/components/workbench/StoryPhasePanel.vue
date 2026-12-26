@@ -1,7 +1,7 @@
 <template>
   <div class="story-phase-panel">
     <div class="phase-header">
-      <n-text strong style="font-size: 14px">故事阶段</n-text>
+      <n-text strong style="font-size: var(--font-size-body)">故事阶段</n-text>
       <n-button size="small" :loading="loading" @click="load">刷新</n-button>
     </div>
 
@@ -20,7 +20,7 @@
               }"
             >
               <div class="stage-dot" />
-              <n-text depth="3" style="font-size: 10px">{{ s.label }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ s.label }}</n-text>
             </div>
           </div>
         </div>
@@ -31,7 +31,7 @@
             <n-tag :type="phaseTagType" size="small" round>
               {{ phaseLabel }}
             </n-tag>
-            <n-text depth="3" style="font-size: 12px">{{ phase.description }}</n-text>
+            <n-text depth="3" class="pp-text-caption">{{ phase.description }}</n-text>
           </n-space>
 
           <n-progress
@@ -42,7 +42,7 @@
             style="margin-top: 8px"
           />
 
-          <n-text depth="3" style="font-size: 11px">
+          <n-text depth="3" class="pp-text-caption">
             进度 {{ Math.round(phase.progress * 100) }}%
           </n-text>
         </div>

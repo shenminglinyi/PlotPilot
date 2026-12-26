@@ -1,7 +1,7 @@
 <!-- frontend/src/components/workbench/StoryEvolutionPanel.vue -->
 <template>
   <div class="story-evolution-panel">
-    <header class="story-evolution-banner" role="region" aria-label="故事演进控制台">
+    <header class="story-evolution-banner" role="region" aria-label="全书脉络导航">
       <div class="story-evolution-banner__head">
         <div class="story-evolution-banner__title-block">
           <div class="story-evolution-banner__title">
@@ -22,14 +22,14 @@
               @click="activeTab = 'command'"
             >
               <template #icon><n-icon><GitNetworkOutline /></n-icon></template>
-              司令塔
+              总览
             </n-button>
             <n-button
               :type="activeTab === 'state' ? 'primary' : 'default'"
               @click="activeTab = 'state'"
             >
               <template #icon><n-icon><PulseOutline /></n-icon></template>
-              状态机
+              状态变化
             </n-button>
             <n-button
               :type="activeTab === 'timeline' ? 'primary' : 'default'"
@@ -61,12 +61,12 @@
     <div v-else-if="activeTab === 'command'" class="evolution-command">
       <section class="command-hero">
         <div class="command-hero__main">
-          <span class="command-kicker">Narrative Ops</span>
+          <span class="command-kicker">全书进展</span>
           <div class="command-title-row">
-            <n-text strong class="command-title">演进司令塔</n-text>
+            <n-text strong class="command-title">下一章准备</n-text>
             <n-tag size="small" :type="riskSummaryType" :bordered="false">{{ riskSummaryLabel }}</n-tag>
           </div>
-          <p>以写前约束、连续性证据和分支存档为核心，快速判断下一章是否可以推进。</p>
+          <p>查看本章约束、角色状态和分支存档。</p>
         </div>
         <div class="command-score command-score--governance">
           <span>承诺命中</span>
@@ -90,8 +90,8 @@
       <section class="command-panel setup-anchor-panel">
         <div class="command-panel__head">
           <div>
-            <n-text strong>引导落点</n-text>
-            <span>建档与引导阶段写入的关键约束，后续演进不得漂移。</span>
+            <n-text strong>创作设定</n-text>
+            <span>来自作品设定、人物和剧情总纲。</span>
           </div>
           <n-tag size="small" :type="setupAnchorRows.length ? 'success' : 'default'" :bordered="false">
             {{ setupAnchorsLoading ? '读取中' : `${setupAnchorRows.length} 项` }}
@@ -107,7 +107,7 @@
           </article>
         </div>
         <div v-else class="compact-empty">
-          暂无可展示的引导落点；完成作品设定、人物、地图或剧情总纲后会在这里汇总。
+          暂无可展示的创作设定；完成作品设定、人物、地图或剧情总纲后会在这里汇总。
         </div>
       </section>
 
@@ -115,7 +115,7 @@
         <article class="command-panel command-panel--budget">
           <div class="command-panel__head">
             <div>
-              <n-text strong>自动写前约束</n-text>
+              <n-text strong>写前约束</n-text>
               <span>下一章可用叙事预算</span>
             </div>
             <n-tag size="small" :bordered="false">内置</n-tag>
@@ -143,15 +143,14 @@
               <span>承诺兑现与结构债务</span>
             </div>
             <n-tag size="small" :type="governanceSeverityType" :bordered="false">
-              {{ governanceState?.latest_report?.severity || 'ready' }}
+              {{ assessment(governanceState?.latest_report) }}
             </n-tag>
           </div>
           <div class="compact-list">
-            <div v-for="issue in governanceIssues" :key="issue.code + issue.title" class="compact-row">
-              <strong>{{ issue.title }}</strong>
-              <span>{{ issue.detail }}</span>
-            </div>
-            <div v-if="governanceIssues.length === 0" class="compact-empty">没有最新治理风险。</div>
+            <span v-if="governance.failed.value">检查结果读取失败</span>
+            <span v-else-if="governanceState?.latest_report">{{ governanceIssues.length }} 项提醒</span>
+            <span v-else>章节分析完成后可查看报告</span>
+            <n-button text type="primary" @click="emit('open-checks')">查看剧情检查 →</n-button>
           </div>
         </article>
 
@@ -215,9 +214,10 @@
           >
             <n-tag size="small" :type="risk.type" :bordered="false">{{ risk.kind }}</n-tag>
             <strong>{{ risk.title }}</strong>
-            <span>{{ risk.detail }}</span>
+            <n-button v-if="risk.kind === '剧情'" text type="primary" @click="emit('open-checks')">{{ risk.detail }}</n-button>
+            <span v-else>{{ risk.detail }}</span>
           </div>
-          <div v-if="combinedRisks.length === 0" class="compact-empty">当前没有需要拦截的演进风险。</div>
+          <div v-if="combinedRisks.length === 0" class="compact-empty">{{ governanceState?.latest_report ? '本次未发现需要处理的风险。' : '尚未生成检查报告。' }}</div>
         </div>
       </section>
     </div>
@@ -257,7 +257,7 @@
             <div v-for="[id, char] in characterRows" :key="id" class="state-row">
               <div class="state-row__main">
                 <n-text strong>{{ char.name || id }}</n-text>
-                <span>{{ char.status || 'alive' }} · {{ char.location || '未知地点' }}</span>
+                <span>{{ characterState(char.status) }} · {{ char.location || '未知地点' }}</span>
               </div>
               <n-dropdown
                 trigger="click"
@@ -350,7 +350,7 @@
           :bundled-chronicle-rows="bundledChronicleRows"
           @select-event="onSelectEvent"
           @select-snapshot="onSelectSnapshot"
-          @request-bundle-refresh="loadBundle"
+          @request-bundle-refresh="evolution.reload()"
         />
         <StoryDetailPanel
           v-else
@@ -365,14 +365,19 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { PulseOutline, ReorderFourOutline, GitNetworkOutline, TimeOutline } from '@vicons/ionicons5'
+import {
+  Activity as PulseOutline,
+  Rows as ReorderFourOutline,
+  Network as GitNetworkOutline,
+  Clock as TimeOutline,
+} from '@/components/icons'
 import {
   WORKBENCH_CHAPTER_DESK_CHANGE_EVENT,
   WORKBENCH_OPEN_SETTINGS_PANEL_EVENT,
 } from '@/workbench/deskEvents'
-import { narrativeEngineApi, type StoryEvolutionReadModel } from '@/api/narrativeEngine'
+import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
+import { assessment, revealLabel } from '@/domain/narrativeContract'
 import { evolutionApi, type EvolutionSnapshot } from '@/api/evolution'
-import { getGovernanceState, type GovernanceStateDTO } from '@/api/governance'
 import { worldlineApi, type WorldlineGraph } from '@/api/worldline'
 import { novelApi, type NovelDTO } from '@/api/novel'
 import { bibleApi, type BibleDTO } from '@/api/bible'
@@ -391,8 +396,10 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const bundle = ref<StoryEvolutionReadModel | null>(null)
-const bundleLoading = ref(false)
+const emit = defineEmits<{ 'open-checks': [] }>()
+const { evolution, governance } = useWorkbenchResources()
+const { data: bundle, loading: bundleLoading } = evolution
+const { data: governanceState } = governance
 
 // 活跃 tab
 const activeTab = ref<'command' | 'state' | 'timeline' | 'worldline'>('command')
@@ -405,7 +412,6 @@ const highlightRange = ref<{ start: number; end: number } | null>(null)
 const selectedItem = ref<any>(null)
 const snapshots = ref<EvolutionSnapshot[]>([])
 const snapshotsLoading = ref(false)
-const governanceState = ref<GovernanceStateDTO | null>(null)
 const worldlineGraph = ref<WorldlineGraph>({ nodes: [], edges: [], branches: [], head_id: null })
 const setupNovel = ref<NovelDTO | null>(null)
 const setupBible = ref<BibleDTO | null>(null)
@@ -413,23 +419,15 @@ const setupPlotOutline = ref<PlotOutlineDTO | null>(null)
 const setupAnchorsLoading = ref(false)
 const overrideLoading = ref(false)
 const characterStatusOptions = [
-  { label: 'alive', key: 'alive' },
-  { label: 'dead', key: 'dead' },
-  { label: 'missing', key: 'missing' },
-  { label: 'ambiguous', key: 'ambiguous' },
-  { label: 'severely_injured', key: 'severely_injured' },
+  { label: '存活', key: 'alive' },
+  { label: '死亡', key: 'dead' },
+  { label: '失踪', key: 'missing' },
+  { label: '未明', key: 'ambiguous' },
+  { label: '重伤', key: 'severely_injured' },
 ]
 
-async function loadBundle() {
-  bundleLoading.value = true
-  bundle.value = null
-  try {
-    bundle.value = await narrativeEngineApi.getStoryEvolution(props.slug)
-  } catch {
-    bundle.value = null
-  } finally {
-    bundleLoading.value = false
-  }
+function characterState(value?: string) {
+  return characterStatusOptions.find(item => item.key === value)?.label ?? '未知'
 }
 
 async function loadEvolutionSnapshots() {
@@ -441,14 +439,6 @@ async function loadEvolutionSnapshots() {
     snapshots.value = []
   } finally {
     snapshotsLoading.value = false
-  }
-}
-
-async function loadGovernanceState() {
-  try {
-    governanceState.value = await getGovernanceState(props.slug)
-  } catch {
-    governanceState.value = null
   }
 }
 
@@ -551,7 +541,7 @@ const setupAnchorRows = computed(() => {
     rows.push({
       key: 'premise',
       title: '初始粗纲',
-      meta: 'Premise',
+      meta: '梗概',
       detail: clipText(novel.premise, 170),
       type: 'default',
     })
@@ -650,7 +640,7 @@ const setupAnchorRows = computed(() => {
     rows.push({
       key: 'style',
       title: '文风公约',
-      meta: 'Style',
+      meta: '文风',
       detail: clipText(styleSummary || novel?.locked_writing_style, 170),
       type: 'success',
     })
@@ -672,18 +662,18 @@ const evidenceRows = computed(() => {
   const snapshot = latestSnapshot.value
   if (!snapshot) return [{ label: '状态', value: '暂无证据' }]
   return [
-    { label: 'Source refs', value: `${snapshot.source_refs.length} 条` },
-    { label: 'Conflicts', value: `${snapshot.conflicts.length} 条` },
-    { label: 'Active', value: bundle.value?.evolution_surface?.active_snapshot?.summary || '暂无水化摘要' },
-    { label: 'Actions', value: `${snapshot.delta_actions.length} 条标准动作` },
+    { label: '证据来源', value: `${snapshot.source_refs.length} 条` },
+    { label: '冲突', value: `${snapshot.conflicts.length} 条` },
+    { label: '当前状态', value: bundle.value?.evolution_surface?.active_snapshot?.summary || '暂无摘要' },
+    { label: '变更', value: `${snapshot.delta_actions.length} 条标准动作` },
   ]
 })
 const governanceIssues = computed(() => governanceState.value?.latest_report?.issues || [])
 const governanceBudget = computed(() => governanceState.value?.chapter_budget_preview || null)
 const budgetSummary = computed(() => {
   const budget = governanceBudget.value
-  if (!budget) return '等待治理层生成下一章预算'
-  return `第 ${budget.chapter_number} 章 · 揭秘 ${budget.allowed_reveal_level} · 新线 ${budget.max_new_storylines} · 债务 ${budget.max_debt_closures}`
+  if (!budget) return '等待生成下一章约束'
+  return `第 ${budget.chapter_number} 章 · ${revealLabel(budget.allowed_reveal_level)} · 新线 ${budget.max_new_storylines} · 债务 ${budget.max_debt_closures}`
 })
 const budgetPromiseTags = computed(() => {
   const tags = governanceBudget.value?.must_serve_promise_tags || []
@@ -699,7 +689,8 @@ const governanceHitPercent = computed(() => {
   return Math.max(0, Math.min(100, Math.round(rate * 100)))
 })
 const governanceSeverityType = computed<'default' | 'info' | 'success' | 'warning' | 'error'>(() => {
-  const severity = governanceState.value?.latest_report?.severity || 'info'
+  if (!governanceState.value?.latest_report) return 'default'
+  const severity = governanceState.value.latest_report.severity
   if (severity === 'critical' || severity === 'high') return 'error'
   if (severity === 'medium') return 'warning'
   if (severity === 'low') return 'info'
@@ -728,8 +719,11 @@ const snapshotStatusLabel = computed(() => {
 })
 const combinedRisks = computed(() => {
   const risks: Array<{ kind: string; title: string; detail: string; type: 'default' | 'info' | 'success' | 'warning' | 'error' }> = []
-  for (const issue of governanceIssues.value) {
-    risks.push({ kind: '治理', title: issue.title, detail: issue.suggestion || issue.detail, type: issue.severity === 'high' || issue.severity === 'critical' ? 'error' : 'warning' })
+  if (governanceIssues.value.length) {
+    risks.push({
+      kind: '剧情', title: '有 ' + governanceIssues.value.length + ' 项提醒',
+      detail: '前往剧情检查查看建议', type: governanceSeverityType.value,
+    })
   }
   for (const conflict of latestSnapshot.value?.conflicts || []) {
     risks.push({ kind: '状态', title: String(conflict.conflict_type || conflict.type || 'Conflict'), detail: String(conflict.message || ''), type: conflict.level === 'blocking' ? 'error' : 'warning' })
@@ -739,12 +733,13 @@ const combinedRisks = computed(() => {
 const riskSummaryType = computed<'default' | 'info' | 'success' | 'warning' | 'error'>(() => {
   if (combinedRisks.value.some(r => r.type === 'error')) return 'error'
   if (combinedRisks.value.length > 0) return 'warning'
+  if (!governanceState.value?.latest_report) return 'default'
   return 'success'
 })
 const riskSummaryLabel = computed(() => {
   if (combinedRisks.value.some(r => r.type === 'error')) return '需处理'
   if (combinedRisks.value.length > 0) return '有提醒'
-  return '可推进'
+  return governanceState.value?.latest_report ? '可推进' : '尚未评估'
 })
 
 watch(
@@ -752,9 +747,9 @@ watch(
   () => {
     highlightRange.value = null
     selectedItem.value = null
-    void loadBundle()
+    void evolution.ensure()
     void loadEvolutionSnapshots()
-    void loadGovernanceState()
+    void governance.ensure()
     void loadWorldlineGraph()
     void loadSetupAnchors()
   },
@@ -762,9 +757,7 @@ watch(
 )
 
 useWorkbenchPlotTimelineReload(() => {
-  void loadBundle()
   void loadEvolutionSnapshots()
-  void loadGovernanceState()
   void loadWorldlineGraph()
   void loadSetupAnchors()
 })
@@ -841,14 +834,14 @@ function openCharacterAnchor() {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   min-width: 0;
 }
 
 .story-evolution-banner__subtitle {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -936,10 +929,10 @@ function openCharacterAnchor() {
   display: block;
   margin-bottom: 5px;
   color: var(--color-brand);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   text-transform: uppercase;
-  letter-spacing: 0;
+  letter-spacing: normal;
 }
 
 .command-title-row {
@@ -952,15 +945,15 @@ function openCharacterAnchor() {
 }
 
 .command-title {
-  font-size: 16px;
-  line-height: 1.25;
+  font-size: var(--font-size-section);
+  line-height: var(--line-height-tight);
 }
 
 .command-hero__main p {
   margin: 0;
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
 }
 
 .command-score {
@@ -992,19 +985,19 @@ function openCharacterAnchor() {
 
 .command-score span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .command-score strong {
-  font-size: 18px;
-  line-height: 1.15;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
 
 .command-score small {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1097,14 +1090,14 @@ function openCharacterAnchor() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .setup-anchor-card p {
   margin: 0;
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   overflow-wrap: anywhere;
 }
 
@@ -1124,8 +1117,8 @@ function openCharacterAnchor() {
 
 .command-panel__head > div > span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1145,18 +1138,18 @@ function openCharacterAnchor() {
   border-radius: 6px;
   border: 1px solid var(--app-divider, rgba(15, 23, 42, 0.06));
   background: var(--app-surface-subtle, rgba(0, 0, 0, 0.03));
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .compact-row span,
 .compact-empty {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .compact-empty {
   padding: 10px 0;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .risk-lane {
@@ -1172,7 +1165,7 @@ function openCharacterAnchor() {
   border: 1px solid var(--app-border, rgba(0, 0, 0, 0.08));
   border-radius: 7px;
   background: var(--app-surface-subtle, rgba(0, 0, 0, 0.03));
-  font-size: 12px;
+  font-size: var(--font-size-label);
   border-left-width: 3px;
 }
 
@@ -1195,7 +1188,7 @@ function openCharacterAnchor() {
 
 .risk-card span:last-child {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .worldline-board {
@@ -1247,8 +1240,8 @@ function openCharacterAnchor() {
 
 .evolution-col__head > div > span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1277,14 +1270,14 @@ function openCharacterAnchor() {
 
 .state-metric span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  font-size: 11px;
-  line-height: 1.3;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-tight);
 }
 
 .state-metric strong {
   min-width: 0;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   overflow-wrap: anywhere;
 }
 
@@ -1303,7 +1296,7 @@ function openCharacterAnchor() {
   gap: 8px;
   padding: 7px 0;
   border-bottom: 1px solid var(--app-border-soft, rgba(0, 0, 0, 0.06));
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .state-row {
@@ -1338,12 +1331,12 @@ function openCharacterAnchor() {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
 }
 
 .evidence-row span {
   color: var(--app-text-muted, rgba(0, 0, 0, 0.58));
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   overflow-wrap: anywhere;
 }
 

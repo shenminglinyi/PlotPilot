@@ -2,19 +2,9 @@
   <!-- 云端读取失败/需登录的统一占位块 -->
   <div class="square-state" :class="{ 'needs-login': needsLogin, 'is-suspended': suspended }">
     <span class="state-icon" aria-hidden="true">
-      <svg v-if="suspended" viewBox="0 0 24 24" fill="none">
-        <path d="M20 13.2A7.6 7.6 0 0 1 10.8 4 7.9 7.9 0 1 0 20 13.2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-      </svg>
-      <svg v-else-if="needsLogin" viewBox="0 0 24 24" fill="none">
-        <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" stroke="currentColor" stroke-width="1.8"/>
-        <path d="M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="12" cy="15.2" r="1.4" fill="currentColor"/>
-      </svg>
-      <svg v-else viewBox="0 0 24 24" fill="none">
-        <path d="M5 12.5a7 7 0 0 1 14 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        <path d="M2.8 15a9.6 9.6 0 0 1 18.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        <circle cx="12" cy="18.4" r="1.6" fill="currentColor"/>
-      </svg>
+      <PpMoon v-if="suspended" />
+      <PpPadlock v-else-if="needsLogin" />
+      <PpCircleAlert v-else />
     </span>
     <p class="state-title">{{ title }}</p>
     <p v-if="hint" class="state-hint">{{ hint }}</p>
@@ -29,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { CircleAlert as PpCircleAlert, Moon as PpMoon, Padlock as PpPadlock } from '@/components/icons'
 import { computed } from 'vue'
 import { CloudSquareError } from '@/api/cloudSquare'
 
@@ -87,9 +78,9 @@ const hint = computed(() => {
 }
 
 .square-state.is-suspended .state-title {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 
 .state-btn.ghost {
@@ -110,16 +101,16 @@ const hint = computed(() => {
 
 .state-title {
   margin: 0;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .state-hint {
   margin: 0;
   max-width: 360px;
-  font-size: 12.5px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
 }
 
@@ -133,8 +124,8 @@ const hint = computed(() => {
   border: 1px solid var(--app-border);
   background: var(--app-surface);
   color: var(--app-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   border-radius: 9px;
   padding: 8px 20px;
   cursor: pointer;

@@ -19,7 +19,7 @@
           <div class="apo-step__ix">{{ step.index }}</div>
           <div class="apo-step__label">{{ step.label }}</div>
           <div class="apo-step__desc">{{ step.desc }}</div>
-          <div v-if="doneCheck(step.index)" class="apo-step__ok" aria-hidden="true">✓</div>
+          <div v-if="doneCheck(step.index)" class="apo-step__ok" aria-hidden="true"><PpCheck /></div>
         </div>
       </div>
     </div>
@@ -32,6 +32,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck } from '@/components/icons'
 import { computed, ref, watch } from 'vue'
 import { usePolling } from '@/composables/usePolling'
 
@@ -201,15 +202,15 @@ const activeDetail = computed(() => {
 }
 
 .apo__title {
-  font-size: var(--font-size-sm, 13px);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
   color: var(--apo-text);
 }
 
 .apo__badge {
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--apo-success-dim);
@@ -219,7 +220,7 @@ const activeDetail = computed(() => {
 }
 
 .apo__dwell {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-variant-numeric: tabular-nums;
   color: var(--apo-text-secondary);
 }
@@ -253,23 +254,23 @@ const activeDetail = computed(() => {
 }
 
 .apo-step__ix {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: var(--apo-text-muted);
 }
 
 .apo-step__label {
   margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.35;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-strong);
   color: var(--apo-text);
 }
 
 .apo-step__desc {
   margin-top: 3px;
-  font-size: 9.5px;
-  line-height: 1.35;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   color: var(--apo-text-muted);
 }
 
@@ -277,9 +278,9 @@ const activeDetail = computed(() => {
   position: absolute;
   top: 4px;
   right: 4px;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--apo-success);
-  font-weight: 800;
+  font-weight: var(--font-weight-display);
 }
 
 .apo-step--current {
@@ -324,8 +325,8 @@ const activeDetail = computed(() => {
 
 .apo-current__label {
   flex: 0 0 auto;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-display);
   color: var(--apo-accent);
 }
 
@@ -334,7 +335,7 @@ const activeDetail = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-body);
   color: var(--apo-text-secondary);
 }
 

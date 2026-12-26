@@ -25,7 +25,7 @@
     >
       <n-tooltip placement="left" trigger="hover">
         <template #trigger>
-          <n-button quaternary size="small" class="cws-rail-expand-btn" @click="emitRail(true)">
+          <n-button quaternary size="small" class="cws-rail-expand-btn" aria-label="展开本章任务与状态" @click="emitRail(true)">
             <template #icon>
               <ChevronBackOutline />
             </template>
@@ -60,7 +60,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NButton, NDrawer, NDrawerContent, NTooltip } from 'naive-ui'
-import { ChevronBackOutline } from '@vicons/ionicons5'
+import {
+  ChevronLeft as ChevronBackOutline,
+} from '@/components/icons'
 
 const props = withDefaults(
   defineProps<{

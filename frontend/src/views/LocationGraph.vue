@@ -1,7 +1,7 @@
 <template>
   <div class="location-graph-page">
-    <n-page-header @back="handleBack" title="地点关系图">
-      <template #extra>
+    <header class="pp-page-bar"><button class="pp-button" @click="handleBack"><Back />工作台</button><h1><Atlas />地点关系图</h1>
+
         <n-space>
           <n-button type="primary" @click="openTriplesDrawer()">三元组表格</n-button>
           <n-button @click="handleRefresh" :loading="loading">
@@ -11,8 +11,7 @@
             刷新
           </n-button>
         </n-space>
-      </template>
-    </n-page-header>
+    </header>
 
     <div class="graph-body">
       <div class="graph-main">
@@ -99,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { Back, Atlas } from '@/components/icons'
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -115,7 +115,9 @@ import {
   NDrawer,
   NDrawerContent,
 } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
+import {
+  Refresh as RefreshOutline,
+} from '@/components/icons'
 import LocationRelationGraph from '../components/graphs/LocationRelationGraph.vue'
 import KnowledgeTriplesTableEditor from '../components/knowledge/KnowledgeTriplesTableEditor.vue'
 import type { EChartsNode } from '../utils/visToEcharts'
@@ -205,16 +207,16 @@ const importanceTagType = (importance: string) => {
   min-width: 0;
   min-height: 0;
   padding: 16px;
-  background: #f5f5f5;
+  background: var(--app-surface-subtle);
 }
 
 .graph-side {
-  width: min(400px, 42vw);
+  width: clamp(290px, 27vw, 390px);
   flex-shrink: 0;
   padding: 12px;
   overflow: auto;
   background: var(--app-surface);
-  border-left: 1px solid #e5e7eb;
+  border-left: 1px solid var(--app-border);
 }
 
 .side-form {
@@ -230,11 +232,11 @@ const importanceTagType = (importance: string) => {
 .attr-item {
   display: flex;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .attr-key {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   color: #64748b;
 }
 

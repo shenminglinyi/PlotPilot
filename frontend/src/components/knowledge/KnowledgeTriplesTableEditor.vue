@@ -20,7 +20,7 @@
       </p>
 
       <div class="ktte-filter">
-        <n-text depth="3" style="font-size: 12px">筛选 · 共 {{ factStats.total }} 条</n-text>
+        <n-text depth="3" class="pp-text-caption">筛选 · 共 {{ factStats.total }} 条</n-text>
         <n-radio-group v-model:value="editorFilter" size="small">
           <n-radio-button value="all">全部</n-radio-button>
           <n-radio-button value="character">人物 ({{ factStats.character }})</n-radio-button>
@@ -282,27 +282,27 @@ onMounted(() => {
 }
 
 .ktte-icon {
-  font-size: 16px;
+  font-size: var(--font-size-section);
   color: var(--color-brand);
 }
 
 .ktte-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .ktte-tag-tool {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   background: var(--app-surface-subtle);
   color: var(--app-text-muted);
 }
 
 .ktte-hint {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin: 0 0 16px;
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 
 .ktte-filter {
@@ -335,9 +335,9 @@ onMounted(() => {
 }
 
 .ktte-fact-id {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
 .ktte-fact-grid {

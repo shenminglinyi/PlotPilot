@@ -11,7 +11,7 @@
       <n-button size="small" type="primary" :loading="loading" @click="load">刷新</n-button>
     </header>
 
-    <n-alert v-if="noteText" type="default" :show-icon="true" class="hc-note" style="font-size: 11px">
+    <n-alert v-if="noteText" type="default" :show-icon="true" class="hc-note" style="font-size: var(--font-size-caption)">
       {{ noteText }}
     </n-alert>
 
@@ -26,7 +26,7 @@
           <n-empty
             description="暂无编年节点：可切换到「剧情时间线 · 列表编辑」维护 Bible 时间线，或在后端创建 novel_snapshots"
           >
-            <template #icon><span style="font-size: 40px">🧬</span></template>
+            <template #icon><span style="font-size: var(--font-size-display)"><PpBranch /></span></template>
           </n-empty>
         </div>
 
@@ -58,7 +58,7 @@
               <div class="story-title">{{ ev.title }}</div>
               <div v-if="ev.description" class="story-desc">{{ ev.description }}</div>
             </div>
-            <n-text v-if="row.story_events.length === 0" depth="3" style="font-size: 11px">—</n-text>
+            <n-text v-if="row.story_events.length === 0" depth="3" class="pp-text-caption">—</n-text>
           </div>
 
           <div class="helix-cell helix-cell--snap">
@@ -71,7 +71,7 @@
               @mouseleave="onSnapNodeLeave"
             >
               <n-tag :type="sn.kind === 'MANUAL' ? 'warning' : 'info'" size="tiny" round>
-                {{ sn.kind === 'MANUAL' ? '🟣 Manual' : '🔵 Auto' }}
+                {{ sn.kind === 'MANUAL' ? 'Manual' : 'Auto' }}
               </n-tag>
               <span class="snap-name">{{ sn.name }}</span>
               <n-button
@@ -84,7 +84,7 @@
                 回滚
               </n-button>
             </div>
-            <n-text v-if="row.snapshots.length === 0" depth="3" style="font-size: 11px">—</n-text>
+            <n-text v-if="row.snapshots.length === 0" depth="3" class="pp-text-caption">—</n-text>
           </div>
         </div>
 
@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+import { Branch as PpBranch } from '@/components/icons'
 import { ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
@@ -209,8 +210,8 @@ watch(chroniclesTick, () => {
 
 .hc-title {
   margin: 0 0 8px;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -219,8 +220,8 @@ watch(chroniclesTick, () => {
 
 .hc-lead {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--n-text-color-3);
   max-width: 540px;
 }
@@ -255,7 +256,7 @@ watch(chroniclesTick, () => {
 .hc-mode-switch :deep(.n-radio-button__state-border) {
   white-space: normal;
   text-align: center;
-  line-height: 1.25;
+  line-height: var(--line-height-tight);
   padding: 6px 8px;
 }
 
@@ -327,16 +328,16 @@ watch(chroniclesTick, () => {
   top: 0;
   z-index: 2;
   background: var(--n-color-modal);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--n-text-color-2);
 }
 
 .helix-header-spine {
   text-align: center;
-  font-size: 10px;
+  font-size: var(--font-size-caption);
 }
 
 .helix-header-left {
@@ -393,13 +394,13 @@ watch(chroniclesTick, () => {
 }
 
 .helix-ch-num {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-2);
   writing-mode: vertical-rl;
   text-orientation: mixed;
   max-height: 80px;
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
 }
 
 .helix-cell {
@@ -431,18 +432,18 @@ watch(chroniclesTick, () => {
 }
 
 .story-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   margin-top: 6px;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   color: var(--n-text-color-1);
 }
 
 .story-desc {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--n-text-color-2);
   margin-top: 5px;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .snap-node {
@@ -469,13 +470,13 @@ watch(chroniclesTick, () => {
 .snap-name {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-1);
 }
 
 .axis-footer {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--n-text-color-3);
   padding: 12px 10px 6px;
   border-top: 2px solid var(--n-border-color);

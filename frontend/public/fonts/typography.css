@@ -1,0 +1,99 @@
+/* PlotPilot 字标、界面、手稿和代码。启动页、工作台和独立文档共用。
+   各档位按整像素校准。JS 图表按需读取同一组 px 值，勿改成 calc 或 rem。 */
+:root {
+  /* 同一套字形覆盖中英文与数字。优先本机可变字体，离线环境按系统字体回退。 */
+  --font-sans: 'Noto Sans SC', 'Source Han Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', 'DejaVu Sans Mono', var(--font-sans);
+
+  --wordmark-size: clamp(36px, min(4.5vw, 7.2vh), 68px);
+  --wordmark-subtitle-size: 0.44em;
+
+  --font-weight-body: 400;
+  --font-weight-medium: 500;
+  --font-weight-strong: 600;
+  --font-weight-display: 700;
+  --line-height-single: 1;
+  --line-height-tight: 1.25;
+  --line-height-title: 1.4;
+  --line-height-ui: 1.5;
+  --line-height-body: 1.65;
+  --line-height-reading: 1.8;
+  --line-height-manuscript: 2;
+  --tracking-title: -0.01em;
+  --tracking-label: 0.025em;
+  --tracking-wide: 0.06em;
+  --tracking-prose: 0.02em;
+  --pp-reading-width: 42em;
+}
+
+/* 预览框与页面共用 data-font-size。显式设置全部等级使预览不受外层倍率影响。 */
+:root, [data-font-size="medium"] {
+  --app-font-scale: 1;
+  --font-size-caption: 12px;
+  --font-size-label: 13px;
+  --font-size-body: 14px;
+  --font-size-section: 16px;
+  --font-size-title: 18px;
+  --font-size-heading: 20px;
+  --font-size-page: 24px;
+  --font-size-display: 32px;
+}
+[data-font-size="small"] {
+  --app-font-scale: 0.875;
+  --font-size-caption: 12px;
+  --font-size-label: 12px;
+  --font-size-body: 13px;
+  --font-size-section: 14px;
+  --font-size-title: 16px;
+  --font-size-heading: 18px;
+  --font-size-page: 21px;
+  --font-size-display: 28px;
+}
+[data-font-size="large"] {
+  --app-font-scale: 1.125;
+  --font-size-caption: 13px;
+  --font-size-label: 15px;
+  --font-size-body: 16px;
+  --font-size-section: 18px;
+  --font-size-title: 20px;
+  --font-size-heading: 23px;
+  --font-size-page: 27px;
+  --font-size-display: 36px;
+}
+[data-font-size="xlarge"] {
+  --app-font-scale: 1.25;
+  --font-size-caption: 15px;
+  --font-size-label: 16px;
+  --font-size-body: 18px;
+  --font-size-section: 20px;
+  --font-size-title: 22px;
+  --font-size-heading: 25px;
+  --font-size-page: 30px;
+  --font-size-display: 40px;
+}
+
+html { font-size: calc(16px * var(--app-font-scale)); }
+:root[data-reading-spacing="compact"] { --line-height-manuscript: 1.8; }
+:root[data-reading-spacing="relaxed"] { --line-height-manuscript: 2.2; }
+
+/* 声明在每个字号作用域上，确保设置页预览和真实手稿的排版一致。 */
+:root, [data-font-size] {
+  --type-caption: var(--font-weight-body) var(--font-size-caption)/var(--line-height-ui) var(--font-sans);
+  --type-label: var(--font-weight-medium) var(--font-size-label)/var(--line-height-ui) var(--font-sans);
+  --type-body: var(--font-weight-body) var(--font-size-body)/var(--line-height-body) var(--font-sans);
+  --type-section: var(--font-weight-strong) var(--font-size-section)/var(--line-height-title) var(--font-sans);
+  --type-title: var(--font-weight-strong) var(--font-size-title)/var(--line-height-title) var(--font-sans);
+  --type-heading: var(--font-weight-strong) var(--font-size-heading)/var(--line-height-title) var(--font-sans);
+  --type-page: var(--font-weight-display) var(--font-size-page)/var(--line-height-tight) var(--font-sans);
+  --type-display: var(--font-weight-strong) var(--font-size-display)/var(--line-height-tight) var(--font-sans);
+  --type-code: var(--font-weight-body) var(--font-size-label)/var(--line-height-body) var(--font-mono);
+  --type-manuscript: var(--font-weight-body) var(--reading-size, var(--font-size-title))/var(--line-height-manuscript) var(--font-sans);
+}
+
+/* 品牌图形由独立图片承载，文字和界面使用同一套字体。 */
+.pp-wordmark {
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-display);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--tracking-title);
+}

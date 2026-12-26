@@ -1,7 +1,7 @@
 <template>
   <div class="character-psyche-panel">
     <div class="psyche-header">
-      <n-text strong style="font-size: 14px">角色心理画像</n-text>
+      <n-text strong style="font-size: var(--font-size-body)">角色心理画像</n-text>
       <n-button size="small" :loading="loading" @click="load">刷新</n-button>
     </div>
 
@@ -20,7 +20,7 @@
             <n-tag size="tiny" :bordered="false">{{ ch.role }}</n-tag>
           </div>
           <div v-if="ch.core_belief" class="psyche-belief">
-            <n-text depth="3" style="font-size: 11px">信念：{{ ch.core_belief }}</n-text>
+            <n-text depth="3" class="pp-text-caption">信念：{{ ch.core_belief }}</n-text>
           </div>
         </div>
       </div>
@@ -31,26 +31,26 @@
     <!-- 选中角色详情 -->
     <n-card v-if="detail" size="small" :bordered="true" class="psyche-detail-card">
       <template #header>
-        <span class="card-title">🧠 {{ detail.name }} — 心理画像</span>
+        <span class="card-title"><PpThought /> {{ detail.name }} — 心理画像</span>
       </template>
       <n-space vertical :size="10">
         <!-- 4D 模型 -->
         <div class="psyche-grid">
           <div class="psyche-field">
-            <n-text depth="3" style="font-size: 11px">核心信念</n-text>
-            <n-text style="font-size: 12px">{{ detail.core_belief || '未设定' }}</n-text>
+            <n-text depth="3" class="pp-text-caption">核心信念</n-text>
+            <n-text class="pp-text-caption">{{ detail.core_belief || '未设定' }}</n-text>
           </div>
           <div class="soul-field">
-            <n-text depth="3" style="font-size: 11px">禁忌</n-text>
-            <n-text style="font-size: 12px">{{ detail.taboo || '未设定' }}</n-text>
+            <n-text depth="3" class="pp-text-caption">禁忌</n-text>
+            <n-text class="pp-text-caption">{{ detail.taboo || '未设定' }}</n-text>
           </div>
           <div class="soul-field">
-            <n-text depth="3" style="font-size: 11px">声线标签</n-text>
-            <n-text style="font-size: 12px">{{ detail.voice_tag || '未设定' }}</n-text>
+            <n-text depth="3" class="pp-text-caption">声线标签</n-text>
+            <n-text class="pp-text-caption">{{ detail.voice_tag || '未设定' }}</n-text>
           </div>
           <div class="soul-field">
-            <n-text depth="3" style="font-size: 11px">创伤</n-text>
-            <n-text style="font-size: 12px">{{ detail.wound || '未设定' }}</n-text>
+            <n-text depth="3" class="pp-text-caption">创伤</n-text>
+            <n-text class="pp-text-caption">{{ detail.wound || '未设定' }}</n-text>
           </div>
         </div>
 
@@ -61,9 +61,9 @@
 
         <!-- 行为验证 -->
         <n-collapse class="validate-collapse">
-          <n-collapse-item title="🧪 行为验证" name="validate">
+          <n-collapse-item title="行为验证" name="validate">
             <n-space vertical :size="8">
-              <n-text depth="3" style="font-size: 12px">
+              <n-text depth="3" class="pp-text-caption">
                 输入一段行为描写，检验是否符合该角色心理画像设定。
               </n-text>
               <n-input
@@ -92,13 +92,13 @@
                   {{ validateResult.valid ? '行为符合设定' : '行为可能不符合设定' }}
                 </n-alert>
                 <div v-if="validateResult.warnings.length > 0">
-                  <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 4px">⚠️ 警告：</n-text>
+                  <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 4px"><PpWarning /> 警告：</n-text>
                   <ul class="validate-list">
                     <li v-for="(w, i) in validateResult.warnings" :key="i">{{ w }}</li>
                   </ul>
                 </div>
                 <div v-if="validateResult.suggestions.length > 0">
-                  <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 4px">💡 建议：</n-text>
+                  <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 4px"><PpIdeas /> 建议：</n-text>
                   <ul class="validate-list">
                     <li v-for="(s, i) in validateResult.suggestions" :key="i">{{ s }}</li>
                   </ul>
@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { Ideas as PpIdeas, Thought as PpThought, Warning as PpWarning } from '@/components/icons'
 import { ref, onMounted } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
@@ -237,8 +238,8 @@ onMounted(load)
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .psyche-grid {
@@ -261,8 +262,8 @@ onMounted(load)
 .validate-list {
   margin: 0;
   padding-left: 1.2em;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .validate-list li + li {

@@ -4,12 +4,13 @@
       <div
         v-for="preset in presets"
         :key="preset.value"
-        class="preset-card"
+        class="preset-card" role="button" tabindex="0" :aria-pressed="selectedValue === preset.value"
+        @keydown.enter.prevent="selectPreset(preset.value)" @keydown.space.prevent="selectPreset(preset.value)"
         :class="{ 'preset-card--selected': selectedValue === preset.value }"
         @click="selectPreset(preset.value)"
       >
         <div class="preset-card-header">
-          <div class="preset-icon">{{ preset.icon }}</div>
+          <div class="preset-icon"><component :is="styleIcon(preset.value)" /></div>
           <div class="preset-check" v-if="selectedValue === preset.value">
             <n-icon size="16"><CheckmarkCircle /></n-icon>
           </div>
@@ -34,8 +35,11 @@
 </template>
 
 <script setup lang="ts">
+import { styleIcon } from '@/components/icons/styles'
 import { computed } from 'vue'
-import { CheckmarkCircle } from '@vicons/ionicons5'
+import {
+  CircleCheck as CheckmarkCircle,
+} from '@/components/icons'
 import { MARKET_STYLE_PRESETS } from '@/constants/marketStylePresets'
 
 const props = defineProps<{
@@ -114,13 +118,13 @@ const getPresetPreview = (body: string): string => {
 }
 
 .preset-icon {
-  font-size: 24px;
-  line-height: 1;
+  font-size: var(--font-size-page);
+  line-height: var(--line-height-single);
 }
 
 .preset-check {
   color: var(--color-brand, #2563eb);
-  line-height: 1;
+  line-height: var(--line-height-single);
 }
 
 .preset-card-body {
@@ -130,16 +134,16 @@ const getPresetPreview = (body: string): string => {
 }
 
 .preset-label {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
 }
 
 .preset-preview {
-  font-size: 11px;
+  font-size: var(--font-size-body);
   color: var(--app-text-muted);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -164,16 +168,16 @@ const getPresetPreview = (body: string): string => {
 }
 
 .preset-detail-label {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: var(--tracking-wide);
   color: var(--app-text-muted);
 }
 
 .preset-detail-body {
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
   white-space: pre-wrap;
   word-break: break-all;

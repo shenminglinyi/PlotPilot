@@ -63,86 +63,25 @@
     <n-modal
       v-model:show="showPanel"
       preset="card"
-      title=""
-      :style="aiConsoleModalStyle"
-      :bordered="true"
-      :segmented="{ content: true, footer: 'soft' }"
-      :mask-closable="true"
-      :close-on-esc="true"
-      @update:show="handleModalShowChange"
+      title="AI 控制台"
+      :style="{ width: 'min(96vw, 1060px)', maxHeight: '92vh' }"
+      :content-style="{ overflowY: 'auto', minHeight: '0', padding: '18px' }"
+      :segmented="{ content: true }"
     >
-      <template #header>
-        <div class="fab-llm-modal-header">
-          <div class="modal-header">
-            <div class="modal-header-left">
-              <span class="modal-header-icon modal-header-icon-llm" aria-hidden="true">AI</span>
-              <span class="modal-header-title">AI 控制台</span>
-              <n-tag
-                size="small"
-                :type="runtimeSummary?.using_mock ? 'warning' : 'info'"
-                :bordered="false"
-              >
-                {{
-                  runtimeLoading
-                    ? '读取中…'
-                    : runtimeSummary?.using_mock
-                      ? 'Mock'
-                      : (runtimeSummary?.protocol || '未连接')
-                }}
-              </n-tag>
-            </div>
-          </div>
-          <div class="fab-llm-modal-subtitle">
-            统一控制当前项目的模型网关、协议与激活配置
-          </div>
-          <div class="global-llm-runtime-bar" :class="{ 'is-mock': runtimeSummary?.using_mock }">
-            <div class="global-llm-runtime-main">
-              <span class="global-llm-runtime-label">当前激活模型</span>
-              <span class="global-llm-runtime-model">
-                {{ runtimeSummary?.model || (runtimeLoading ? '读取中…' : '未配置') }}
-              </span>
-            </div>
-            <div class="global-llm-runtime-meta">
-              <span class="global-llm-runtime-chip">
-                {{ runtimeSummary?.protocol || (runtimeLoading ? 'loading' : 'mock') }}
-              </span>
-              <span class="global-llm-runtime-name">
-                {{ runtimeSummary?.active_profile_name || runtimeSummary?.reason || '未激活任何配置' }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </template>
-      <div v-show="showPanel" class="modal-body fab-llm-modal-body">
-        <LLMControlPanel
-          v-if="panelInitialized"
-          scroll-state-key="global-fab-modal"
-          @panel-updated="handlePanelUpdated"
-        />
-      </div>
-      <template #footer>
-        <div class="modal-footer-hint">
-          完整能力（含嵌入模型）请从侧栏或顶栏打开 AI 控制台。
-        </div>
-      </template>
+      <LLMControlPanel />
     </n-modal>
   </teleport>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { NModal, NTag, NIcon } from 'naive-ui'
+import { NModal, NIcon } from 'naive-ui'
 import {
-  ExpandOutline,
-  HardwareChipOutline,
-  RemoveOutline,
-  SparklesOutline,
-} from '@vicons/ionicons5'
-import {
-  llmControlApi,
-  type LLMControlPanelData,
-  type LLMRuntimeSummary,
-} from '../../api/llmControl'
+  Expand as ExpandOutline,
+  Processor as HardwareChipOutline,
+  Minus as RemoveOutline,
+  Brief as SparklesOutline,
+} from '@/components/icons'
 import LLMControlPanel from '../workbench/LLMControlPanel.vue'
 import { storageKeys } from '@/config/storageKeys'
 import { readStorageJson, writeStorageJson } from '@/utils/storage'
@@ -163,10 +102,8 @@ const BOTTOM_SAFE_GAP = 24
 const CLICK_THRESHOLD = 6
 
 const showPanel = ref(false)
-const panelInitialized = ref(false) // 缓存面板是否已初始化
 const dragging = ref(false)
 const hovering = ref(false)
-const runtimeLoading = ref(false)
 const buttonRef = ref<HTMLElement | null>(null)
 const viewportWidth = ref(getViewportWidth())
 const viewportHeight = ref(getViewportHeight())
@@ -174,7 +111,6 @@ const position = ref({ x: 0, y: 0 })
 const dockSide = ref<DockSide>('right')
 const mode = ref<FabMode>('expanded')
 const yRatio = ref(0.84)
-const runtimeSummary = ref<LLMRuntimeSummary | null>(null)
 
 const dragState = {
   active: false,
@@ -196,13 +132,6 @@ function getViewportHeight(): number {
   if (typeof window === 'undefined') return 900
   return document.documentElement?.clientHeight || window.innerHeight || 900
 }
-
-const aiConsoleModalStyle = {
-  width: '92vw',
-  maxWidth: '1100px',
-  height: '85vh',
-  marginTop: '5vh',
-} as const
 
 const shellStyle = computed(() => ({
   left: `${position.value.x}px`,
@@ -309,33 +238,7 @@ function restoreState() {
 }
 
 function openPanel() {
-  void refreshRuntimeSummary()
-  panelInitialized.value = true // 首次打开时初始化，之后保持
   showPanel.value = true
-}
-
-async function refreshRuntimeSummary() {
-  runtimeLoading.value = true
-  try {
-    const data = await llmControlApi.getPanel()
-    runtimeSummary.value = data.runtime
-  } catch {
-    runtimeSummary.value = null
-  } finally {
-    runtimeLoading.value = false
-  }
-}
-
-function handlePanelUpdated(data: LLMControlPanelData) {
-  runtimeSummary.value = data.runtime
-}
-
-function handleModalShowChange(value: boolean) {
-  showPanel.value = value
-  if (value) {
-    panelInitialized.value = true // 确保面板已初始化
-    void refreshRuntimeSummary()
-  }
 }
 
 function clearHoverHideTimer() {
@@ -433,7 +336,6 @@ onMounted(async () => {
   await nextTick()
   applyDockPosition()
   window.addEventListener('resize', syncViewport)
-  void refreshRuntimeSummary()
 })
 
 onBeforeUnmount(() => {
@@ -572,18 +474,18 @@ onBeforeUnmount(() => {
 }
 
 .global-llm-icon-chip {
-  font-size: 20px;
+  font-size: var(--font-size-heading);
 }
 
 .mode-minimized .global-llm-icon-chip {
-  font-size: 24px;
+  font-size: var(--font-size-page);
 }
 
 .global-llm-icon-spark {
   position: absolute;
   top: 4px;
   right: 4px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: #fef08a;
   filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.4));
 }
@@ -607,9 +509,9 @@ onBeforeUnmount(() => {
 }
 
 .global-llm-title {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 
 .global-llm-status {
@@ -623,8 +525,8 @@ onBeforeUnmount(() => {
 .global-llm-subtitle {
   max-width: 170px;
   color: rgba(226, 232, 240, 0.82);
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -677,149 +579,4 @@ onBeforeUnmount(() => {
   color: var(--app-text-inverse, #fff);
 }
 
-.fab-llm-modal-header {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
-.modal-header-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.modal-header-icon-llm {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, var(--color-brand), var(--color-brand-hover));
-  color: var(--app-text-inverse);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.modal-header-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--app-text-primary);
-}
-
-.fab-llm-modal-subtitle {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--app-text-muted);
-}
-
-.modal-body.fab-llm-modal-body {
-  height: calc(85vh - 220px);
-  min-height: 260px;
-  overflow: hidden;
-  border-radius: var(--app-radius-md, 8px);
-}
-
-.modal-footer-hint {
-  font-size: 12px;
-  color: var(--app-text-muted);
-  line-height: 1.55;
-}
-
-.global-llm-runtime-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background:
-    linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(59, 130, 246, 0.08)),
-    var(--app-surface-subtle);
-  border: 1px solid rgba(99, 102, 241, 0.1);
-}
-
-.global-llm-runtime-bar.is-mock {
-  background:
-    linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(249, 115, 22, 0.1)),
-    var(--color-gold-dim);
-  border-color: rgba(245, 158, 11, 0.18);
-}
-
-.global-llm-runtime-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.global-llm-runtime-label {
-  font-size: 11px;
-  line-height: 1;
-  color: var(--app-text-muted);
-}
-
-.global-llm-runtime-model {
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--app-text-primary);
-}
-
-.global-llm-runtime-meta {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.global-llm-runtime-chip {
-  flex-shrink: 0;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(79, 70, 229, 0.1);
-  color: #4338ca;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.global-llm-runtime-name {
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--app-text-secondary);
-  font-size: 12px;
-}
-
-@media (max-width: 768px) {
-  .global-llm-runtime-bar {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .global-llm-runtime-meta {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .global-llm-runtime-name {
-    max-width: 100%;
-    white-space: normal;
-  }
-}
 </style>

@@ -12,7 +12,7 @@
     <div v-if="meta" class="node-detail">
       <!-- Dify 风格：顶部状态条 -->
       <div class="detail-status-bar" :style="{ background: statusBarBg }">
-        <span v-if="meta.icon" class="status-icon">{{ meta.icon }}</span>
+        <span v-if="meta.icon" class="status-icon"><NodeIcon /></span>
         <span class="status-label">{{ statusLabel }}</span>
         <n-tag v-if="!nodeEnabled" size="small" type="default" round>已禁用</n-tag>
         <n-tag v-else-if="isRunning" size="small" type="info" round>
@@ -66,13 +66,13 @@
       <div class="detail-section">
         <div class="section-title">端口</div>
         <div v-if="meta.input_ports.length > 0" class="port-row">
-          <n-text depth="3" style="font-size: 11px; width: 36px">输入：</n-text>
+          <n-text depth="3" style="font-size: var(--font-size-caption); width: 36px">输入：</n-text>
           <div class="port-tags">
             <n-tag v-for="p in meta.input_ports" :key="p.name" size="tiny" round>{{ p.name }}</n-tag>
           </div>
         </div>
         <div v-if="meta.output_ports.length > 0" class="port-row" style="margin-top: 4px">
-          <n-text depth="3" style="font-size: 11px; width: 36px">输出：</n-text>
+          <n-text depth="3" style="font-size: var(--font-size-caption); width: 36px">输出：</n-text>
           <div class="port-tags">
             <n-tag v-for="p in meta.output_ports" :key="p.name" size="tiny" type="info" round>{{ p.name }}</n-tag>
           </div>
@@ -82,7 +82,7 @@
       <!-- 全托管写作遥测（与 /autopilot/.../status 同源） -->
       <div v-if="showWritingTelemetry" class="detail-section">
         <div class="section-title">全托管写作遥测</div>
-        <n-text v-if="writingPollError" depth="3" style="font-size: 12px">{{ writingPollError }}</n-text>
+        <n-text v-if="writingPollError" depth="3" class="pp-text-caption">{{ writingPollError }}</n-text>
         <div v-else-if="writingStatus" class="detail-grid">
           <span class="detail-label">阶段</span>
           <span>{{ writingStatus.current_stage || '—' }}</span>
@@ -93,7 +93,7 @@
           <span class="detail-label">上下文 token</span>
           <span>{{ writingStatus.context_tokens ?? 0 }}</span>
         </div>
-        <n-text v-else depth="3" style="font-size: 12px">加载中…</n-text>
+        <n-text v-else depth="3" class="pp-text-caption">加载中…</n-text>
       </div>
 
       <!-- 默认连线 -->
@@ -121,7 +121,7 @@
       <div class="detail-footer">
         <!-- 启用/禁用 Switch — 统一放在弹窗底部 -->
         <div class="footer-left" v-if="nodeId && meta?.can_disable">
-          <n-text depth="3" style="font-size: 12px; margin-right: 8px">启用节点</n-text>
+          <n-text depth="3" style="font-size: var(--font-size-caption); margin-right: 8px">启用节点</n-text>
           <n-switch
             :value="nodeEnabled"
             @update:value="handleToggleNode"
@@ -136,6 +136,7 @@
 </template>
 
 <script setup lang="ts">
+import { Box as NodeIcon } from '@/components/icons'
 import { computed, watch, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import type { NodeMeta, NodePromptLive, NodeStatus } from '@/types/dag'
@@ -262,9 +263,9 @@ const STATUS_BAR_BG_MAP: Record<string, string> = {
 const statusBarBg = computed(() => STATUS_BAR_BG_MAP[status.value] || 'var(--app-surface-subtle)')
 
 const STATUS_LABEL_MAP: Record<string, string> = {
-  idle: '⏹ 空闲',
+  idle: '空闲',
   pending: '⏳ 等待中',
-  running: '▶️ 运行中',
+  running: '运行中',
   success: '成功',
   warning: '警告',
   error: '错误',
@@ -362,12 +363,12 @@ async function handleToggleNode(enabled: boolean) {
 }
 
 .status-icon {
-  font-size: 18px;
+  font-size: var(--font-size-title);
 }
 
 .status-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
@@ -379,28 +380,28 @@ async function handleToggleNode(enabled: boolean) {
 }
 
 .section-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: var(--tracking-label);
 }
 
 .detail-grid {
   display: grid;
   grid-template-columns: 80px 1fr;
   gap: 4px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   align-items: center;
 }
 
 .detail-label {
   color: var(--app-text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-label);
 }
 
 .detail-grid code {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   background: var(--app-surface-subtle);
   padding: 1px 4px;
   border-radius: 2px;
@@ -416,7 +417,7 @@ async function handleToggleNode(enabled: boolean) {
 }
 
 .prompt-preview pre {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   white-space: pre-wrap;
   word-break: break-all;

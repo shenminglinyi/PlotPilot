@@ -1,20 +1,17 @@
 <template>
-  <div class="work-area">
-    <header class="work-header">
+  <div ref="deskContainer" class="work-area" :class="{ 'is-focused': focused }">
+    <header v-show="!focused || workMode === 'managed' || !currentChapter" class="work-header">
       <div class="work-title-wrap">
-        <h2 class="work-title">{{ bookTitle || slug }}</h2>
-        <n-text depth="3" class="work-sub">{{ slug }}</n-text>
+        <h2 class="work-title" :title="bookTitle || slug">{{ bookTitle || slug }}</h2>
+        <small v-if="currentChapterId" class="work-sub">第 {{ currentChapterId }} 章</small>
       </div>
-      <div v-if="!proseOnlyWorkbench" class="work-mode-switch" role="group" aria-label="创作模式">
-        <n-switch
-          v-model:value="workMode"
-          checked-value="managed"
-          unchecked-value="assisted"
-          size="large"
-        >
-          <template #unchecked>辅助撰稿</template>
-          <template #checked>托管撰稿</template>
-        </n-switch>
+      <div v-if="!proseOnlyWorkbench" class="pp-options work-mode-switch" role="group" aria-label="创作模式">
+        <button class="pp-choice" :aria-pressed="workMode === 'assisted'" @click="workMode = 'assisted'">
+          <Quill />辅助撰稿
+        </button>
+        <button class="pp-choice" :aria-pressed="workMode === 'managed'" @click="workMode = 'managed'">
+          <Helm />托管撰稿
+        </button>
       </div>
     </header>
 
@@ -37,18 +34,17 @@
         <ChapterWorkbenchShell
           class="chapter-desk-shell"
           :stacked="desk.stacked"
-          :rail-enabled="!proseOnlyWorkbench"
+          :rail-enabled="!proseOnlyWorkbench && !focused"
           v-model:rail-expanded="desk.railExpanded"
-          rail-drawer-title="本章任务与状态"
+          rail-drawer-title="章节工具"
         >
-          <template #manuscript-toolbar>
-            <div v-if="!proseOnlyWorkbench" class="desk-toolbar">
+          <template v-if="!proseOnlyWorkbench && !focused" #manuscript-toolbar>
+            <div class="desk-toolbar">
               <n-space align="center" :size="8" wrap>
                 <template v-if="signalStrip">
                   <n-tag size="small" round type="info">张力 {{ signalStrip.tension }}/10</n-tag>
                   <n-tag v-if="!signalStrip.sync" size="small" round type="warning">叙事未同步</n-tag>
                 </template>
-                <n-text v-else depth="3" style="font-size: 12px">本章信号在侧栏与生成完成后更新</n-text>
                 <template v-if="guardrailSnapshot">
                   <n-tag size="small" round :type="guardrailSnapshot.passed ? 'success' : 'warning'">
                     护栏 {{ guardrailSnapshot.passed ? '已通过' : '待关注' }} · {{ Math.round((guardrailSnapshot.overall_score || 0) * 100) }} 分
@@ -58,12 +54,14 @@
                   </n-tag>
                 </template>
               </n-space>
-              <n-space v-if="!proseOnlyWorkbench" align="center" :size="6" wrap justify="end">
+              <n-space align="center" :size="6" wrap justify="end">
+                <n-button v-if="lastWorkflowResult && lastQcChapterNumber === currentChapter?.number" size="small"
+                  secondary type="primary" @click="showChecks">检查结果 · {{ issueCount }}</n-button>
                 <n-button size="tiny" quaternary @click="showGuardrailModal = true">护栏详情</n-button>
                 <n-button size="tiny" quaternary @click="showTraceModal = true">引擎溯源</n-button>
-                <n-text depth="3" style="font-size: 11px">元素用主栏标签切换</n-text>
-                <n-button size="tiny" secondary @click="desk.toggleRail()">
-                  {{ desk.railExpanded ? '收起侧栏' : '任务与状态' }}
+                <n-button size="small" secondary :aria-expanded="desk.railExpanded" @click="desk.toggleRail()">
+                  <template #icon><PanelRight /></template>
+                  {{ desk.railExpanded ? '收起侧栏' : '章节工具' }}
                 </n-button>
               </n-space>
             </div>
@@ -72,7 +70,18 @@
           <template #primary>
             <div class="work-main primary-desk-root">
               <div v-if="!currentChapter" class="work-empty work-empty-prose">
-                <n-empty description="暂无选中章节" class="work-empty-card" />
+                <div class="work-empty-card">
+                  <Quill :size="30" />
+                  <strong>{{ chapters.length ? '选择章节开始撰写' : '写下第一章' }}</strong>
+                  <p v-if="chapters.length">从左侧选择章节，或打开最近一章。</p>
+                  <p v-else>{{ isAssistedReadOnly ? '托管正在运行，生成章节后即可查看正文。' : '创建空白章节，自己写或使用 AI 辅助。' }}</p>
+                  <n-button v-if="chapters.length" type="primary" :loading="chapterLoading" @click="openLatestChapter">
+                    打开第 {{ latestChapter?.number }} 章
+                  </n-button>
+                  <n-button v-else-if="!isAssistedReadOnly" type="primary" :loading="chapterLoading"
+                    @click="emit('selectChapter', 1, '第一章')">创建第一章</n-button>
+                  <n-button v-else @click="showProgress">查看托管进度</n-button>
+                </div>
               </div>
               <n-tabs
                 v-else
@@ -96,7 +105,7 @@
                       </n-tag>
                     </div>
                     <n-space v-if="!proseOnlyWorkbench" :size="8" class="editor-header-actions">
-                      <n-button size="small" @click="handleReload" :disabled="loading">重新加载</n-button>
+                      <n-button v-if="!focused" size="small" @click="handleReload" :disabled="loading">重新加载</n-button>
                       <n-button
                         size="small"
                         type="primary"
@@ -108,7 +117,7 @@
                       </n-button>
                     </n-space>
                   </div>
-                  <div v-if="!proseOnlyWorkbench && autopilotStatus?.current_act_title" class="act-info-header">
+                  <div v-if="!proseOnlyWorkbench && !focused && autopilotStatus?.current_act_title" class="act-info-header">
                     <span class="act-info-title">第 {{ (autopilotStatus.current_act || 0) + 1 }} 幕 · {{ autopilotStatus.current_act_title }}</span>
                     <span v-if="autopilotStatus.current_act_description" class="act-info-desc">{{ autopilotStatus.current_act_description }}</span>
                   </div>
@@ -166,13 +175,18 @@
                         <span v-if="isAutopilotRunning && streamingChapterNumber === currentChapter?.number && streamingContent" class="streaming-indicator">生成中▋</span>
                       </template>
                     </n-text>
-                    <n-text v-if="!proseOnlyWorkbench" depth="3" style="font-size: 11px; max-width: 56ch; line-height: 1.45">
-                      实体标记（可选）：
-                      <code>[[char:id|人名]] [[loc:id|地名]] [[faction:id|势力]] [[prop:id|道具]]</code>
-                      · 保存后自动索引本章实体，侧栏「手稿道具」可查看。
-                    </n-text>
+                    <n-popover v-if="!proseOnlyWorkbench && !focused" trigger="click" :width="264">
+                      <template #trigger>
+                        <button class="entity-help" type="button"><Help :size="14" />实体标记</button>
+                      </template>
+                      保存时会自动索引标记的实体，可在「手稿道具」中查看。
+                      <pre>[[char:id|人名]]
+[[loc:id|地名]]
+[[faction:id|势力]]
+[[prop:id|道具]]</pre>
+                    </n-popover>
                     </n-space>
-                    <n-space :size="8">
+                    <n-space v-if="!focused" :size="8">
                       <n-tooltip trigger="hover" :disabled="proseOnlyWorkbench || (!isAutopilotRunning && !isAssistedReadOnly)">
                         <template #trigger>
                           <n-button
@@ -182,6 +196,7 @@
                             :loading="generating || generateInProgress"
                             :disabled="proseOnlyWorkbench ? generateInProgress : (isAutopilotRunning || isAssistedReadOnly)"
                           >
+                            <template #icon><Sparkles /></template>
                             {{ prosePrimaryActionLabel }}
                           </n-button>
                         </template>
@@ -201,12 +216,12 @@
                             :loading="generating"
                             :disabled="isAutopilotRunning || isAssistedReadOnly"
                           >
-                            🔄 重新生成
+                            <PpRefresh /> 重新生成
                           </n-button>
                         </template>
                       </n-tooltip>
                       <n-button v-if="!proseOnlyWorkbench" size="small" secondary :disabled="isAssistedReadOnly" @click="openTensionModal" title="诊断当前章节张力缺口">
-                        🔍 张力诊断
+                        <PpSearch /> 张力诊断
                       </n-button>
                     </n-space>
                   </n-space>
@@ -214,15 +229,12 @@
                   </div>
                 </n-tab-pane>
 
-                <n-tab-pane v-if="!proseOnlyWorkbench" name="elements" tab="本章舞台" display-directive="if">
+                <n-tab-pane v-if="!proseOnlyWorkbench" name="elements" tab="本章要素" display-directive="if">
                   <div class="elements-tab-wrap primary-tab-pane">
                     <ChapterElementPanel
                       :slug="slug"
                       :current-chapter-number="currentChapter.number"
                       :read-only="isAssistedReadOnly"
-                      :last-workflow-result="lastWorkflowResult"
-                      :qc-chapter-number="lastQcChapterNumber"
-                      :autopilot-chapter-review="autopilotChapterReview"
                     />
                   </div>
                 </n-tab-pane>
@@ -232,9 +244,9 @@
 
           <template #rail>
             <div v-if="!proseOnlyWorkbench" class="rail-column">
-              <div class="rail-head">
-                <n-text strong style="font-size: 13px">本章任务与状态</n-text>
-                <n-button v-if="!desk.stacked" quaternary circle size="small" @click="desk.toggleRail()" title="收起侧栏">
+              <div v-if="!desk.stacked" class="rail-head">
+                <n-text strong style="font-size: var(--font-size-label)">章节工具</n-text>
+                <n-button quaternary circle size="small" @click="desk.toggleRail()" title="收起侧栏">
                   <template #icon>
                     <ChevronForwardOutline />
                   </template>
@@ -261,7 +273,7 @@
                 class="rail-tabs"
                 :tabs-padding="4"
               >
-                <n-tab-pane name="plan" tab="规划" display-directive="if">
+                <n-tab-pane name="plan" tab="章节规划" display-directive="if">
                   <n-scrollbar class="rail-tab-scroll">
                     <div class="rail-scroll-pad">
                       <ChapterContentPanel
@@ -280,7 +292,7 @@
                     </div>
                   </n-scrollbar>
                 </n-tab-pane>
-                <n-tab-pane name="status" tab="状态" display-directive="if">
+                <n-tab-pane name="status" tab="检查结果" display-directive="if">
                   <n-scrollbar class="rail-tab-scroll">
                     <div class="rail-scroll-pad">
                       <ChapterStatusPanel
@@ -321,6 +333,8 @@
         v-show="workMode === 'managed'"
         class="managed-stack"
         :novel-id="slug"
+        :chapter-count="chapters.length"
+        :has-manuscript="hasManuscript"
         :cockpit-visible="workMode === 'managed'"
         @status-change="handleAutopilotStatusChange"
         @chapter-content-update="handleChapterContentUpdate"
@@ -331,18 +345,18 @@
 
     </div>
 
-    <!-- AI 生成本章弹窗（流式 + 质检结果在「章节状态」） -->
+    <!-- AI 生成本章弹窗（流式 + 质检结果在「检查结果」） -->
     <n-modal
       v-if="!proseOnlyWorkbench"
       v-model:show="showGenerateModal"
       preset="card"
-      :title="isRegenerationMode ? '🔄 重新生成本章' : 'AI 生成本章（含一致性检查）'"
+      :title="isRegenerationMode ? '重新生成本章' : 'AI 生成本章（含一致性检查）'"
       style="width: min(820px, 96vw); max-height: min(92vh, 900px)"
       :segmented="{ content: true, footer: 'soft' }"
       :mask-closable="!generateInProgress"
     >
       <template #header-extra>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="pp-text-caption">
           {{ isRegenerationMode ? '原内容将自动快照保存，可从历史草稿恢复' : '同一流式接口；报告在本章侧栏' }}
         </n-text>
       </template>
@@ -350,7 +364,7 @@
       <n-scrollbar style="max-height: min(78vh, 760px)">
         <n-space vertical :size="20">
           <n-alert type="info" :show-icon="true">
-            选择目标章节与大纲后流式生成。一致性报告与俗套句式命中会出现在右侧「本章任务与状态」侧栏；此处可审阅正文并保存到所选章节。
+            选择目标章节与大纲后流式生成。一致性报告与俗套句式命中会出现在右侧「章节工具」侧栏；此处可审阅正文并保存到所选章节。
           </n-alert>
 
           <n-card title="配置" size="small" :bordered="false">
@@ -390,19 +404,19 @@
               <n-form-item label="场记分析" label-placement="left" label-width="80" :show-feedback="false">
                 <n-space align="center" :size="8">
                   <n-switch v-model:value="useSceneDirector" :disabled="generateInProgress" size="small" />
-                  <n-text depth="3" style="font-size: 12px">
+                  <n-text depth="3" class="pp-text-caption">
                     若失焦未预分析，则在点击生成时再分析场景（与预分析二选一即可）
                   </n-text>
                 </n-space>
               </n-form-item>
 
-              <n-alert v-if="sceneDirectorError" type="warning" :show-icon="true" style="font-size: 12px">
+              <n-alert v-if="sceneDirectorError" type="warning" :show-icon="true" class="pp-text-label">
                 场记分析失败（不影响生成）：{{ sceneDirectorError }}
               </n-alert>
 
               <!-- 重新生成模式：改进方向输入 -->
               <template v-if="isRegenerationMode">
-                <n-alert type="warning" :show-icon="true" style="font-size: 12px">
+                <n-alert type="warning" :show-icon="true" class="pp-text-label">
                   重新生成将覆盖现有正文。点击「开始生成」前，原内容会自动保存为历史草稿。
                 </n-alert>
                 <n-form-item label="改进方向" label-placement="left" label-width="80" :show-feedback="false">
@@ -423,7 +437,7 @@
                 <n-collapse-item name="ai-settings">
                   <template #header>
                     <n-space align="center" :size="6">
-                      <span style="font-size:13px;font-weight:600">AI 设置</span>
+                      <span style="font-size:var(--font-size-label);font-weight:var(--font-weight-strong)">AI 设置</span>
                       <n-tag size="tiny" round type="info">模型档案与提示词</n-tag>
                     </n-space>
                   </template>
@@ -437,7 +451,7 @@
                         clearable
                         :loading="llmProfilesLoading"
                       />
-                      <n-text depth="3" style="font-size: 11px">
+                      <n-text depth="3" class="pp-text-caption">
                         选择特定模型档案；留空则使用系统默认激活档案
                       </n-text>
                     </n-form-item>
@@ -456,7 +470,7 @@
                               :autosize="{ minRows: 4, maxRows: 10 }"
                               :disabled="generateInProgress"
                             />
-                            <n-text depth="3" style="font-size: 11px">
+                            <n-text depth="3" class="pp-text-caption">
                               变量（对应模板中的 <code v-pre>{<!-- -->{变量名}}</code>）
                             </n-text>
                             <n-dynamic-input
@@ -483,7 +497,7 @@
                               :autosize="{ minRows: 4, maxRows: 10 }"
                               :disabled="generateInProgress"
                             />
-                            <n-text depth="3" style="font-size: 11px">
+                            <n-text depth="3" class="pp-text-caption">
                               变量（对应模板中的 <code v-pre>{<!-- -->{变量名}}</code>）
                             </n-text>
                             <n-dynamic-input
@@ -517,7 +531,7 @@
                         ? '分析场景中...'
                         : '生成中...'
                       : isRegenerationMode
-                        ? '🔄 开始重新生成'
+                        ? '开始重新生成'
                         : '开始生成'
                 }}
               </n-button>
@@ -529,8 +543,8 @@
             <template #header>
               <n-space align="center" justify="space-between" style="width:100%">
                 <n-space align="center" :size="6">
-                  <span style="font-size:13px;font-weight:600">上下文预览</span>
-                  <n-text depth="3" style="font-size:11px">AI 实际接收到的三层信息</n-text>
+                  <span style="font-size:var(--font-size-label);font-weight:var(--font-weight-strong)">上下文预览</span>
+                  <n-text depth="3" class="pp-text-caption">AI 实际接收到的三层信息</n-text>
                 </n-space>
                 <n-button
                   size="tiny"
@@ -570,18 +584,18 @@
                 />
                 <n-collapse>
                   <n-collapse-item title="Layer 1 · 核心设定（Bible + 伏笔）" name="l1">
-                    <n-code :code="contextPreview.layer1.content" word-wrap style="font-size:11px;max-height:200px;overflow:auto" />
+                    <n-code :code="contextPreview.layer1.content" word-wrap style="font-size:var(--font-size-caption);max-height:200px;overflow:auto" />
                   </n-collapse-item>
                   <n-collapse-item title="Layer 2 · 智能检索（向量相关段落）" name="l2">
-                    <n-code :code="contextPreview.layer2.content || '（向量检索未启用或无匹配）'" word-wrap style="font-size:11px;max-height:200px;overflow:auto" />
+                    <n-code :code="contextPreview.layer2.content || '（向量检索未启用或无匹配）'" word-wrap style="font-size:var(--font-size-caption);max-height:200px;overflow:auto" />
                   </n-collapse-item>
                   <n-collapse-item title="Layer 3 · 近期章节（滑动窗口）" name="l3">
-                    <n-code :code="contextPreview.layer3.content" word-wrap style="font-size:11px;max-height:200px;overflow:auto" />
+                    <n-code :code="contextPreview.layer3.content" word-wrap style="font-size:var(--font-size-caption);max-height:200px;overflow:auto" />
                   </n-collapse-item>
                 </n-collapse>
               </n-space>
             </template>
-            <n-text v-else depth="3" style="font-size:12px">
+            <n-text v-else depth="3" class="pp-text-caption">
               点击「预览」查看 AI 生成时实际使用的上下文内容及 token 分布。
             </n-text>
           </n-card>
@@ -622,8 +636,8 @@
                 indicator-placement="inside"
               />
               <n-space justify="space-between" style="width: 100%">
-                <n-text depth="3" style="font-size: 12px">{{ streamPhaseLabel || '准备中…' }}</n-text>
-                <n-text depth="3" style="font-size: 12px">
+                <n-text depth="3" class="pp-text-caption">{{ streamPhaseLabel || '准备中…' }}</n-text>
+                <n-text depth="3" class="pp-text-caption">
                   {{ streamStats.chars }} 字 · ~{{ streamStats.estimated_tokens }} tokens
                 </n-text>
               </n-space>
@@ -633,15 +647,15 @@
             <n-card v-if="generateInProgress" size="small" bordered class="gen-stream-meta-card">
               <template #header>
                 <n-space justify="space-between" align="center" style="width: 100%">
-                  <n-text strong style="font-size: 13px">实时日志 · SSE</n-text>
-                  <n-text depth="3" style="font-size: 11px">
+                  <n-text strong style="font-size: var(--font-size-label)">实时日志 · SSE</n-text>
+                  <n-text depth="3" class="pp-text-caption">
                     {{ generateSseLog.length }} / {{ MAX_SSE_LOG_LINES }} 条
                   </n-text>
                 </n-space>
               </template>
               <n-space vertical :size="10">
                 <div v-if="planningSkeletonRows > 0">
-                  <n-text depth="3" style="font-size: 11px; display: block; margin-bottom: 8px">
+                  <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 8px">
                     章节执行剧本准备中
                   </n-text>
                   <div
@@ -653,16 +667,16 @@
                   </div>
                 </div>
                 <div>
-                  <n-text depth="3" style="font-size: 11px; display: block; margin-bottom: 6px">
+                  <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 6px">
                     事件流
                   </n-text>
                   <div ref="sseLogScrollEl" class="sse-log-scroll">
                     <n-space vertical :size="6">
                       <div v-for="(line, idx) in generateSseLog" :key="idx" class="sse-log-row">
                         <n-tag size="tiny" round :type="sseTagType(line.tag)">{{ line.tag }}</n-tag>
-                        <n-text style="font-size: 11px; margin-left: 8px" depth="2">{{ line.msg }}</n-text>
+                        <n-text style="font-size: var(--font-size-caption); margin-left: 8px" depth="2">{{ line.msg }}</n-text>
                       </div>
-                      <n-text v-if="generateSseLog.length === 0" depth="3" style="font-size: 11px">
+                      <n-text v-if="generateSseLog.length === 0" depth="3" class="pp-text-caption">
                         等待 SSE…
                       </n-text>
                     </n-space>
@@ -706,11 +720,11 @@
     <n-modal
       v-model:show="showTensionModal"
       preset="card"
-      title="🔍 张力诊断"
+      title="张力诊断"
       style="width: min(560px, 96vw)"
     >
       <n-space vertical :size="16">
-        <n-alert type="info" :show-icon="false" style="font-size:13px">
+        <n-alert type="info" :show-icon="false" style="font-size:var(--font-size-label)">
           诊断当前章节张力缺口，识别缺失元素并给出突破建议。
         </n-alert>
 
@@ -742,7 +756,7 @@
 
             <div>
               <n-text strong style="display:block;margin-bottom:6px">诊断</n-text>
-              <n-text style="font-size:13px;line-height:1.7">{{ tensionResult.diagnosis }}</n-text>
+              <n-text style="font-size:var(--font-size-label);line-height:var(--line-height-body)">{{ tensionResult.diagnosis }}</n-text>
             </div>
 
             <div v-if="tensionResult.missing_elements.length">
@@ -762,7 +776,7 @@
                   :key="i"
                   size="small"
                   :bordered="true"
-                  style="font-size:13px;line-height:1.7"
+                  style="font-size:var(--font-size-label);line-height:var(--line-height-body)"
                 >
                   {{ i + 1 }}. {{ s }}
                 </n-card>
@@ -810,9 +824,10 @@
 </template>
 
 <script setup lang="ts">
+import { Helm, Help, PanelRight, Quill, Sparkles, Refresh as PpRefresh, Search as PpSearch } from '@/components/icons'
 import { ref, watch, computed, nextTick, onBeforeUnmount, defineAsyncComponent, type Component } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useDialog, useMessage } from 'naive-ui'
+import { NPopover, useDialog, useMessage } from 'naive-ui'
 import type { AutopilotStatus } from '../../api/autopilot'
 import {
   consumeGenerateChapterStream,
@@ -869,13 +884,18 @@ import {
 import { narrativeOrdinalLabel } from '@/utils/narrativeUnitLabel'
 import { loadAssistBeatSession, persistAssistBeatSession } from '@/utils/assistBeatSession'
 import { formatApiError, getHttpStatus } from '@/utils/apiError'
-import { AppsOutline, ChevronForwardOutline } from '@vicons/ionicons5'
+import {
+  Grid as AppsOutline,
+  ChevronRight as ChevronForwardOutline,
+} from '@/components/icons'
 
 const ChapterContentPanel = defineAsyncComponent(() => import('./ChapterContentPanel.vue'))
 const ChapterElementPanel = defineAsyncComponent(() => import('./ChapterElementPanel.vue'))
 const ChapterStatusPanel = defineAsyncComponent(() => import('./ChapterStatusPanel.vue'))
 const QualityGuardrailPanel = defineAsyncComponent(() => import('./QualityGuardrailPanel.vue'))
 const TraceRecordPanel = defineAsyncComponent(() => import('./TraceRecordPanel.vue'))
+import { useAutopilotWorkspaceStore } from '@/stores/autopilotWorkspaceStore'
+
 const AutopilotWorkspace = defineAsyncComponent(() => import('../autopilot/AutopilotWorkspace.vue'))
 const AutopilotWritingStream = defineAsyncComponent(() => import('../autopilot/AutopilotWritingStream.vue'))
 
@@ -888,6 +908,7 @@ interface Chapter {
 }
 
 interface WorkAreaProps {
+  focused?: boolean
   slug: string
   bookTitle?: string
   chapters: Chapter[]
@@ -917,7 +938,8 @@ const emit = defineEmits<{
 const message = useMessage()
 const dialog = useDialog()
 
-const desk = useChapterDeskLayout()
+const deskContainer = ref<HTMLElement>()
+const desk = useChapterDeskLayout(deskContainer)
 
 const workbenchRefresh = useWorkbenchRefreshStore()
 const { deskTick } = storeToRefs(workbenchRefresh)
@@ -934,6 +956,10 @@ function focusManuscriptEditor() {
   desk.focusManuscript()
   primaryDeskTab.value = 'manuscript'
 }
+
+watch(() => props.focused, focused => {
+  if (focused) focusManuscriptEditor()
+})
 
 watch(
   () => props.currentChapterId,
@@ -1263,6 +1289,10 @@ function handleChapterChunkStream(data: {
   }
 }
 
+watch(() => props.focused, focused => {
+  if (focused) focusManuscriptEditor()
+})
+
 watch(
   () => props.currentChapterId,
   (id) => {
@@ -1288,6 +1318,10 @@ watch(
 )
 
 /** 左侧切换章节（或路由）导致章 id 变化时回到辅助撰稿 */
+watch(() => props.focused, focused => {
+  if (focused) focusManuscriptEditor()
+})
+
 watch(
   () => props.currentChapterId,
   (id, prev) => {
@@ -1519,7 +1553,7 @@ const hasChanges = computed(() => {
 })
 
 const wordCount = computed(() => {
-  // 🔥 流式写作时取流式内容长度，否则取编辑框内容长度
+  // 流式写作时取流式内容长度，否则取编辑框内容长度
   if (isAutopilotRunning.value && streamingChapterNumber.value === currentChapter.value?.number && streamingContent.value) {
     return streamingContent.value.length
   }
@@ -1546,7 +1580,7 @@ const streamingWordCountHint = computed((): string | null => {
   return `已定 ${live}/${tgt}`
 })
 
-/** 🔥 编辑框显示内容：流式时显示流式内容，否则显示普通内容 */
+/** 编辑框显示内容：流式时显示流式内容，否则显示普通内容 */
 const editorDisplayContent = computed({
   get: () => {
     if (isAutopilotRunning.value && streamingChapterNumber.value === currentChapter.value?.number && streamingContent.value) {
@@ -2006,11 +2040,45 @@ function ensureAssistedMode() {
   workMode.value = 'assisted'
 }
 
-defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep })
+const workspace = useAutopilotWorkspaceStore()
+const hasManuscript = computed(() => props.chapters.some(chapter => chapter.word_count > 0))
+const latestChapter = computed(() => props.chapters.reduce<Chapter | undefined>(
+  (latest, chapter) => !latest || chapter.number > latest.number ? chapter : latest, undefined,
+))
+const issueCount = computed(() => {
+  const result = lastWorkflowResult.value
+  if (!result) return 0
+  return (result.consistency_report?.issues?.length ?? 0) + (result.consistency_report?.warnings?.length ?? 0)
+    + (result.style_warnings?.length ?? 0) + (result.ghost_annotations?.length ?? 0)
+})
+
+function openLatestChapter() {
+  const chapter = latestChapter.value
+  if (chapter) emit('selectChapter', chapter.number, chapter.title)
+}
+
+function showChecks() {
+  primaryDeskTab.value = 'manuscript'
+  railActiveTab.value = 'status'
+  desk.railExpanded = true
+}
+
+function showProgress() {
+  workspace.setTab('cockpit')
+  workMode.value = 'managed'
+}
+
+function openGovernance() {
+  workspace.setTab('governance')
+  workMode.value = 'managed'
+}
+
+defineExpose({ openGovernance, ensureAssistedMode, streamingChapterNumber, writingPipelineStep })
 </script>
 
 <style scoped>
 .work-area {
+  container-type: inline-size;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -2026,16 +2094,7 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   overflow: hidden;
 }
 
-.work-mode-switch {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-}
-
-/* 双语文案轨道略宽，避免挤字 */
-.work-mode-switch :deep(.n-switch__rail) {
-  min-width: 5.5rem;
-}
+.work-mode-switch { flex-shrink: 0 }
 
 .assisted-readonly-banner {
   flex-shrink: 0;
@@ -2055,6 +2114,25 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   min-height: 0;
   min-width: 0;
 }
+
+.is-focused .primary-desk-tabs :deep(> .n-tabs-nav) {
+  display: none;
+}
+
+.entity-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  background: transparent;
+  border: 0;
+  color: var(--app-text-secondary);
+  font: inherit;
+  font-size: var(--font-size-label);
+  cursor: pointer;
+}
+
+.entity-help:hover { color: var(--color-brand) }
 
 .desk-toolbar {
   display: flex;
@@ -2200,24 +2278,32 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 20px;
+  padding: 12px 18px;
   border-bottom: 1px solid var(--plotpilot-split-border);
 }
 
 .work-title-wrap {
+  flex: 1; min-width: 0; padding-right: 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .work-title {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  font: var(--type-section);
 }
 
 .work-sub {
-  font-size: 13px;
+  color: var(--app-text-muted);
+  font-size: var(--font-size-label);
+}
+
+@container (max-width: 520px) {
+  .work-header { padding-inline: 12px }
+  .work-mode-switch .pp-choice { padding-inline: 7px }
+  .work-mode-switch .pp-icon { display: none }
 }
 
 .autopilot-container {
@@ -2278,12 +2364,20 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 }
 
 .work-empty-card {
-  width: min(360px, 100%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--app-text-secondary);
 }
+.work-empty-card strong { color: var(--app-text-primary); font-size: var(--font-size-title); }
+.work-empty-card p { margin: 0 0 4px; }
+.work-empty-card :deep(svg) { color: var(--color-brand); }
 
 .work-empty-hint {
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .write-modal-body {
@@ -2291,9 +2385,7 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 }
 
 .output-area {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
+  font: var(--type-code);
   white-space: pre-wrap;
   color: var(--app-text-secondary);
 }
@@ -2306,8 +2398,8 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 
 .write-modal-body :deep(.n-card__header) {
   padding: 12px 16px;
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-body);
 }
 
 .write-modal-body :deep(.n-card__content) {
@@ -2358,9 +2450,7 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 
 .editor-title h3 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  font: var(--type-section);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -2392,9 +2482,9 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   flex: 1;
   height: 100% !important;
   min-height: 200px;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  line-height: 1.8;
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
+  padding: 12px max(10px, calc((100% - var(--pp-reading-width)) / 2));
   overflow-y: auto !important;
   resize: none;
 }
@@ -2404,7 +2494,7 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   border-top: 1px solid var(--border-color);
 }
 
-/* 🔥 流式编辑框：编辑框本身就是流式显示 */
+/* 流式编辑框：编辑框本身就是流式显示 */
 .editor-input-wrapper {
   position: relative;
   flex: 1;
@@ -2419,7 +2509,7 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 }
 
 .editor-input-wrapper.is-streaming :deep(.n-input__textarea-el) {
-  color: rgba(0, 0, 0, 0.85);
+  color: var(--app-text-primary);
 }
 
 .streaming-cursor-overlay {
@@ -2438,29 +2528,29 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 .streaming-cursor {
   color: #18a058;
   animation: cursor-blink-anim 1s step-end infinite;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .streaming-badge {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: #18a058;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 @keyframes cursor-blink-anim {
   50% { opacity: 0; }
 }
 
-/* 🔥 流式字数动画 */
+/* 流式字数动画 */
 .streaming-word-count {
   color: #18a058;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .streaming-indicator {
   color: #18a058;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   margin-left: 4px;
   animation: cursor-blink-anim 1s step-end infinite;
 }
@@ -2480,12 +2570,12 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
   height: 15px;
   margin-left: 2px;
   border-radius: 50%;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--n-text-color-3);
   border: 1px solid var(--n-border-color);
   cursor: help;
-  line-height: 1;
+  line-height: var(--line-height-single);
 }
 
 /* 当前幕信息：独占一行，避免与标题、按钮横向争抢宽度 */
@@ -2501,16 +2591,16 @@ defineExpose({ ensureAssistedMode, streamingChapterNumber, writingPipelineStep }
 }
 
 .act-info-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .act-info-desc {
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

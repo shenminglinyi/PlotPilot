@@ -6,7 +6,7 @@
       <div class="pp-panel-header-main">
         <div class="wb-header-row">
           <span class="pp-panel-title">世界观构建</span>
-          <n-tag size="small" round :bordered="false" type="info" style="font-size:10px">5 维度</n-tag>
+          <n-tag size="small" round :bordered="false" type="info" style="font-size:var(--font-size-caption)">5 维度</n-tag>
         </div>
         <div v-if="dataLoaded" class="pp-progress-strip" style="margin-top:6px">
           <n-progress
@@ -26,7 +26,7 @@
         <n-button
           size="tiny"
           quaternary
-          style="font-size:11px"
+          style="font-size:var(--font-size-caption)"
           @click="toggleAll"
         >
           {{ allExpanded ? '折叠全部' : '展开全部' }}
@@ -64,14 +64,14 @@
             <n-collapse-item name="core">
               <template #header>
                 <div class="wb-section-head">
-                  <div class="wb-icon-badge" style="background:#6366f1">
-                    <n-icon size="14" color="#fff"><FlashOutline /></n-icon>
+                  <div class="wb-icon-badge">
+                    <n-icon size="16"><FlashOutline /></n-icon>
                   </div>
                   <div class="wb-section-titles">
                     <span class="wb-section-title">核心法则与底层逻辑</span>
                     <span class="wb-section-desc">力量体系、物理规律、魔法/科技机制</span>
                   </div>
-                  <span class="pp-chip" :class="sectionChipClass('core_rules')" style="margin-left:auto;font-size:10px">
+                  <span class="pp-chip" :class="sectionChipClass('core_rules')" style="margin-left:auto;font-size:var(--font-size-caption)">
                     {{ sectionChipLabel('core_rules') }}
                   </span>
                 </div>
@@ -102,14 +102,14 @@
             <n-collapse-item name="geo">
               <template #header>
                 <div class="wb-section-head">
-                  <div class="wb-icon-badge" style="background:#10b981">
-                    <n-icon size="14" color="#fff"><EarthOutline /></n-icon>
+                  <div class="wb-icon-badge">
+                    <n-icon size="16"><EarthOutline /></n-icon>
                   </div>
                   <div class="wb-section-titles">
                     <span class="wb-section-title">地理与生态环境</span>
                     <span class="wb-section-desc">地形、气候、资源、生态链</span>
                   </div>
-                  <span class="pp-chip" :class="sectionChipClass('geography')" style="margin-left:auto;font-size:10px">
+                  <span class="pp-chip" :class="sectionChipClass('geography')" style="margin-left:auto;font-size:var(--font-size-caption)">
                     {{ sectionChipLabel('geography') }}
                   </span>
                 </div>
@@ -146,14 +146,14 @@
             <n-collapse-item name="society">
               <template #header>
                 <div class="wb-section-head">
-                  <div class="wb-icon-badge" style="background:#3b82f6">
-                    <n-icon size="14" color="#fff"><PeopleOutline /></n-icon>
+                  <div class="wb-icon-badge">
+                    <n-icon size="16"><PeopleOutline /></n-icon>
                   </div>
                   <div class="wb-section-titles">
                     <span class="wb-section-title">社会结构与权力分配</span>
                     <span class="wb-section-desc">政治、经济、阶级</span>
                   </div>
-                  <span class="pp-chip" :class="sectionChipClass('society')" style="margin-left:auto;font-size:10px">
+                  <span class="pp-chip" :class="sectionChipClass('society')" style="margin-left:auto;font-size:var(--font-size-caption)">
                     {{ sectionChipLabel('society') }}
                   </span>
                 </div>
@@ -184,14 +184,14 @@
             <n-collapse-item name="culture">
               <template #header>
                 <div class="wb-section-head">
-                  <div class="wb-icon-badge" style="background:#f59e0b">
-                    <n-icon size="14" color="#fff"><LibraryOutline /></n-icon>
+                  <div class="wb-icon-badge">
+                    <n-icon size="16"><LibraryOutline /></n-icon>
                   </div>
                   <div class="wb-section-titles">
                     <span class="wb-section-title">历史、信仰与文化</span>
                     <span class="wb-section-desc">关键历史、宗教、禁忌</span>
                   </div>
-                  <span class="pp-chip" :class="sectionChipClass('culture')" style="margin-left:auto;font-size:10px">
+                  <span class="pp-chip" :class="sectionChipClass('culture')" style="margin-left:auto;font-size:var(--font-size-caption)">
                     {{ sectionChipLabel('culture') }}
                   </span>
                 </div>
@@ -222,14 +222,14 @@
             <n-collapse-item name="daily">
               <template #header>
                 <div class="wb-section-head">
-                  <div class="wb-icon-badge" style="background:#ec4899">
-                    <n-icon size="14" color="#fff"><LayersOutline /></n-icon>
+                  <div class="wb-icon-badge">
+                    <n-icon size="16"><LayersOutline /></n-icon>
                   </div>
                   <div class="wb-section-titles">
                     <span class="wb-section-title">沉浸感细节</span>
                     <span class="wb-section-desc">衣食住行、俚语、娱乐 — 直接注入 AI</span>
                   </div>
-                  <span class="pp-chip" :class="sectionChipClass('daily_life')" style="margin-left:auto;font-size:10px">
+                  <span class="pp-chip" :class="sectionChipClass('daily_life')" style="margin-left:auto;font-size:var(--font-size-caption)">
                     {{ sectionChipLabel('daily_life') }}
                   </span>
                 </div>
@@ -277,7 +277,7 @@
     <!-- ── Sticky footer ── 纯状态栏 ─────────────────── -->
     <footer v-if="dataLoaded" class="pp-panel-footer">
       <div class="wb-footer-status">
-        <span v-if="isDirty" class="pp-chip pp-chip--warning" style="font-size:10px">● 有未保存的修改</span>
+        <span v-if="isDirty" class="pp-chip pp-chip--warning" style="font-size:var(--font-size-caption)">● 有未保存的修改</span>
         <span v-else-if="lastSavedAt" class="pp-panel-footer-note">已保存 {{ lastSavedAt }}</span>
         <span v-else class="pp-panel-footer-note">
           {{ filledDimensions > 0 ? `${filledDimensions}/5 维度已填写` : '开始填写各维度设定' }}
@@ -293,8 +293,13 @@
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
-  FlashOutline, EarthOutline, PeopleOutline, LibraryOutline, LayersOutline, BulbOutline,
-} from '@vicons/ionicons5'
+  Context as FlashOutline,
+  World as EarthOutline,
+  People as PeopleOutline,
+  ArchiveBooks as LibraryOutline,
+  Layers as LayersOutline,
+  Ideas as BulbOutline,
+} from '@/components/icons'
 import { worldbuildingApi } from '@/api/worldbuilding'
 import { runtimePerformance } from '@/config/performance'
 import { formatApiError } from '@/utils/apiError'
@@ -353,7 +358,7 @@ function sectionChipLabel(key: SectionKey): string {
   const filled = sectionFilledCount(key)
   const total = sectionTotal(key)
   if (filled === 0) return '待填写'
-  if (filled === total) return '✓ 已填'
+  if (filled === total) return '已填'
   return `${filled}/${total}`
 }
 
@@ -512,16 +517,6 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-.wb-icon-badge {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .wb-section-titles {
   flex: 1;
   min-width: 0;
@@ -529,18 +524,18 @@ onUnmounted(() => {
 
 .wb-section-title {
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
 }
 
 .wb-section-desc {
   display: block;
-  font-size: 11px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-top: 1px;
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
 }
 
 /* ── Fields ─────────────────────────────────────────── */
@@ -558,8 +553,8 @@ onUnmounted(() => {
 }
 
 .wb-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
 }
 
@@ -585,16 +580,16 @@ onUnmounted(() => {
 }
 
 .wb-ice-title {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: #0ea5e9;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
 }
 
 .wb-ice-body {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.7;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
 }
 
@@ -606,10 +601,10 @@ onUnmounted(() => {
 }
 
 .wb-shortcut-hint {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   opacity: 0.5;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
 }
 </style>

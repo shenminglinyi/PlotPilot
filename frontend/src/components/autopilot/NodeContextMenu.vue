@@ -8,13 +8,13 @@
     >
       <!-- 节点信息头 -->
       <div class="menu-header">
-        <n-text strong style="font-size: 13px">{{ nodeTypeLabel }}</n-text>
+        <n-text strong style="font-size: var(--font-size-label)">{{ nodeTypeLabel }}</n-text>
       </div>
       <div class="menu-divider" />
 
       <!-- ★ 精简操作项：只保留"查看详情"和"启禁用" -->
       <div class="menu-item" @click="$emit('detail', nodeId)">
-        📋 查看详情
+        <PpClipboard /> 查看详情
       </div>
       <div class="menu-divider" />
       <div class="menu-item" :class="{ 'menu-item-warning': nodeEnabled }" @click="$emit('toggle', nodeId)">
@@ -25,6 +25,7 @@
 </template>
 
 <script setup lang="ts">
+import { Clipboard as PpClipboard } from '@/components/icons'
 import { computed } from 'vue'
 import { useDAGStore } from '@/stores/dagStore'
 import { CATEGORY_LABELS } from '@/types/dag'
@@ -52,7 +53,7 @@ const nodeTypeLabel = computed(() => {
   const meta = dagStore.nodeTypeRegistry[props.nodeType]
   if (meta) {
     const catLabel = CATEGORY_LABELS[meta.category] || meta.category
-    return `${meta.icon} ${meta.display_name} (${catLabel})`
+    return `${meta.display_name} (${catLabel})`
   }
   return props.nodeType
 })
@@ -89,7 +90,7 @@ const menuStyle = computed(() => {
 .menu-item {
   padding: 8px 16px;
   cursor: pointer;
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
   color: var(--app-text-primary);
   transition: background 0.15s;
 }

@@ -10,7 +10,7 @@
       <!-- 提示词关联信息 + 跳转广场 -->
       <div v-if="cpmsNodeKey" class="cpms-section">
         <div class="cpms-header">
-          <span class="cpms-icon">🏪</span>
+          <span class="cpms-icon"><PpPrompt /></span>
           <div class="cpms-info">
             <span class="cpms-label">关联提示词</span>
             <code class="cpms-key">{{ cpmsNodeKey }}</code>
@@ -65,7 +65,7 @@
             :step="10"
             style="width: 160px"
           />
-          <n-text depth="3" style="margin-left: 8px; font-size: 12px">秒</n-text>
+          <n-text depth="3" style="margin-left: 8px; font-size: var(--font-size-caption)">秒</n-text>
         </n-form-item>
 
         <n-form-item label="最大重试">
@@ -109,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { Prompt as PpPrompt } from '@/components/icons'
 import { computed, reactive, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { useDAGStore } from '@/stores/dagStore'
@@ -238,7 +239,7 @@ defineExpose({ open })
 }
 
 .cpms-icon {
-  font-size: 20px;
+  font-size: var(--font-size-heading);
   flex-shrink: 0;
 }
 
@@ -251,13 +252,13 @@ defineExpose({ open })
 }
 
 .cpms-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
 }
 
 .cpms-key {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   color: var(--color-brand);
   background: var(--color-brand-light);
@@ -271,10 +272,10 @@ defineExpose({ open })
 }
 
 .cpms-hint {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin: 8px 0 0;
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .config-form {

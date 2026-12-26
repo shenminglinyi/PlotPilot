@@ -57,7 +57,7 @@ function startStream() {
       displayContent.value = ''
       beatIndex.value = 0
     },
-    // 🔥 流式增量文字：直接追加显示
+    // 流式增量文字：直接追加显示
     onChapterChunk: (payload) => {
       if (payload.isSnapshot && payload.content != null) {
         displayContent.value = payload.content
@@ -128,7 +128,6 @@ onUnmounted(() => {
   border-radius: 8px;
   overflow: hidden;
   margin-top: 8px;
-  font-family: var(--font-mono);
 }
 
 .stream-header {
@@ -138,7 +137,7 @@ onUnmounted(() => {
   padding: 8px 14px;
   background: linear-gradient(135deg, rgba(24, 160, 88, 0.08) 0%, rgba(24, 160, 88, 0.02) 100%);
   border-bottom: 1px solid var(--border-color);
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--text-color-2);
 }
 
@@ -164,7 +163,7 @@ onUnmounted(() => {
 }
 
 .beat-badge {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(24, 160, 88, 0.15);
@@ -187,15 +186,15 @@ onUnmounted(() => {
   margin: 0;
   white-space: pre-wrap;
   word-wrap: break-word;
-  font-size: 13px;
-  line-height: 1.8;
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
   color: var(--text-color-1);
 }
 
 .cursor {
   color: #18a058;
   animation: blink 1s step-end infinite;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 @keyframes blink {

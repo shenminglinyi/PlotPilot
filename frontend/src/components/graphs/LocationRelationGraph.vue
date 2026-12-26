@@ -141,7 +141,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: [lab, izh && `重要程度：${izh}`, tzh && `类型：${tzh}`, f.description].filter(Boolean).join('\n'),
         color: getColorByImportance(importance),
-        font: { size: 14 },
         shape: getShapeByType(locationType),
         borderWidth: 2,
         // 附加完整数据
@@ -169,7 +168,6 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: [lab, oizh && `重要程度：${oizh}`, otz && `类型：${otz}`].filter(Boolean).join('\n'),
         color: getColorByImportance(oimp),
-        font: { size: 13 },
         shape: getShapeByType(olt),
         borderWidth: 2,
       })
@@ -185,7 +183,6 @@ const buildVisData = () => {
       label: pred.length > 28 ? `${pred.slice(0, 26)}…` : pred,
       title: tip,
       arrows: 'to',
-      font: { size: 11, align: 'middle' },
     })
   }
 
@@ -262,8 +259,8 @@ defineExpose({ reload })
 }
 
 .lrg-hint {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   max-width: min(100%, 520px);
 }
 

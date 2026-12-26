@@ -89,8 +89,8 @@ defineExpose({
   flex-direction: column;
   background: linear-gradient(180deg, #1a1d24 0%, #0f1115 100%);
   color: #d4d4d4;
-  font-family: 'JetBrains Mono', 'Consolas', 'Monaco', monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
   border-left: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 0;
 }
@@ -133,17 +133,17 @@ defineExpose({
 
 .log-header h3 {
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary, #e2e8f0);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-label);
 }
 
 .log-empty {
   padding: 12px 14px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: #64748b;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 
 .log-content {
@@ -163,7 +163,7 @@ defineExpose({
   gap: 10px;
   padding: 5px 8px;
   border-radius: 3px;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
   transition: background 0.15s ease;
 }
 
@@ -180,8 +180,8 @@ defineExpose({
 .log-level {
   min-width: 60px;
   flex-shrink: 0;
-  font-weight: 600;
-  font-size: 11px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-caption);
 }
 
 .log-item.INFO .log-level {

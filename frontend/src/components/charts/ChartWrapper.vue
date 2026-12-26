@@ -6,7 +6,7 @@
     :aria-label="ariaLabel"
   >
     <v-chart
-      :option="option"
+      :option="styledOption"
       :autoresize="true"
       :theme="theme"
       @click="handleClick"
@@ -16,6 +16,8 @@
 
 <script setup lang="ts">
 import '../../plugins/echarts'
+import { computed } from 'vue'
+import { useFontSizeStore } from '@/stores/fontSizeStore'
 import VChart from 'vue-echarts'
 import type { EChartsOption } from 'echarts'
 
@@ -30,6 +32,16 @@ const props = withDefaults(defineProps<{
   theme: 'light',
   ariaLabel: 'Chart visualization'
 })
+
+const typeStore = useFontSizeStore()
+const styledOption = computed<EChartsOption>(() => ({
+  ...props.option,
+  textStyle: {
+    fontFamily: typeStore.chart.fontFamily,
+    fontSize: typeStore.chart.label,
+    ...props.option.textStyle,
+  },
+}))
 
 const emit = defineEmits<{
   click: [params: any]

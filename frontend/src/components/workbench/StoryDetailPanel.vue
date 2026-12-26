@@ -1,7 +1,7 @@
 <template>
   <div class="story-detail-panel">
     <div class="detail-header">
-      <n-text strong style="font-size: 14px">详情面板</n-text>
+      <n-text strong style="font-size: var(--font-size-body)">详情面板</n-text>
     </div>
 
     <!-- 未选中状态 -->
@@ -21,18 +21,18 @@
 
         <n-space vertical :size="12">
           <div v-if="selectedItem.data.description">
-            <n-text depth="3" style="font-size: 12px">描述</n-text>
-            <n-text style="font-size: 13px">{{ selectedItem.data.description }}</n-text>
+            <n-text depth="3" class="pp-text-caption">描述</n-text>
+            <n-text style="font-size: var(--font-size-label)">{{ selectedItem.data.description }}</n-text>
           </div>
 
           <div v-if="selectedItem.data.source_chapter">
-            <n-text depth="3" style="font-size: 12px">来源章节</n-text>
+            <n-text depth="3" class="pp-text-caption">来源章节</n-text>
             <n-text>第 {{ selectedItem.data.source_chapter }} 章</n-text>
           </div>
 
           <div>
-            <n-text depth="3" style="font-size: 12px">Note ID</n-text>
-            <n-text code style="font-size: 11px">{{ selectedItem.data.note_id }}</n-text>
+            <n-text depth="3" class="pp-text-caption">Note ID</n-text>
+            <n-text code class="pp-text-caption">{{ selectedItem.data.note_id }}</n-text>
           </div>
         </n-space>
       </n-card>
@@ -49,7 +49,7 @@
                 size="small"
                 round
               >
-                {{ selectedItem.data.kind === 'MANUAL' ? '🟣 手动快照' : '🔵 自动快照' }}
+                {{ selectedItem.data.kind === 'MANUAL' ? '手动快照' : '自动快照' }}
               </n-tag>
               <n-text strong>{{ selectedItem.data.name }}</n-text>
             </n-space>
@@ -57,17 +57,17 @@
 
           <n-space vertical :size="12">
             <div v-if="selectedItem.data.description">
-              <n-text depth="3" style="font-size: 12px">描述</n-text>
-              <n-text style="font-size: 13px">{{ selectedItem.data.description }}</n-text>
+              <n-text depth="3" class="pp-text-caption">描述</n-text>
+              <n-text style="font-size: var(--font-size-label)">{{ selectedItem.data.description }}</n-text>
             </div>
 
             <div v-if="selectedItem.data.created_at">
-              <n-text depth="3" style="font-size: 12px">创建时间</n-text>
-              <n-text style="font-size: 13px">{{ formatTime(selectedItem.data.created_at) }}</n-text>
+              <n-text depth="3" class="pp-text-caption">创建时间</n-text>
+              <n-text style="font-size: var(--font-size-label)">{{ formatTime(selectedItem.data.created_at) }}</n-text>
             </div>
 
             <div v-if="selectedItem.data.anchor_chapter">
-              <n-text depth="3" style="font-size: 12px">锚定章节</n-text>
+              <n-text depth="3" class="pp-text-caption">锚定章节</n-text>
               <n-text>第 {{ selectedItem.data.anchor_chapter }} 章</n-text>
             </div>
 
@@ -77,7 +77,7 @@
             <div v-if="snapshotDetail">
               <n-collapse>
                 <n-collapse-item title="章节指针" name="chapters">
-                  <n-text style="font-size: 12px">
+                  <n-text class="pp-text-caption">
                     共 {{ snapshotDetail.chapter_pointers?.length || 0 }} 个章节
                   </n-text>
                   <div v-if="snapshotDetail.chapter_pointers?.length" class="chapter-list">
@@ -89,7 +89,7 @@
                     >
                       {{ ptr.slice(0, 8) }}
                     </n-tag>
-                    <n-text v-if="snapshotDetail.chapter_pointers.length > 10" depth="3" style="font-size: 11px">
+                    <n-text v-if="snapshotDetail.chapter_pointers.length > 10" depth="3" style="font-size: var(--font-size-caption)">
                       ... 还有 {{ snapshotDetail.chapter_pointers.length - 10 }} 个
                     </n-text>
                   </div>
@@ -98,26 +98,26 @@
                 <n-collapse-item title="引擎状态" name="engine">
                   <n-space vertical :size="8">
                     <div>
-                      <n-text depth="3" style="font-size: 11px">故事状态</n-text>
-                      <n-text code style="font-size: 10px">
+                      <n-text depth="3" class="pp-text-caption">故事状态</n-text>
+                      <n-text code class="pp-text-caption">
                         {{ Object.keys(snapshotDetail.story_state || {}).length }} 个字段
                       </n-text>
                     </div>
                     <div>
-                      <n-text depth="3" style="font-size: 11px">角色面具</n-text>
-                      <n-text code style="font-size: 10px">
+                      <n-text depth="3" class="pp-text-caption">角色面具</n-text>
+                      <n-text code class="pp-text-caption">
                         {{ Object.keys(snapshotDetail.character_masks || {}).length }} 个角色
                       </n-text>
                     </div>
                     <div>
-                      <n-text depth="3" style="font-size: 11px">情绪账本</n-text>
-                      <n-text code style="font-size: 10px">
+                      <n-text depth="3" class="pp-text-caption">情绪账本</n-text>
+                      <n-text code class="pp-text-caption">
                         {{ Object.keys(snapshotDetail.emotion_ledger || {}).length }} 条记录
                       </n-text>
                     </div>
                     <div>
-                      <n-text depth="3" style="font-size: 11px">活跃伏笔</n-text>
-                      <n-text code style="font-size: 10px">
+                      <n-text depth="3" class="pp-text-caption">活跃伏笔</n-text>
+                      <n-text code class="pp-text-caption">
                         {{ snapshotDetail.active_foreshadows?.length || 0 }} 个
                       </n-text>
                     </div>

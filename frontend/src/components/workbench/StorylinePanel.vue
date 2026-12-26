@@ -52,10 +52,10 @@
           description="暂无故事线"
         >
           <template #icon>
-            <span class="panel-empty-ico" aria-hidden="true">📖</span>
+            <span class="panel-empty-ico" aria-hidden="true"><PpBookOpen /></span>
           </template>
           <template #extra>
-            <n-text depth="3" style="font-size: 12px; text-align: center; max-width: 280px">
+            <n-text depth="3" style="font-size: var(--font-size-caption); text-align: center; max-width: 280px">
               点击右上角「添加故事线」规划主线/支线，或从宏观规划流程中生成。
             </n-text>
           </template>
@@ -162,6 +162,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen as PpBookOpen } from '@/components/icons'
 import { ref, computed, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMessage, useDialog } from 'naive-ui'
@@ -302,7 +303,7 @@ watch(() => props.slug, (slug) => {
   if (slug) loadStorylines()
 })
 
-// 🔥 监听 deskTick：autopilot 写作/规划完成后刷新故事线列表
+// 监听 deskTick：autopilot 写作/规划完成后刷新故事线列表
 const refreshStore = useWorkbenchRefreshStore()
 const { deskTick } = storeToRefs(refreshStore)
 watch(deskTick, () => void loadStorylines())
@@ -345,15 +346,15 @@ onMounted(() => {
 
 .panel-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
 .panel-lead {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
 }
 
@@ -380,8 +381,8 @@ onMounted(() => {
 }
 
 .panel-empty-ico {
-  font-size: 36px;
-  line-height: 1;
+  font-size: var(--font-size-display);
+  line-height: var(--line-height-single);
   opacity: 0.9;
 }
 
@@ -403,7 +404,7 @@ onMounted(() => {
 }
 
 .storyline-title {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -461,7 +462,7 @@ onMounted(() => {
 }
 
 .collapse-title {
-  font-size: 14px !important;
+  font-size: var(--font-size-body) !important;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -496,25 +497,25 @@ onMounted(() => {
 }
 
 .info-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
   padding-top: 2px;
 }
 
 .info-value {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   color: var(--app-text-primary);
   text-align: right;
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
 }
 
 .info-value.desc {
   text-align: left;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.65;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-body);
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -527,8 +528,8 @@ onMounted(() => {
 }
 
 .ms-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
   margin-bottom: 5px;
 }
@@ -543,7 +544,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: var(--font-size-label);
 }
 
 .ms-dot {
@@ -555,16 +556,16 @@ onMounted(() => {
 }
 
 .ms-name {
-  font-weight: 500;
-  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-label);
   color: var(--app-text-primary);
   flex: 1;
 }
 
 .ms-range {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  font-family: var(--font-mono, monospace);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 

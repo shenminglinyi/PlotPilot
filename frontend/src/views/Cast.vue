@@ -3,11 +3,11 @@
     <header class="cast-header">
       <n-space align="center">
         <n-button quaternary round @click="goWorkbench">
-          <template #icon><span class="ico">←</span></template>
+          <template #icon><span class="ico"><PpBack /></span></template>
           工作台
         </n-button>
         <n-divider vertical />
-        <h1 class="cast-title">人物关系网</h1>
+        <h1 class="cast-title"><Network :size="19" /> 人物关系网</h1>
         <n-text depth="3">{{ slug }}</n-text>
       </n-space>
       <n-space>
@@ -193,6 +193,8 @@
 </template>
 
 <script setup lang="ts">
+import { Network } from '@/components/icons'
+import { Back as PpBack } from '@/components/icons'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
@@ -304,7 +306,6 @@ const buildVisData = () => {
       label: c.name + (c.role ? `\n${c.role}` : '') + (ne ? `\n·${ne}事件` : ''),
       title,
       color: hi.size && !hi.has(c.id) ? { background: '#e2e8f0', border: '#cbd5e1' } : { background: '#c7d2fe', border: '#6366f1' },
-      font: { size: 14 },
     }
   })
   const edges: VisEdge[] = graph.value.relationships.map(r => {
@@ -318,7 +319,6 @@ const buildVisData = () => {
       label: (r.label || '') + (ne ? ` ·${ne}` : ''),
       title,
       arrows: r.directed ? 'to' : undefined,
-      font: { size: 11, align: 'middle' },
     }
   })
   return convertGraph(nodes, edges)
@@ -471,12 +471,12 @@ onMounted(async () => {
 
 .cast-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
 }
 
 .ico {
-  font-size: 15px;
+  font-size: var(--font-size-section);
 }
 
 .cast-body {
@@ -494,7 +494,7 @@ onMounted(async () => {
 }
 
 .cast-side {
-  width: min(400px, 42vw);
+  width: clamp(290px, 27vw, 390px);
   flex-shrink: 0;
   padding: 12px;
   overflow: auto;
@@ -546,14 +546,14 @@ onMounted(async () => {
 }
 
 .cov-collapse :deep(.n-collapse-item__header) {
-  font-weight: 600;
-  font-size: 13px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-label);
 }
 
 .cov-meta {
   display: block;
   margin-bottom: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .cov-block {
@@ -561,8 +561,8 @@ onMounted(async () => {
 }
 
 .cov-block-title {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: #64748b;
   margin-bottom: 6px;
 }
@@ -573,7 +573,7 @@ onMounted(async () => {
   gap: 4px;
   padding: 6px 0;
   border-bottom: 1px solid rgba(15, 23, 42, 0.06);
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .cov-row:last-child {
@@ -588,7 +588,7 @@ onMounted(async () => {
 }
 
 .cov-name {
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 
 .cov-chapters {
@@ -603,6 +603,6 @@ onMounted(async () => {
 }
 
 .cov-count {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 </style>

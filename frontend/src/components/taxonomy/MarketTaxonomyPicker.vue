@@ -10,7 +10,7 @@
         :disabled="disabled"
       >
         <template #prefix>
-          <n-icon :component="IconSearch" />
+          <n-icon :component="PpSearch" />
         </template>
       </n-input>
     </div>
@@ -56,7 +56,7 @@
           </n-button>
         </template>
         <template v-else>
-          <n-text depth="3" style="font-size: 13px">该大类暂无细分节点</n-text>
+          <n-text depth="3" style="font-size: var(--font-size-label)">该大类暂无细分节点</n-text>
         </template>
       </div>
 
@@ -128,7 +128,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { Search as PpSearch } from '@/components/icons'
+import { computed, ref, watch } from 'vue'
 import type { TaxonomyNode } from '@/domain/taxonomy/types'
 import {
   flattenRootsForSearch,
@@ -139,16 +140,6 @@ import {
   BUILTIN_CN_MARKET_V1,
 } from '@/domain/taxonomy/cnMarket'
 import { pickLocaleLabel } from '@/domain/taxonomy/types'
-
-const IconSearch = () =>
-  h(
-    'svg',
-    { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', {
-      fill: 'currentColor',
-      d: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
-    }),
-  )
 
 const props = withDefaults(
   defineProps<{
@@ -346,13 +337,13 @@ const themeAgentKeyDisplay = computed(() => {
   margin-top: 10px;
 }
 .mtp-k {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-wide);
   color: var(--app-text-secondary);
 }
 .mtp-hint {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 .mtp-major-row {
@@ -384,13 +375,13 @@ const themeAgentKeyDisplay = computed(() => {
 .mtp-theme-chip {
   padding: 0 6px !important;
   border-radius: 999px !important;
-  font-weight: 600 !important;
+  font-weight: var(--font-weight-strong) !important;
 }
 .mtp-mini-label {
   display: block;
   margin-bottom: 3px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 .mtp-classify-strip {
@@ -413,13 +404,13 @@ const themeAgentKeyDisplay = computed(() => {
   display: block;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   color: var(--app-text-primary);
 }
 .mtp-world-input :deep(textarea) {
-  font-size: 14px;
-  line-height: 1.75;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-reading);
   white-space: pre-wrap;
 }
 .mtp-writing-grid {
@@ -451,8 +442,8 @@ const themeAgentKeyDisplay = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-display);
   color: #2563eb;
   background: rgba(37, 99, 235, 0.09);
   border: 1px solid rgba(37, 99, 235, 0.16);
@@ -464,13 +455,13 @@ const themeAgentKeyDisplay = computed(() => {
   gap: 2px;
 }
 .mtp-principle-title strong {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-primary);
 }
 .mtp-principle-title span,
 .mtp-principle-note {
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   color: var(--app-text-muted);
 }
 .mtp-principle-note {
@@ -488,7 +479,7 @@ const themeAgentKeyDisplay = computed(() => {
 .mtp-empty-search {
   text-align: center;
   padding: 16px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
 }
 </style>

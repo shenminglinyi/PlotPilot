@@ -10,7 +10,7 @@
         <span class="version-info">共 {{ nodeDetail?.version_count || 0 }} 个版本</span>
       </div>
       <p class="meta-tip">
-        <span class="meta-tip-icon" aria-hidden="true">✎</span>
+        <span class="meta-tip-icon" aria-hidden="true"><PpPencil /></span>
         内置与自定义提示词<strong>均可直接修改</strong>；点「保存为新版本」写入数据库，历史保留在「版本历史」中，可随时回滚。
       </p>
       <p class="desc-text">{{ nodeDetail?.description || '（无描述）' }}</p>
@@ -199,6 +199,7 @@
 </template>
 
 <script setup lang="ts">
+import { Pencil as PpPencil } from '@/components/icons'
 import { ref, computed, watch, onMounted } from 'vue'
 import {
   NTag, NTabs, NTabPane, NInput, NForm, NFormItem,
@@ -373,14 +374,14 @@ onMounted(() => { loadDetail() })
   gap: 8px;
 }
 .label-hint {
-  font-size: 12px;
-  font-weight: 400;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-body);
   color: var(--app-text-muted);
 }
 .mono-input :deep(textarea) {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
 }
 
 .edit-sticky-bar {
@@ -401,10 +402,10 @@ onMounted(() => { loadDetail() })
   box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.06);
 }
 .edit-sticky-hint {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   max-width: min(100%, 360px);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 .edit-sticky-actions {
   display: flex;
@@ -427,10 +428,10 @@ onMounted(() => { loadDetail() })
   margin-bottom: 8px;
 }
 .version-info {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-left: auto;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
 }
 .meta-tip {
   display: flex;
@@ -438,8 +439,8 @@ onMounted(() => { loadDetail() })
   gap: 8px;
   margin: 0 0 10px;
   padding: 10px 12px;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-secondary);
   background: var(--color-brand-light);
   border: 1px solid var(--color-brand-border);
@@ -447,7 +448,7 @@ onMounted(() => { loadDetail() })
 }
 .meta-tip strong {
   color: var(--app-text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 .meta-tip-icon {
   flex-shrink: 0;
@@ -459,21 +460,21 @@ onMounted(() => { loadDetail() })
   border-radius: 6px;
   background: var(--app-surface);
   color: var(--color-brand);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   border: 1px solid var(--app-border);
 }
 .desc-text {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
   margin: 0 0 8px;
 }
 .source-line {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 .source-icon {
@@ -482,8 +483,8 @@ onMounted(() => { loadDetail() })
   border-radius: 4px;
   background: var(--color-brand-light);
   color: var(--color-brand);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -493,7 +494,7 @@ onMounted(() => { loadDetail() })
   background: var(--app-surface-subtle);
   padding: 2px 7px;
   border-radius: 4px;
-  font-size: 10.5px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   border: 1px solid var(--app-border);
 }
@@ -505,8 +506,8 @@ onMounted(() => { loadDetail() })
   margin-top: 8px;
 }
 .dag-linkage-label {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 
@@ -515,11 +516,11 @@ onMounted(() => { loadDetail() })
   margin-bottom: 20px;
 }
 .section-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   margin: 0 0 10px;
   color: var(--app-text-primary);
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -550,7 +551,7 @@ onMounted(() => { loadDetail() })
   grid-template-columns: 140px 70px 1fr 50px;
   align-items: center;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-label);
   border-bottom: 1px solid var(--app-border);
   transition: background 0.15s ease;
 }
@@ -562,14 +563,14 @@ onMounted(() => { loadDetail() })
 }
 .var-header {
   background: var(--app-surface-subtle);
-  font-weight: 600;
-  font-size: 11px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
 }
 .col-name code {
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(139, 92, 246, 0.06));
   padding: 2px 6px;
   border-radius: 4px;
@@ -580,14 +581,14 @@ onMounted(() => { loadDetail() })
 .col-type {
   color: var(--app-text-muted);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
 }
 .col-desc {
   color: var(--app-text-secondary);
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
 }
 .optional-text {
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   opacity: 0.65;
 }
@@ -598,8 +599,8 @@ onMounted(() => { loadDetail() })
   color: var(--app-text-primary);
   padding: 16px 18px;
   border-radius: var(--app-radius-md);
-  font-size: 12.5px;
-  line-height: 1.68;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 380px;
@@ -636,7 +637,7 @@ onMounted(() => { loadDetail() })
   color: var(--color-gold);
   padding: 5px 12px;
   border-radius: var(--app-radius-sm);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   display: inline-block;
   border: 1px solid var(--color-gold-border);
@@ -706,19 +707,19 @@ onMounted(() => { loadDetail() })
   margin-bottom: 6px;
 }
 .timeline-header strong {
-  font-size: 13.5px;
+  font-size: var(--font-size-body);
   color: var(--app-text-primary);
 }
 .timeline-time {
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-left: auto;
 }
 .timeline-summary {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   margin: 0 0 10px;
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 .timeline-preview {
   background: var(--app-surface);
@@ -730,15 +731,15 @@ onMounted(() => { loadDetail() })
 .preview-item {
   display: flex;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-label);
 }
 .preview-label {
   color: var(--app-text-muted);
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   text-transform: uppercase;
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
+  font-size: var(--font-size-label);
+  letter-spacing: var(--tracking-wide);
 }
 .preview-text {
   color: var(--app-text-secondary);
@@ -756,8 +757,8 @@ onMounted(() => { loadDetail() })
   margin-bottom: 16px;
 }
 .version-detail-modal h5 {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   margin: 0 0 8px;
   color: var(--app-text-primary);
 }

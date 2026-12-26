@@ -1,10 +1,10 @@
 <template>
   <section class="about-brand">
     <div class="brand-panel">
-      <div class="brand-mark" aria-hidden="true">墨</div>
+      <BrandMark :size="56" />
       <div class="brand-main">
         <div class="brand-kicker">{{ BRAND.descriptor }}</div>
-        <h2 class="brand-title">{{ BRAND.displayName }}</h2>
+        <h2 class="brand-title pp-wordmark">{{ BRAND.displayName }}</h2>
         <p class="brand-line">{{ BRAND.credit }}</p>
       </div>
     </div>
@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandMark from '@/components/brand/BrandMark.vue'
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { BRAND } from '@/constants/brand'
@@ -121,39 +122,27 @@ onMounted(() => { void initialize() })
     var(--app-surface);
 }
 
-.brand-mark {
-  width: 3.25rem;
-  height: 3.25rem;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--color-brand);
-  color: #fff;
-  font-size: 1.5rem;
-  font-weight: 800;
-}
 
 .brand-main {
   min-width: 0;
 }
 
 .brand-kicker {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-bottom: 0.25rem;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 1.35rem;
-  line-height: 1.25;
+  font-size: var(--font-size-page);
   color: var(--app-text-primary);
 }
 
 .brand-line {
   margin: 0.375rem 0 0;
   color: var(--app-text-secondary);
-  line-height: 1.55;
+  line-height: var(--line-height-ui);
 }
 
 .info-grid {
@@ -180,12 +169,12 @@ onMounted(() => { void initialize() })
 }
 
 .update-copy strong {
-  font-size: var(--font-size-base);
+  font-size: var(--font-size-body);
 }
 
 .update-status {
   color: var(--app-text-muted);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   line-height: var(--line-height-ui);
   overflow-wrap: anywhere;
 }
@@ -215,16 +204,16 @@ onMounted(() => { void initialize() })
 }
 
 .info-label {
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-bottom: 0.375rem;
 }
 
 .info-value {
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
   color: var(--app-text-primary);
-  font-weight: 600;
-  line-height: 1.45;
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
   overflow-wrap: anywhere;
 }
 
@@ -240,9 +229,5 @@ onMounted(() => { void initialize() })
     flex-direction: column;
   }
 
-  .brand-mark {
-    width: 2.75rem;
-    height: 2.75rem;
   }
-}
 </style>

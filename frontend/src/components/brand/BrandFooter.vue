@@ -33,15 +33,15 @@ import { BRAND } from '@/constants/brand'
   justify-content: center;
   gap: 6px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 
 .brand-footer__name {
-  font-weight: 700;
+  font-weight: var(--font-weight-strong);
   color: var(--color-gold);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-label);
 }
 
 .brand-footer__sep {
@@ -49,7 +49,7 @@ import { BRAND } from '@/constants/brand'
 }
 
 .brand-footer__sub {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: var(--color-gold-light);
   opacity: 0.8;
 }
@@ -61,7 +61,7 @@ import { BRAND } from '@/constants/brand'
 .brand-footer__link {
   color: var(--color-gold);
   text-decoration: none;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   border-bottom: 1px dashed var(--color-gold-border);
   transition: all 0.2s ease;
   white-space: nowrap;

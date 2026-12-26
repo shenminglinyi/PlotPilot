@@ -6,7 +6,6 @@ export interface MarketStylePreset {
   label: string
   value: string
   body: string
-  icon: string
   aliases: string[]
   keywords: string[]
 }
@@ -49,7 +48,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '修仙·升级打脸',
     value: 'xianxia_hot',
-    icon: '仙',
     aliases: ['修仙爽文', '修仙', '仙侠', '古典仙侠'],
     keywords: ['仙门', '道统', '因果', '轮回', '修真', '山海', '天道', '古典'],
     body:
@@ -58,7 +56,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '赛博·冷峻群像',
     value: 'cyberpunk',
-    icon: '械',
     aliases: ['赛博朋克', '赛博', '冷峻群像'],
     keywords: ['巨企', '义体', '信息战', '冷色调', '科技', '道德灰度'],
     body:
@@ -67,7 +64,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '悬疑·线索回收',
     value: 'mystery',
-    icon: '疑',
     aliases: ['悬疑', '线索回收', '推理'],
     keywords: ['线索', '伏笔', '反转', '调查', '真凶', '信息控制'],
     body:
@@ -76,7 +72,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '都市·爽点直给',
     value: 'urban_power',
-    icon: '都',
     aliases: ['都市爽文', '都市', '爽点直给'],
     keywords: ['强代入', '身份反转', '资源碾压', '职场', '家族线', '反馈'],
     body:
@@ -85,7 +80,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '玄幻·热血史诗',
     value: 'xuanhuan_epic',
-    icon: '玄',
     aliases: ['玄幻', '热血史诗', '史诗'],
     keywords: ['世界观分层', '地图', '势力', '战斗', '成长', '群像', '战力'],
     body:
@@ -94,7 +88,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
   {
     label: '言情·甜宠克制',
     value: 'romance_sweet',
-    icon: '情',
     aliases: ['言情甜宠', '言情', '甜宠'],
     keywords: ['情绪细腻', '误会', '甜', '亲密戏', '恋爱', '双方'],
     body:
@@ -108,8 +101,4 @@ export function matchPresetValue(styleNotes: string): string | null {
     .sort((a, b) => b.score - a.score)
   const best = scored[0]
   return best && best.score >= 45 ? best.preset.value : null
-}
-
-export function getMarketStylePresetIcon(value?: string | null): string {
-  return MARKET_STYLE_PRESETS.find(preset => preset.value === value)?.icon || '文'
 }

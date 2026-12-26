@@ -244,7 +244,7 @@ async function fetchAutopilotStatus() {
 
 .dag-loading-text {
   color: var(--app-text-muted);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-label);
 }
 
 .dag-banner {
@@ -255,13 +255,13 @@ async function fetchAutopilotStatus() {
 }
 
 .dag-banner :deep(.n-alert) {
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .gap-list {
   display: block;
   margin-top: 6px;
-  font-family: var(--app-font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   word-break: break-all;
 }
 </style>

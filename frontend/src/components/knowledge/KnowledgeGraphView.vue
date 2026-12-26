@@ -93,7 +93,7 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab,
         color: colors.subject,
-        font: { size: 13, color: colors.labelColor },
+        font: { color: colors.labelColor },
         itemStyle: {
           color: colors.subject.background,
           borderColor: colors.subject.border,
@@ -109,7 +109,7 @@ const buildVisData = () => {
         label: lab.length > 42 ? `${lab.slice(0, 40)}…` : lab,
         title: lab,
         color: colors.object,
-        font: { size: 13, color: colors.labelColor },
+        font: { color: colors.labelColor },
         itemStyle: {
           color: colors.object.background,
           borderColor: colors.object.border,
@@ -128,7 +128,7 @@ const buildVisData = () => {
       title: tip,
       arrows: 'to',
       color: colors.edgeColor,
-      font: { size: 12, align: 'middle', color: colors.edgeColor },
+      font: { align: 'middle', color: colors.edgeColor },
     })
   }
 

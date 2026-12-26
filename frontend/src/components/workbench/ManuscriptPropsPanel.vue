@@ -33,16 +33,16 @@
       <!-- 1. 本章实体索引（仅有 currentChapter 时显示） -->
       <div v-if="currentChapterNumber != null" class="pp-section mpp-section">
         <div class="pp-section-header">
-          <div class="wb-icon-badge" style="background:#6366f1">
+          <div class="wb-icon-badge">
             <n-icon size="14"><BookmarkOutline /></n-icon>
           </div>
           <span class="pp-section-label">本章实体索引</span>
-          <span class="pp-chip pp-chip--muted" style="font-size:10px;margin-left:4px">自动</span>
+          <span class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption);margin-left:4px">自动</span>
           <div style="margin-left:auto">
             <n-button-group size="tiny">
               <n-button :loading="mentionLoading" @click="loadMentions">刷新</n-button>
               <n-dropdown trigger="click" :options="reindexOptions" @select="handleSyncSelect">
-                <n-button style="padding:0 6px">▾</n-button>
+                <n-button aria-label="更多道具操作" style="padding:0 6px"><PpChevronDown /></n-button>
               </n-dropdown>
             </n-button-group>
           </div>
@@ -72,11 +72,11 @@
       <!-- 2. 道具库 -->
       <div class="pp-section mpp-section">
         <div class="pp-section-header">
-          <div class="wb-icon-badge" style="background:#f59e0b">
+          <div class="wb-icon-badge">
             <n-icon size="14"><BriefcaseOutline /></n-icon>
           </div>
           <span class="pp-section-label">道具库</span>
-          <span v-if="propsRows.length > 0" class="pp-chip pp-chip--muted" style="font-size:10px;margin-left:4px">
+          <span v-if="propsRows.length > 0" class="pp-chip pp-chip--muted" style="font-size:var(--font-size-caption);margin-left:4px">
             {{ propsRows.length }} 件
           </span>
         </div>
@@ -86,7 +86,7 @@
           </div>
           <n-spin v-else :show="propsLoading && propsDataLoaded">
             <div v-if="!propsRows.length && !propsLoading" class="pp-empty" style="padding:20px 16px">
-              <span class="pp-empty-icon">📦</span>
+              <span class="pp-empty-icon"><PpBox /></span>
               <span class="pp-empty-text">暂无道具</span>
               <n-button size="small" secondary @click="openCreate">+ 新建道具</n-button>
             </div>
@@ -157,10 +157,15 @@
 </template>
 
 <script setup lang="ts">
+import { Box as PpBox, ChevronDown as PpChevronDown } from '@/components/icons'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import type { DataTableColumns } from 'naive-ui'
 import { NButton, NTooltip, useMessage } from 'naive-ui'
-import { InformationCircleOutline, BookmarkOutline, BriefcaseOutline } from '@vicons/ionicons5'
+import {
+  About as InformationCircleOutline,
+  Bookmark as BookmarkOutline,
+  Briefcase as BriefcaseOutline,
+} from '@/components/icons'
 import { manuscriptApi, type ChapterEntityMention } from '@/api/manuscript'
 import {
   CATEGORY_LABELS,
@@ -406,7 +411,7 @@ const columns: DataTableColumns<PropDTO> = [
     key: 'description',
     ellipsis: { tooltip: true },
     render(row) {
-      return row.description || h('span', { style: 'color:var(--app-text-muted);font-size:11px' }, '—')
+      return row.description || h('span', { style: 'color:var(--app-text-muted);font-size:var(--font-size-caption)' }, '—')
     },
   },
   {
@@ -434,7 +439,7 @@ const columns: DataTableColumns<PropDTO> = [
             'span',
             {
               class: isKey ? 'pp-chip pp-chip--warning' : 'pp-chip pp-chip--muted',
-              style: 'font-size:10px;cursor:pointer',
+              style: 'font-size:var(--font-size-caption);cursor:pointer',
               onClick: () => void togglePropKey(row),
             },
             isKey ? '关键' : '普通',
@@ -512,25 +517,25 @@ watch(() => props.slug, () => void loadCharOptions())
   align-items: center;
   gap: 5px;
   padding: 7px 14px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
 }
 
 .mpp-hint-body {
   padding: 0 14px 10px;
-  font-size: 11px;
-  line-height: 1.7;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-body);
   color: var(--app-text-muted);
 }
 
 .mpp-code {
-  font-size: 10px;
+  font-size: var(--font-size-label);
   padding: 1px 5px;
   border-radius: 3px;
   background: var(--app-border);
   color: var(--app-text-primary);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 /* Body scroll area */
@@ -554,13 +559,13 @@ watch(() => props.slug, () => void loadCharOptions())
 }
 
 .mpp-count {
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   opacity: 0.75;
   margin-left: 2px;
 }
 
 .mpp-empty-hint {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 </style>

@@ -1,38 +1,26 @@
 <template>
-  <n-modal
-    v-model:show="visible"
-    preset="card"
-    title="应用设置"
-    class="settings-modal"
-    :style="{ width: 'min(920px, 96vw)', maxHeight: '90vh' }"
-    :mask-closable="false"
-    :segmented="{ content: 'soft', footer: 'soft' }"
-  >
-    <n-tabs
-      v-model:value="activeSectionId"
-      type="line"
-      placement="left"
-      size="large"
-      class="app-settings-tabs"
-    >
-      <n-tab-pane
-        v-for="meta in sections"
-        :key="meta.id"
-        :name="meta.id"
-        :tab="meta.label"
-        display-directive="if"
-      >
-        <div v-if="meta.description" class="pane-desc">
-          {{ meta.description }}
-        </div>
-        <component :is="panels[meta.id]" />
-      </n-tab-pane>
-    </n-tabs>
+  <n-modal v-model:show="visible" preset="card" title="应用设置" class="settings-modal"
+    :style="{ width: 'min(1180px, 96vw)', height: 'min(810px, 90dvh)' }"
+    :content-style="{ padding: '0', minHeight: '0', overflow: 'hidden' }"
+    :bordered="false" :mask-closable="false" :segmented="{ content: 'soft' }">
+    <div class="settings-shell">
+      <nav aria-label="设置分类">
+        <button v-for="section in sections" :key="section.id" class="pp-nav"
+          :aria-current="activeSectionId === section.id ? 'page' : undefined"
+          @click="activeSectionId = section.id">
+          <component :is="section.icon" />{{ section.label }}
+        </button>
+      </nav>
+      <div v-if="active" class="settings-body" :key="active.id">
+        <header><h2>{{ active.label }}</h2><p>{{ active.description }}</p></header>
+        <component :is="panels[active.id]" />
+      </div>
+    </div>
   </n-modal>
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, watch } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useAppSettingsShellStore } from '@/stores/appSettingsShellStore'
 import {
@@ -55,56 +43,21 @@ watch(visible, (v) => {
     activeSectionId.value = DEFAULT_SETTINGS_SECTION_ID
   }
 })
+const active = computed(() => sections.find(section => section.id === activeSectionId.value))
 </script>
 
 <style scoped>
-/* 整个 Modal card 最高 90vh，内容区超出时平滑滚动且不显示滚动条 */
-:deep(.n-card) {
-  display: flex;
-  flex-direction: column;
-  max-height: 90vh;
-  overflow: hidden;
-}
-
-:deep(.n-card__content) {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;        /* Firefox */
-  -ms-overflow-style: none;     /* IE/Edge */
-  scroll-behavior: smooth;
-}
-
-:deep(.n-card__content::-webkit-scrollbar) {
-  display: none;                /* Chrome/Safari */
-}
-
-.app-settings-tabs {
-  /* rem 随 --app-font-scale 联动；min 保底 320px 以防极窄屏 */
-  min-height: max(26rem, 320px);
-}
-
-.app-settings-tabs :deep(.n-tabs-nav) {
-  min-width: 9.5rem;   /* 152px @ scale=1 */
-}
-
-.app-settings-tabs :deep(.n-tabs-pane-wrapper) {
-  padding-left: 1.375rem;  /* ~22px */
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.app-settings-tabs :deep(.n-tabs-pane-wrapper::-webkit-scrollbar) {
-  display: none;
-}
-
-.pane-desc {
-  font-size: var(--font-size-sm);
-  color: var(--app-text-secondary, #64748b);
-  margin-bottom: 1rem;
-  line-height: 1.5;
+.settings-shell { display: grid; grid-template-columns: 178px minmax(0, 1fr); height: 100%; min-height: 0 }
+nav { background: var(--app-surface-subtle); padding: 20px 11px; border-right: 1px solid var(--app-divider); overflow: auto }
+.pp-nav { margin-bottom: 5px }
+.settings-body { padding: 22px 26px 30px; overflow: auto; min-width: 0; overscroll-behavior: contain; scrollbar-gutter: stable }
+header { margin-bottom: 21px }
+header h2 { margin: 0; font-size: var(--font-size-title) }
+header p { margin-top: 4px; color: var(--app-text-muted); font-size: var(--font-size-label) }
+@media(max-width: 780px) {
+  .settings-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) }
+  nav { display:flex; padding:8px; border-right:0; border-bottom:1px solid var(--app-divider) }
+  .pp-nav { width:auto; flex:none; margin:0 }
+  .settings-body { padding:16px }
 }
 </style>

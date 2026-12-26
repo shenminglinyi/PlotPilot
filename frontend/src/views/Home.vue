@@ -1,139 +1,95 @@
 <template>
-  <div class="home">
-    <StatsSidebar
-      @create-book="openCreateModal"
-      @refresh-list="handleRefreshList"
-      @collapsed-change="handleSidebarCollapsedChange"
-    />
-    <div class="home-content" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
-      <div class="home-bg" aria-hidden="true" />
-
-      <div class="container">
-        <!-- Header -->
-        <header class="header">
-          <n-button
-            quaternary
-            circle
-            size="medium"
-            class="header-theme-btn"
-            aria-label="应用设置"
-            @click="appSettingsShell.open()"
-          >
-            <template #icon>
-              <n-icon :component="IconThemeSettings" :size="22" />
-            </template>
-          </n-button>
-          <div class="header-content">
-            <!-- 1. 眉标：定位语，小字距零缀留白 -->
-            <div class="brand-eyebrow">长篇叙事工作台 · NARRATIVE WORKBENCH</div>
-            <!-- 2. 水平 lockup：[印章][PlotPilot 字标][墨枢胶囊]，与启动屏/登录页同构 -->
-            <div class="brand-lockup">
-              <BrandMark :size="56" class="brand-seal" />
-              <div class="brand-title">PlotPilot</div>
-              <span class="brand-alias">墨枢</span>
-            </div>
-            <!-- 3. 副标题：价值主张，独立收在 lockup 下方 -->
-            <p class="subtitle">
-              以梗概与类型开局，选定目标篇幅；宏观结构、幕次与节拍由后台自动编排，你专注把故事写下去即可。
-            </p>
+  <div class="library-shell">
+    <StatsSidebar :count="books.length" :chapters="totals.chapters" :words="totals.words" @home="resetLibrary" />
+    <main ref="main" class="library-scroll">
+      <div class="library-content" :class="{ 'with-shelf': showShelf }">
+        <header class="library-header">
+          <h1>我的作品</h1>
+          <div class="tools">
+            <label class="library-search">
+              <Search :size="17" />
+              <input ref="search" v-model="searchQuery" type="search" placeholder="搜索作品、类型" aria-label="搜索作品、类型" aria-keyshortcuts="Control+K Meta+K" />
+              <kbd v-if="!searchQuery">Ctrl K</kbd>
+            </label>
+            <button v-if="books.length" class="pp-button primary" @click="openCreateModal"><Plus />新建作品</button>
           </div>
         </header>
 
-        <!-- Create Card -->
+        <div v-if="loadError" class="read-error" role="alert">
+          <CircleAlert :size="20" /><span>{{ loadError }}</span>
+          <button class="pp-button" :disabled="loading" @click="fetchBooks">重新读取</button>
+        </div>
+        <div v-if="loading && !books.length" class="library-state" role="status"><n-spin />正在读取作品…</div>
+        <template v-else-if="books.length || !loadError">
+          <section v-if="!searchQuery && !stage && !managing" class="flight" :class="{ first: !featured }">
+            <template v-if="featured">
+              <p class="eyebrow"><Bookmark :size="16" />{{ recent?.slug === featured.slug ? '最近打开' : '作品速览' }}</p>
+              <h2 :title="featured.title">{{ featured.title }}</h2>
+              <p class="metadata">{{ featured.stage_label }}　/　{{ featured.chapter_count }} 章　/　{{ formatWords(featured) }} 字</p>
+              <button class="pp-button primary" @click="navigateToBook(featured.slug)">{{ actionFor(featured) }}<ArrowRight /></button>
+            </template>
+            <template v-else>
+              <p class="eyebrow"><Quill :size="18" />墨枢 · 创作空间</p>
+              <h2>写下故事的第一笔</h2>
+              <p class="metadata">从一段梗概开始，构思人物、世界和章节。</p>
+              <button class="pp-button primary" @click="openCreateModal"><Plus />创建第一部作品</button>
+            </template>
+          </section>
 
-        <!-- Books Section -->
-        <section class="books-section">
-          <div class="section-header">
-            <div class="section-left">
-              <h2 class="section-title">我的书目</h2>
-              <span class="book-count" v-if="!loading">{{ filteredBooks.length }} 本</span>
-            </div>
-            <div class="section-right">
-              <n-button tertiary round @click="showLibrary = true" class="library-btn">
-                <template #icon>
-                  <n-icon><IconLibrary /></n-icon>
+          <section v-if="books.length" aria-label="作品库">
+            <div class="shelf-toolbar">
+              <div class="filters" aria-label="按阶段筛选">
+                <button v-for="option in stages" :key="option.value" :aria-pressed="stage === option.value"
+                  @click="stage = option.value">{{ option.name }} <small>{{ option.count }}</small></button>
+              </div>
+              <div class="tools">
+                <template v-if="managing">
+                  <button class="pp-button" @click="toggleAll">{{ allSelected ? '取消全选' : '全选' }}</button>
+                  <button class="pp-button danger" :disabled="!selected.length || deleting" @click="requestDeleteBooks(selected)">
+                    <Trash />删除所选 ({{ selected.length }})
+                  </button>
+                  <button class="pp-button" @click="managing = false">完成</button>
                 </template>
-                全部书目
-              </n-button>
-              <n-button type="primary" round @click="openCreateModal" class="new-book-btn">
-                <template #icon>
-                  <n-icon><IconSpark /></n-icon>
+                <template v-else>
+                  <button class="pp-link" title="刷新作品" aria-label="刷新作品" :disabled="loading" @click="fetchBooks"><Refresh :class="{ 'pp-spin': loading }" /></button>
+                  <button class="pp-button" @click="managing = true"><Checklist />管理</button>
+                  <div class="pp-options" role="group" aria-label="显示方式">
+                    <button class="pp-choice" :aria-pressed="mode === 'deck'" @click="mode = 'deck'"><Library />书架</button>
+                    <button class="pp-choice" :aria-pressed="mode === 'list'" @click="mode = 'list'"><Rows />列表</button>
+                  </div>
                 </template>
-                新建书目
-              </n-button>
-              <n-input
-                v-model:value="searchQuery"
-                placeholder="搜索书名或类型…"
-                clearable
-                round
-                class="search-input"
-              >
-                <template #prefix>
-                  <n-icon><IconSearch /></n-icon>
-                </template>
-              </n-input>
+              </div>
             </div>
-          </div>
-
-          <!-- Loading State -->
-          <div v-if="loading" class="loading-state">
-            <n-spin size="large" />
-            <p>加载中…</p>
-          </div>
-
-          <!-- Empty State -->
-          <div v-else-if="books.length === 0" class="empty-state">
-            <div class="empty-illustration">
-              <span class="empty-icon">📚</span>
+            <div v-if="!filteredBooks.length" class="library-state" role="status">
+              <Search :size="32" />没有符合条件的作品
+              <button class="pp-button" @click="clearFilters">清除筛选</button>
             </div>
-            <h3 class="empty-title">还没有书目</h3>
-            <p class="empty-desc">点「新建书目」，用一段梗概开启创作之旅</p>
-            <n-button type="primary" size="large" round @click="openCreateModal">
-              <template #icon>
-                <n-icon><IconSpark /></n-icon>
-              </template>
-              创建第一本书
-            </n-button>
-          </div>
-
-          <!-- No Results State -->
-          <div v-else-if="filteredBooks.length === 0" class="no-results-state">
-            <span class="no-results-icon">🔍</span>
-            <p>未找到匹配「{{ searchQuery }}」的书目</p>
-            <n-button text type="primary" @click="searchQuery = ''">清除搜索</n-button>
-          </div>
-
-          <!-- 书架舞台：自 pw fe 移植的 3D 书架（书脊朝外，选中抽出翻面） -->
-          <!-- 舞台不带壳（标题/搜索/新建由 section-header 承担），搜索命中时给一行提示 -->
-          <template v-else>
-            <p v-if="searchQuery" class="search-result-hint">
-              搜索「{{ searchQuery }}」命中 {{ filteredBooks.length }} 本
-            </p>
-            <ProjectDeck
-              :books="filteredBooks"
-              :loading="loading"
-              :busy="Boolean(deletingSlug)"
-              @open="navigateToBook"
-              @delete="requestDeleteBooks([$event])"
-              @new-book="openCreateModal"
-            />
-          </template>
-        </section>
-
-        <!-- 底部版权 -->
-        <footer class="home-footer">
-          <span class="footer-brand">PlotPilot</span>
-          <span class="footer-sep">·</span>
-          <span class="footer-sub">墨枢</span>
-          <span class="footer-text">由 PlotPilot（墨枢）团队倾力开发</span>
-          <a class="footer-link" href="https://www.douyin.com/user/MS4wLjABAAAA91472902104" target="_blank" rel="noopener noreferrer">
-            抖音：林亦 91472902104
-          </a>
-          <span class="footer-text">每晚 9 点随缘直播</span>
-        </footer>
+            <ProjectDeck v-else-if="showShelf" :books="filteredBooks" :initial-slug="featured?.slug" :busy="deleting"
+              @open="navigateToBook" @delete="requestDeleteBooks([$event])" @new-book="openCreateModal" />
+            <ul v-else class="works">
+              <li v-for="book in filteredBooks" :key="book.slug" :class="{ checked: selectedSet.has(book.slug) }">
+                <input v-if="managing" v-model="selected" type="checkbox" :value="book.slug" :aria-label="'选择' + book.title" />
+                <button class="work" @click="managing ? selectBook(book.slug) : navigateToBook(book.slug)">
+                  <span class="cover" :data-tone="book.tone"><component :is="covers[book.tone]" :size="24" /></span>
+                  <span class="work-info">
+                    <strong :title="book.title">{{ book.title }}</strong>
+                    <small>{{ book.genre || '未分类' }}</small>
+                  </span>
+                  <span class="stage" :data-stage="book.stage">{{ book.stage_label }}</span>
+                  <span class="progress">
+                    <small>{{ book.chapter_count }}<template v-if="book.target_chapters"> / {{ book.target_chapters }}</template> 章</small>
+                    <progress v-if="book.target_chapters" :value="book.chapter_count" :max="book.target_chapters" aria-label="章节进度" />
+                  </span>
+                  <span class="words">{{ formatWords(book) }} 字</span>
+                  <ArrowRight v-if="!managing" class="forward" :size="18" />
+                </button>
+                <button v-if="!managing" class="pp-link danger remove" :aria-label="'删除' + book.title" title="删除作品" @click="requestDeleteBooks([book.slug])"><Trash /></button>
+              </li>
+            </ul>
+          </section>
+        </template>
       </div>
-    </div>
-
+    </main>
     <!-- 新建书目弹层：大表单从主页搬进对话框，主页面保持一屏（header + 书目网格） -->
     <n-modal
       v-model:show="createModalOpen"
@@ -147,17 +103,26 @@
     >
       <template #header>
         <div class="create-title-wrap">
-          <n-icon :component="IconSpark" :size="18" class="create-icon" />
-          <span class="create-title">新建书目</span>
+          <n-icon :component="Plus" :size="18" class="create-icon" />
+          <span class="create-title">新建作品　{{ creationStep }} / 2</span>
         </div>
       </template>
       <div class="create-modal-body">
-        <n-space vertical :size="20">
+        <n-space vertical :size="16">
+          <template v-if="creationStep === 1">
+          <n-form-item label="作品名称" :show-feedback="false">
+            <n-input v-model:value="newBook.title" placeholder="可选，留空时从梗概提取" :disabled="creating" />
+          </n-form-item>
+          <div v-if="!newBook.title.trim() && newBook.premise.trim()" class="title-preview">
+            <span>将使用《{{ proposedTitle }}》</span>
+            <n-button size="small" text type="primary" :disabled="creating" @click="newBook.title = proposedTitle">编辑书名</n-button>
+          </div>
+          <strong>故事梗概</strong>
           <n-input
             ref="createInputRef"
             v-model:value="newBook.premise"
             type="textarea"
-            placeholder="用一段话写清主线与爽点预期（不超过 2000 字）…&#10;&#10;例如：废柴赘婿觉醒签到系统，从被退婚到一方巨擘。"
+            placeholder="主人公是谁，想要什么，又遇到了什么阻碍？"
             :rows="5"
             :disabled="creating"
             size="large"
@@ -166,24 +131,8 @@
             :maxlength="PREMISE_MAX_LEN"
           />
 
-          <div class="taxonomy-block">
-            <div class="taxonomy-block-head">
-              <span class="taxonomy-block-title">市场分区</span>
-              <span class="taxonomy-block-sub">大类 → 细分主题 → 自动写入「类型 / 世界观」；均可再改。</span>
-            </div>
-            <MarketTaxonomyPicker
-              v-model:genre="newBook.genre"
-              v-model:worldPreset="newBook.worldPreset"
-              v-model:storyStructure="newBook.storyStructure"
-              v-model:pacingControl="newBook.pacingControl"
-              v-model:writingStyle="newBook.writingStyle"
-              v-model:specialRequirements="newBook.specialRequirements"
-              :disabled="creating"
-            />
-          </div>
-
           <div v-show="!showAdvanced" class="length-tier-block">
-            <div class="length-tier-label">目标篇幅（选一个即可，系统按网文常用节奏推导章数）</div>
+            <div class="length-tier-label">目标篇幅</div>
             <n-radio-group v-model:value="lengthTier" name="lengthTier" class="length-tier-group">
               <n-space :size="14" :wrap="true" align="flex-start" class="length-tier-space">
                 <n-radio
@@ -203,15 +152,10 @@
           </div>
 
           <div v-show="showAdvanced" class="advanced-settings">
-            <n-alert type="info" :show-icon="true" style="margin-bottom: 12px; font-size: 12px">
+            <n-alert type="info" :show-icon="true" style="margin-bottom: 12px; font-size: var(--font-size-caption)">
               自定义章数与每章字数时，不再使用「目标篇幅」档位推导；结构提示仍会在后台写入梗概供模型使用。
             </n-alert>
             <n-grid :cols="2" :x-gap="16" :y-gap="16" responsive="screen">
-              <n-gi>
-                <n-form-item label="书名">
-                  <n-input v-model:value="newBook.title" placeholder="留空则从梗概自动截取" />
-                </n-form-item>
-              </n-gi>
               <n-gi>
                 <n-form-item label="章节数">
                   <n-input-number v-model:value="newBook.chapters" :min="1" :max="9999" class="w-full" placeholder="默认 100 章" />
@@ -224,47 +168,58 @@
               </n-gi>
             </n-grid>
           </div>
+          </template>
+          <template v-else>
+          <div class="taxonomy-block">
+            <div class="taxonomy-block-head">
+              <span class="taxonomy-block-title">市场分区</span>
+              <span class="taxonomy-block-sub">选定大类和主题后，可逐项调整世界观与写作规则。</span>
+            </div>
+            <MarketTaxonomyPicker
+              v-model:genre="newBook.genre"
+              v-model:worldPreset="newBook.worldPreset"
+              v-model:storyStructure="newBook.storyStructure"
+              v-model:pacingControl="newBook.pacingControl"
+              v-model:writingStyle="newBook.writingStyle"
+              v-model:specialRequirements="newBook.specialRequirements"
+              :disabled="creating"
+            />
+          </div>
+
+          </template>
         </n-space>
       </div>
       <template #action>
         <div class="create-modal-footer">
-          <n-button text type="primary" :disabled="creating" @click="showAdvanced = !showAdvanced">
+          <n-button v-if="creationStep === 2" :disabled="creating" @click="creationStep = 1">上一步</n-button>
+          <n-button v-else text type="primary" :disabled="creating" @click="showAdvanced = !showAdvanced">
             <template #icon>
-              <n-icon><component :is="showAdvanced ? IconChevronUp : IconChevronDown" /></n-icon>
+              <n-icon><component :is="showAdvanced ? ChevronUp : ChevronDown" /></n-icon>
             </template>
             {{ showAdvanced ? '收起高级' : '高级（自定义章数/每章字数）' }}
           </n-button>
           <n-button
-            type="primary"
-            size="large"
-            round
+            v-if="creationStep === 1" type="primary" :disabled="!newBook.premise.trim()" @click="creationStep = 2"
+          >下一步 · 类型与设定</n-button>
+          <n-button v-else type="primary"
             :loading="creating"
             :disabled="!newBook.premise.trim() || !newBook.genre.trim() || !newBook.worldPreset.trim() || !newBook.storyStructure.trim() || !newBook.pacingControl.trim() || !newBook.writingStyle.trim() || !newBook.specialRequirements.trim()"
             @click="handleCreate"
           >
             <template #icon>
-              <n-icon><IconSpark /></n-icon>
+              <n-icon><Plus /></n-icon>
             </template>
-            建档并进入工作台
+            创建并进入引导
           </n-button>
         </div>
       </template>
     </n-modal>
 
-    <!-- 书目录弹层（自 pw fe HomeLibraryModal 移植）：搜索/批量管理/删除 -->
-    <LibraryModal
-      v-model:show="showLibrary"
-      :books="books"
-      :deleting-slug="deletingSlug"
-      @open="navigateToBook"
-      @request-delete="requestDeleteBooks"
-      @new-book="openCreateModal"
-    />
-
     <!-- 删除确认（书架卡片/目录弹层触发，支持单本与批量） -->
     <n-modal
       v-model:show="showDeleteConfirm"
-      preset="confirm"
+      preset="dialog"
+      :mask-closable="!deleting" :close-on-esc="!deleting" :closable="!deleting"
       type="error"
       :title="`删除书目${pendingDeleteBooks.length > 1 ? `（${pendingDeleteBooks.length} 本）` : ''}`"
     >
@@ -280,7 +235,7 @@
       </template>
       <template #action>
         <n-space>
-          <n-button @click="showDeleteConfirm = false">取消</n-button>
+          <n-button :disabled="deleting" @click="showDeleteConfirm = false">取消</n-button>
           <n-button type="error" :loading="deleting" @click="confirmDeleteBooks">确认删除</n-button>
         </n-space>
       </template>
@@ -295,27 +250,28 @@
       :show="true"
       @update:show="(open) => { if (!open) setupWizard = null }"
       @complete="handleSetupComplete"
-      @skip="handleSetupSkip"
+      @skip="handleSetupComplete"
     />
 
   </div>
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, h, ref, onMounted, computed, nextTick, watch } from 'vue'
+import { defineAsyncComponent, ref, onUnmounted, onMounted, computed, nextTick, watch } from 'vue'
+import { suggestedBookTitle } from '@/domain/bookTitle'
 import { useRouter } from 'vue-router'
-import { useMessage, NIcon } from 'naive-ui'
+import { useMessage, NIcon, NSpin } from 'naive-ui'
 import { novelApi, type NovelDTO } from '../api/novel'
 import { isWizardCompleted } from '@/utils/wizardStageCache'
 import StatsSidebar from '@/components/stats/StatsSidebar.vue'
-import BrandMark from '@/components/brand/BrandMark.vue'
-import ProjectDeck, { type DeckBookItem } from '@/components/home/ProjectDeck.vue'
-import LibraryModal from '@/components/home/LibraryModal.vue'
-import { useAppSettingsShellStore } from '@/stores/appSettingsShellStore'
+import type { DeckBookItem } from '@/components/home/ProjectDeck.vue'
+import { Bookmark, Search, Library, Plus, Trash, Checklist, Quill, CircleAlert, Refresh, Rows, ArrowRight,
+  Atlas, Mountain, Pilot, ThreadLoop, Helm, ChevronDown, ChevronUp } from '@/components/icons'
+import { lastManuscript } from '@/domain/readingPosition'
 import { parseGenreWorldFromPremise } from '@/utils/premisePresets'
 import { useStatsStore } from '@/stores/statsStore'
 import { storageKeys } from '@/config/storageKeys'
-import { readStorageBoolean } from '@/utils/storage'
+import { readStorageString, writeStorageString } from '@/utils/storage'
 import { formatApiError } from '@/utils/apiError'
 import {
   NOVEL_LENGTH_TIER_OPTIONS,
@@ -330,52 +286,89 @@ const NovelSetupGuide = defineAsyncComponent(
   () => import('@/components/onboarding/NovelSetupGuide.vue'),
 )
 
-// Icons
-const IconSpark = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', { fill: 'currentColor', d: 'M13 2L3 14h8l-1 8 10-12h-8l1-8z' }))
+const ProjectDeck = defineAsyncComponent(() => import('@/components/home/ProjectDeck.vue'))
+const covers = [Quill, Mountain, Helm, Atlas, Pilot, ThreadLoop] as const
+interface BookListItem extends DeckBookItem {
+  tone: number
+  resume: number | null
+  needsSetup: boolean
+}
 
-const IconLibrary = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', { fill: 'currentColor', d: 'M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-9 12V6h7v2h-5v2h5v2h-5v2h5v2h-7z' }))
+const main = ref<HTMLElement>()
+const search = ref<HTMLInputElement>()
+const recent = lastManuscript()
+const stage = ref('')
+const mode = ref<'deck' | 'list'>(readStorageString(storageKeys.libraryMode) === 'list' ? 'list' : 'deck')
+const managing = ref(false)
+const showShelf = computed(() => mode.value === 'deck' && !managing.value && books.value.length > 0)
+const selected = ref<string[]>([])
+const loadError = ref('')
+const creationStep = ref(1)
+const featured = computed(() => books.value.find(b => b.slug === recent?.slug) ?? books.value[0])
+const totals = computed(() => books.value.reduce((total, b) => ({
+  chapters: total.chapters + (b.chapter_count ?? 0), words: total.words + (b.word_count ?? 0),
+}), { chapters: 0, words: 0 }))
 
-const IconSearch = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', { fill: 'currentColor', d: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z' }))
+const stages = computed(() => {
+  const counts = new Map<string, number>()
+  for (const book of books.value) counts.set(book.stage, (counts.get(book.stage) ?? 0) + 1)
+  return [
+    { value: '', name: '全部作品', count: books.value.length },
+    ...Array.from(counts, ([value, count]) => ({ value, count, name: getNovelStageLabel(value) })),
+  ]
+})
 
-const IconChevronDown = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', { fill: 'currentColor', d: 'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z' }))
+function coverIndex(slug: string) {
+  let hash = 0
+  for (const char of slug) hash = (Math.imul(31, hash) + char.charCodeAt(0)) >>> 0
+  return hash % covers.length
+}
 
-const IconChevronUp = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', { fill: 'currentColor', d: 'M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6 1.41 1.41z' }))
+function formatWords(book: BookListItem) {
+  return (book.word_count ?? 0).toLocaleString('zh-CN')
+}
 
-/** 与工作台顶栏一致：打开应用设置（默认「外观与主题」分区） */
-const IconThemeSettings = () =>
-  h('svg', { xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', width: '1em', height: '1em' },
-    h('path', {
-      fill: 'currentColor',
-      d: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z',
-    }))
+function actionFor(book: BookListItem) {
+  if (book.needsSetup) return '继续设定'
+  return book.resume ? `继续写第 ${book.resume} 章` : '进入工作台'
+}
 
-interface BookListItem extends DeckBookItem {}
+function clearFilters() {
+  searchQuery.value = ''
+  stage.value = ''
+}
+
+function resetLibrary() {
+  clearFilters()
+  managing.value = false
+  main.value?.scrollTo({ top: 0 })
+}
+
+function focusSearch(e: KeyboardEvent) {
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k' || document.querySelector('[role="dialog"]')) return
+  e.preventDefault()
+  search.value?.focus()
+  search.value?.select()
+}
+
+function selectBook(slug: string) {
+  selected.value = selected.value.includes(slug) ? selected.value.filter(s => s !== slug) : [...selected.value, slug]
+}
+
+function toggleAll() {
+  selected.value = allSelected.value ? [] : filteredBooks.value.map(book => book.slug)
+}
 
 const router = useRouter()
 const message = useMessage()
 const statsStore = useStatsStore()
-const appSettingsShell = useAppSettingsShellStore()
+
 
 const createInputRef = ref<any>(null)
 const showAdvanced = ref(false)
 const creating = ref(false)
 const loading = ref(false)
 
-const sidebarCollapsed = ref(readStorageBoolean(storageKeys.statsSidebarCollapsed))
-
-function handleSidebarCollapsedChange(isCollapsed: boolean) {
-  sidebarCollapsed.value = isCollapsed
-}
 const books = ref<BookListItem[]>([])
 const searchQuery = ref('')
 const deletingSlug = ref<string | null>(null)
@@ -384,8 +377,6 @@ const deleting = ref(false)
 /** 删除确认弹层（书架卡片/目录弹层触发） */
 const showDeleteConfirm = ref(false)
 const pendingDeleteBooks = ref<BookListItem[]>([])
-/** 全部书目（书目录）弹层：书架管「当下在读」，这里管全部藏书 */
-const showLibrary = ref(false)
 /** 新建书目弹层开关：大表单已从主页搬进对话框，主页保持一屏 */
 const createModalOpen = ref(false)
 /** 有值时挂载向导；与 show 分离，挂载后始终 :show="true"，避免 Modal 先 false 再 true 闪烁 */
@@ -410,20 +401,25 @@ const newBook = ref({
 const lengthTier = ref<NovelLengthTier>('standard')
 const lengthTierOptions = NOVEL_LENGTH_TIER_OPTIONS
 
+const proposedTitle = computed(() => newBook.value.title.trim() || suggestedBookTitle(newBook.value.premise))
+
 const filteredBooks = computed(() => {
-  if (!searchQuery.value.trim()) {
-    return books.value
-  }
-  const query = searchQuery.value.toLowerCase()
-  return books.value.filter(
-    book =>
-      book.title.toLowerCase().includes(query) ||
-      (book.genre && book.genre.toLowerCase().includes(query))
-  )
+  const query = searchQuery.value.trim().toLowerCase()
+  return books.value.filter(b => (!stage.value || b.stage === stage.value)
+    && (!query || b.title.toLowerCase().includes(query) || b.genre.toLowerCase().includes(query)))
 })
+const allSelected = computed(() => selected.value.length === filteredBooks.value.length)
+const selectedSet = computed(() => new Set(selected.value))
+watch([filteredBooks, managing], () => { selected.value = [] })
+watch(stages, options => {
+  if (!options.some(option => option.value === stage.value)) stage.value = ''
+})
+watch(mode, value => writeStorageString(storageKeys.libraryMode, value))
 
 const fetchBooks = async () => {
+  if (loading.value || deleting.value) return
   loading.value = true
+  loadError.value = ''
   try {
     const novels = await novelApi.listNovels()
     books.value = novels.map((novel: NovelDTO) => {
@@ -431,6 +427,12 @@ const fetchBooks = async () => {
       const g = novel.locked_genre?.trim() || fromPrefix || ''
       return {
         slug: novel.id,
+        tone: coverIndex(novel.id),
+        // 缓存可能随设备或浏览器变化。已有正文时不再强制经过新书向导。
+        needsSetup: !isWizardCompleted(novel.id) && !novel.total_word_count
+          && !novel.chapters?.some(ch => ch.word_count > 0 || ch.content?.trim()),
+        resume: recent?.slug === novel.id && recent.chapter && novel.chapters?.some(ch => ch.number === recent.chapter)
+          ? recent.chapter : null,
         title: novel.title,
         stage: novel.stage,
         stage_label: getNovelStageLabel(novel.stage),
@@ -441,8 +443,8 @@ const fetchBooks = async () => {
         word_count: novel.total_word_count,
       }
     })
-  } catch {
-    message.error('加载失败')
+  } catch (error) {
+    loadError.value = formatApiError(error, '作品读取失败，请检查服务连接后重试')
   } finally {
     loading.value = false
   }
@@ -468,7 +470,7 @@ const handleCreate = async () => {
 
   creating.value = true
   try {
-    const title = newBook.value.title || newBook.value.premise.substring(0, 20)
+    const title = proposedTitle.value
     const novelId = `novel-${Date.now()}`
 
     const base = {
@@ -499,6 +501,7 @@ const handleCreate = async () => {
     message.success('创建成功')
     // 成功即关弹层，后续 setupWizard 弹层接管流程
     createModalOpen.value = false
+    void fetchBooks()
 
     setupWizard.value = {
       novelId: result.id,
@@ -517,28 +520,21 @@ const handleSetupComplete = () => {
   if (id) router.push(`/book/${id}/workbench`)
 }
 
-const handleSetupSkip = () => {
-  const id = setupWizard.value?.novelId
-  setupWizard.value = null
-  if (id) router.push(`/book/${id}/workbench`)
-}
-
 const navigateToBook = (novelId: string) => {
-  // 未完成向导的书重新打开向导
-  if (!isWizardCompleted(novelId)) {
-    setupWizard.value = {
-      novelId,
-      targetChapters: 100, // 默认值，向导内部会从 API 获取真实值
-    }
+  const book = books.value.find(b => b.slug === novelId)
+  if (!book) return
+  if (book.needsSetup) {
+    setupWizard.value = { novelId, targetChapters: book.target_chapters || 100 }
     return
   }
-  router.push(`/book/${novelId}/workbench`)
+  const chapter = book.resume
+  void router.push({ name: 'Workbench', params: { slug: novelId }, query: chapter ? { chapter } : {} })
 }
 
 /** 删除入口（书架卡片单本 / 目录弹层单本或批量）：先弹确认框 */
 const requestDeleteBooks = (slugs: string[]) => {
-  const unique = Array.from(new Set(slugs.filter(Boolean)))
-  pendingDeleteBooks.value = books.value.filter(b => unique.includes(b.slug))
+  const unique = new Set(slugs.filter(Boolean))
+  pendingDeleteBooks.value = books.value.filter(b => unique.has(b.slug))
   if (!pendingDeleteBooks.value.length) return
   showDeleteConfirm.value = true
 }
@@ -567,7 +563,8 @@ const confirmDeleteBooks = async () => {
     books.value = books.value.filter(
       b => failedSlugs.has(b.slug) || !pendingSlugs.has(b.slug)
     )
-    await statsStore.loadGlobalStats(true)
+    void statsStore.loadGlobalStats(true).catch(() => {})
+    managing.value = false
   }
   deletingSlug.value = null
   pendingDeleteBooks.value = []
@@ -579,6 +576,7 @@ const confirmDeleteBooks = async () => {
 
 /** 打开新建书目弹层（侧边栏/空态/区头按钮共用入口） */
 const openCreateModal = () => {
+  creationStep.value = 1
   createModalOpen.value = true
 }
 
@@ -590,142 +588,105 @@ watch(createModalOpen, (open) => {
   })
 })
 
-const handleRefreshList = async () => {
-  await fetchBooks()
-  message.success('列表已刷新')
-}
-
 onMounted(() => {
-  fetchBooks()
+  void fetchBooks()
+  window.addEventListener('keydown', focusSearch)
 })
+onUnmounted(() => window.removeEventListener('keydown', focusSearch))
 </script>
 
 <style scoped>
-.home {
-  display: flex;
-  min-height: 100vh;
-  height: 100vh;
-  overflow: hidden;
+.title-preview { display: flex; align-items: center; gap: 12px; color: var(--app-text-secondary); }
+.title-preview span { overflow-wrap: anywhere; }
+
+.library-shell { height: 100dvh; display: flex; overflow: hidden; background: var(--app-page-bg) }
+.library-scroll { min-width: 0; flex: 1; overflow: auto }
+.library-content { padding: clamp(22px, 3.5vh, 48px) var(--pp-gutter) 60px; max-width: 1580px; margin: auto }
+.library-header, .shelf-toolbar, .tools, .filters, .eyebrow, .read-error { display: flex; align-items: center; gap: 12px }
+.library-header, .shelf-toolbar { justify-content: space-between; flex-wrap: wrap }
+.library-header { margin-bottom: 24px }
+.library-header h1 { font: var(--type-page); letter-spacing: var(--tracking-title) }
+.library-search { width: clamp(210px,22vw,320px); display: flex; align-items: center; gap: 9px; padding: 0 11px; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 9px; min-height: 38px; color: var(--app-text-muted) }
+.library-search:focus-within { border-color: var(--color-brand); box-shadow: 0 0 0 3px var(--color-brand-light) }
+.library-search input { border: 0; background: transparent; color: var(--app-text-primary); min-width: 0; flex: 1; outline: 0; font-size: var(--font-size-label) }
+.library-search input::placeholder { color: var(--app-text-muted) }
+kbd { font: var(--type-caption); border-radius: 4px; border: 1px solid var(--app-border); padding: 1px 5px; white-space: nowrap }
+.flight {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 16px;
+  min-height: clamp(226px, 19vw, 300px); display: flex; flex-direction: column;
+  align-items: flex-start; justify-content: center; padding: 26px clamp(24px,3.5vw,58px);
+  background: #eaf5ff; box-shadow: inset 0 0 0 1px var(--app-divider); color: #142c4c;
 }
-
-.home-content {
-  flex: 1;
-  min-height: 0;
-  margin-left: 300px;
-  padding: 32px;
-  position: relative;
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  transition: margin-left 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+.flight::before { content: ''; position: absolute; z-index:-1; inset:0; background: linear-gradient(90deg,#e9f4fe 0%,rgba(233,244,254,.88) 24%,transparent 60%), url('/images/home/flight.webp') center 52% / cover no-repeat }
+.dark .flight { background: var(--app-surface); color: var(--app-text-primary) }
+.dark .flight::before { opacity: .78; background-image: linear-gradient(90deg,var(--app-surface) 4%,var(--app-surface) 30%, transparent 79%),url('/images/home/flight.webp'); filter: brightness(.84) }
+[data-theme="anchor"] .flight::before { filter: sepia(.85) brightness(.76) }
+.flight h2 { font: var(--type-display); letter-spacing: var(--tracking-title); text-wrap: balance; max-width: 56%; margin: 11px 0 7px; overflow-wrap:anywhere; display: -webkit-box; -webkit-line-clamp:2; -webkit-box-orient: vertical; overflow: hidden }
+.eyebrow { gap: 6px; color: var(--color-brand); font-size: var(--font-size-label); font-weight: var(--font-weight-strong) }
+.metadata { font-size: var(--font-size-label); color: var(--app-text-secondary); max-width: 57% }
+.flight .primary { margin-top: 22px }
+.first { min-height: clamp(295px,30vw,400px) }
+.shelf-toolbar { margin: 29px 0 17px }
+.shelf-toolbar .tools { gap: 6px; flex-wrap: wrap }
+.filters { gap: 20px; flex-wrap: wrap }
+.filters button { background: none; color: var(--app-text-muted); border: none; font: inherit; cursor: pointer; min-height: 34px; border-bottom: 2px solid transparent; display: flex; align-items:center; gap: 7px }
+.filters button[aria-pressed=true] { color: var(--color-brand); border-color: currentColor; font-weight: var(--font-weight-strong) }
+.filters small { background: var(--app-divider); padding: 1px 6px; border-radius: 6px; font-size: var(--font-size-caption) }
+.filters [aria-pressed=true] small { background: var(--color-brand-light) }
+.works { list-style: none; border: 1px solid var(--app-border); border-radius: 14px; overflow: hidden; background: var(--app-surface) }
+.works li { display:flex; align-items: center; padding:0 18px; gap:14px; content-visibility:auto; contain-intrinsic-size:auto 96px }
+.works li + li { border-top:1px solid var(--app-divider) }
+.works li:hover, .works li:focus-within { background:var(--app-surface-subtle) }
+.works li.checked { background: var(--pp-selected) }
+.works input { width:17px; height:17px; accent-color:var(--color-brand) }
+.work { min-width:0; flex:1; text-align:left; display:flex; gap:clamp(12px,1.6vw,28px); align-items:center; cursor:pointer; border:none; background:none; color:var(--app-text-secondary); font-size:var(--font-size-label); padding:17px 6px; font-variant-numeric:tabular-nums }
+.work:focus-visible { outline-offset:-3px }
+.work-info { display:grid; gap:6px; min-width:0; flex:1 }
+.work-info strong { font:var(--type-section); color:var(--app-text-primary); overflow-wrap:anywhere }
+.work:hover strong { color:var(--color-brand) }
+.work small { color:var(--app-text-muted); font-size:var(--font-size-label) }
+.cover { --tone:#2569ad; flex:none; display:grid; place-items:center; height:61px; width:45px; color:white; border-radius:3px 6px 6px 3px; border-left:4px solid #172b4838; background: linear-gradient(140deg,#fff3,transparent 65%),var(--tone); box-shadow:inset 1px 0 #fff5,0 2px 4px #101f3226 }
+.cover[data-tone="1"] { --tone:#297974 }
+.cover[data-tone="2"] { --tone:#ab623d }
+.cover[data-tone="3"] { --tone:#5163a4 }
+.cover[data-tone="4"] { --tone:#246686 }
+.cover[data-tone="5"] { --tone:#975566 }
+.stage { border-radius:6px; padding:3px 9px; font-size:var(--font-size-caption); color:var(--color-brand); background:var(--color-brand-light) }
+.stage:is([data-stage*="review"],[data-stage*="audit"]) { color:var(--pp-warm); background:var(--color-warning-dim) }
+.stage:is([data-stage*="writ"],[data-stage*="complete"]) { color:var(--pp-success); background:var(--color-success-dim) }
+.progress { width:14%; display:grid; gap:7px }
+progress { height:4px; border:none; width:100%; border-radius:4px; overflow:hidden }
+progress::-webkit-progress-bar { background:var(--app-divider) }
+progress::-webkit-progress-value { background:var(--color-brand) }
+.words { width:15%; text-align:right }
+.forward { color:var(--color-brand) }
+.remove { font-size:var(--font-size-section); color:var(--app-text-muted) }
+.library-state { display:grid; justify-items:center; gap:14px; padding:72px 10px; color:var(--app-text-muted) }
+.read-error { background:var(--color-warning-dim); padding:12px 18px; margin:12px 0; border-radius:10px; flex-wrap:wrap }
+.read-error span { flex:1; overflow-wrap:anywhere }
+/* 短屏优先留足整本书及切换按钮的空间。 */
+.with-shelf { padding-block: clamp(15px, 3vh, 36px) 14px }
+.with-shelf .flight { min-height: clamp(178px, 26vh, 300px); padding-block: 18px }
+.with-shelf .shelf-toolbar { margin-block: 20px 12px }
+@media(max-height:810px) and (min-width:721px) {
+  .with-shelf { padding-block: 14px 6px }
+  .with-shelf .library-header { margin-bottom: 14px }
+  .with-shelf .flight { min-height: 162px; padding-block: 12px }
+  .with-shelf .flight h2 { margin-block: 3px; font-size: var(--font-size-page); -webkit-line-clamp: 1 }
+  .with-shelf .flight .primary { margin-top: 10px }
+  .with-shelf .shelf-toolbar { margin-block: 14px 8px }
 }
-
-.home-content.sidebar-collapsed {
-  margin-left: 52px;
+@media(max-width:1050px) { .words { width:auto } .work { gap:12px } .forward { display:none } .filters { gap:14px } }
+@media(max-width:720px) {
+  .library-content { padding-inline:14px }
+  .tools { flex-wrap:wrap }
+  .library-search { width:184px }
+  .flight { padding:20px; min-height:215px }
+  .flight::before { background-position: 62% 50%; opacity:.62 }
+  .flight h2,.metadata { max-width:86% }
+  .progress,.cover,.words { display:none }
+  .works li { padding-inline:10px; gap:6px }
 }
-
-/* 顶栏：与 StatsTopBar 同款渐变，AI 控制台 / 提示词广场 / 设置 */
-
-.home-bg {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 110% 80% at 50% -30%, var(--color-brand-light), transparent 55%),
-    radial-gradient(ellipse 60% 50% at 100% 20%, rgba(14, 165, 233, 0.12), transparent 45%),
-    radial-gradient(ellipse 50% 40% at 0% 60%, var(--color-gold-dim), transparent 50%),
-    linear-gradient(180deg, var(--app-page-bg) 0%, var(--app-surface-subtle) 45%, var(--app-page-bg) 100%);
-  z-index: 0;
-}
-
-.container {
-  position: relative;
-  z-index: 1;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.header {
-  position: relative;
-  text-align: center;
-  margin-bottom: 24px;
-  animation: fade-up 0.55s ease both;
-}
-
-.header-theme-btn {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
-  color: var(--app-text-secondary);
-}
-
-.header-theme-btn:hover {
-  color: var(--color-brand, #2563eb);
-}
-
-.header-content {
-  padding: 0 44px;
-}
-
-/* 1. 眉标：定位语小字，字距拉宽 */
-.brand-eyebrow {
-  color: var(--app-text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  margin-bottom: 14px;
-}
-
-/* 2. 水平 lockup：[印章][PlotPilot 字标][墨枢胶囊]同行垂直居中，与启动屏/登录页同构 */
-.brand-lockup {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 16px;
-}
-
-.brand-seal {
-  flex-shrink: 0;
-}
-
-.brand-title {
-  /* 品牌字标：Anton 紧凑超粗几何美术字（本地字体 /fonts/brand.css） */
-  font-family: 'Anton', 'Arial Narrow', 'Inter', system-ui, sans-serif;
-  font-size: clamp(40px, 4.2vw, 56px);
-  font-weight: 400;
-  letter-spacing: 0.01em;
-  line-height: 0.96;
-  color: var(--app-text-primary);
-}
-
-.brand-alias {
-  /* 与启动屏同款胶囊：细描边 + 微透底 */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--app-border, rgba(148, 163, 184, 0.35));
-  border-radius: 999px;
-  background: var(--app-surface-subtle);
-  color: var(--app-text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-indent: 0.16em;
-  line-height: 1;
-}
-
-.subtitle {
-  font-size: 1.05rem;
-  color: var(--app-text-secondary);
-  margin: 0 auto;
-  max-width: 560px;
-  font-weight: 400;
-  line-height: 1.7;
-}
-
 
 .create-title-wrap {
   display: flex;
@@ -739,8 +700,8 @@ onMounted(() => {
 
 .create-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
 }
 
 /* 新建书目弹层（表单从主页搬入，主页保持一屏） */
@@ -772,8 +733,8 @@ onMounted(() => {
 }
 
 .premise-input :deep(textarea) {
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--font-size-section);
+  line-height: var(--line-height-body);
 }
 
 .taxonomy-block {
@@ -790,15 +751,15 @@ onMounted(() => {
   margin-bottom: 12px;
 }
 .taxonomy-block-title {
-  font-size: 13px;
-  font-weight: 700;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  letter-spacing: 0.04em;
+  letter-spacing: var(--tracking-label);
 }
 .taxonomy-block-sub {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .length-tier-block {
@@ -807,7 +768,7 @@ onMounted(() => {
 }
 
 .length-tier-label {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   margin-bottom: 10px;
 }
@@ -834,14 +795,14 @@ onMounted(() => {
 }
 
 .length-tier-title {
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height-title);
 }
 
 .length-tier-hint {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
-  line-height: 1.45;
+  line-height: var(--line-height-title);
 }
 
 .advanced-settings {
@@ -853,215 +814,6 @@ onMounted(() => {
 
 .w-full {
   width: 100%;
-}
-
-.books-section {
-  background: var(--app-surface);
-  border-radius: 16px;
-  padding: 24px 28px 28px;
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
-  animation: fade-up 0.55s ease 0.14s both;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-}
-
-.section-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.section-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--app-text-primary);
-}
-
-.book-count {
-  font-size: 13px;
-  color: var(--app-text-muted);
-  background: var(--app-surface-subtle);
-  padding: 4px 10px;
-  border-radius: 12px;
-}
-
-.search-result-hint {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: var(--app-text-muted);
-}
-
-.section-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.search-input {
-  width: 240px;
-}
-
-.loading-state,
-.empty-state,
-.no-results-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 72px 20px;
-  color: var(--app-text-muted);
-}
-
-.loading-state p {
-  margin-top: 16px;
-  font-size: 14px;
-}
-
-.empty-state {
-  gap: 16px;
-}
-
-.empty-illustration {
-  width: 100px;
-  height: 100px;
-  background: linear-gradient(135deg, var(--app-surface-subtle) 0%, var(--app-border) 100%);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.empty-icon {
-  font-size: 48px;
-}
-
-.empty-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--app-text-primary);
-}
-
-.empty-desc {
-  margin: 0;
-  font-size: 14px;
-  color: var(--app-text-muted);
-}
-
-.no-results-state {
-  gap: 12px;
-}
-
-.no-results-icon {
-  font-size: 40px;
-}
-
-.no-results-state p {
-  margin: 0;
-  font-size: 14px;
-}
-
-
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Responsive */
-@media (max-width: 1200px) {
-  .home-content {
-    padding: 24px;
-  }
-
-
-}
-
-/* ── 底部版权 ──────────────────────────────── */
-.home-footer {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-  padding: 20px 20px 24px;
-  margin-top: 24px;
-  border-top: 1px solid var(--app-border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--app-text-muted);
-  line-height: 1.6;
-}
-
-.footer-brand {
-  font-weight: 700;
-  color: var(--color-gold);
-  letter-spacing: 0.03em;
-}
-
-.footer-sep {
-  opacity: 0.4;
-}
-
-.footer-sub {
-  font-weight: 600;
-  color: var(--color-gold-light);
-  opacity: 0.8;
-}
-
-.footer-text {
-  color: var(--app-text-muted);
-}
-
-.footer-link {
-  color: var(--color-gold);
-  text-decoration: none;
-  font-weight: 600;
-  border-bottom: 1px dashed var(--color-gold-border);
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.footer-link:hover {
-  color: var(--color-gold-light);
-  border-bottom-style: solid;
-  box-shadow: 0 0 8px var(--color-glow-gold);
-}
-
-@media (max-width: 768px) {
-  .home-content {
-    margin-left: 0;
-    padding: 16px;
-  }
-
-  .section-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  
-  .section-right {
-    flex-direction: column;
-  }
-  
-  .search-input {
-    width: 100%;
-  }
-
 }
 
 </style>

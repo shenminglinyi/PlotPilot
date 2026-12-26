@@ -2,7 +2,7 @@
   <div class="character-scheduler-simulator">
     <div class="simulator-header">
       <h2 class="simulator-title">
-        <span class="title-icon">🎯</span>
+        <span class="title-icon"><PpTarget /></span>
         角色上下文调度模拟器
       </h2>
       <p class="simulator-desc">
@@ -14,7 +14,7 @@
       <!-- 控制面板 -->
       <div class="control-panel">
         <h3 class="panel-title">
-          <span class="title-icon">⚙️</span>
+          <span class="title-icon"><PpSettings /></span>
           调度参数
         </h3>
 
@@ -58,7 +58,7 @@
       <!-- 角色卡片 -->
       <div class="characters-panel">
         <h3 class="panel-title">
-          <span class="title-icon">👥</span>
+          <span class="title-icon"><PpPeople /></span>
           角色库
         </h3>
 
@@ -100,13 +100,13 @@
 
             <div class="char-badges">
               <span v-if="isMentioned(char.name)" class="badge badge-mentioned">
-                ✓ 大纲提及
+                <PpCheck /> 大纲提及
               </span>
               <span v-if="isSelected(char)" class="badge badge-selected">
-                ✓ 进入上下文
+                <PpCheck /> 进入上下文
               </span>
               <span v-else-if="isInQueue(char)" class="badge badge-excluded">
-                ✗ 已截断
+                <PpClose /> 已截断
               </span>
             </div>
           </div>
@@ -116,7 +116,7 @@
       <!-- 调度队列 -->
       <div class="queue-panel">
         <h3 class="panel-title">
-          <span class="title-icon">📋</span>
+          <span class="title-icon"><PpClipboard /></span>
           调度队列
         </h3>
 
@@ -136,8 +136,8 @@
               <span class="queue-reason">{{ char.reason }}</span>
             </div>
             <div class="queue-status">
-              <span v-if="index < maxCharacters" class="status-selected">✓ 入选</span>
-              <span v-else class="status-excluded">✗ 超出配额</span>
+              <span v-if="index < maxCharacters" class="status-selected"><PpCheck /> 入选</span>
+              <span v-else class="status-excluded"><PpClose /> 超出配额</span>
             </div>
           </div>
         </div>
@@ -146,7 +146,7 @@
       <!-- 生成的上下文 -->
       <div class="context-panel">
         <h3 class="panel-title">
-          <span class="title-icon">📝</span>
+          <span class="title-icon"><PpPageEdit /></span>
           生成的上下文 Prompt
         </h3>
 
@@ -163,7 +163,7 @@
       <!-- 算法说明 -->
       <div class="algorithm-panel">
         <h3 class="panel-title">
-          <span class="title-icon">🧠</span>
+          <span class="title-icon"><PpThought /></span>
           排序算法逻辑
         </h3>
 
@@ -206,6 +206,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck, Clipboard as PpClipboard, Close as PpClose, PageEdit as PpPageEdit, People as PpPeople, Settings as PpSettings, Target as PpTarget, Thought as PpThought } from '@/components/icons'
 import { ref, computed, watch } from 'vue'
 
 // 角色数据
@@ -359,7 +360,6 @@ const estimatedTokens = computed(() => {
   border-radius: 16px;
   padding: 24px;
   color: #e0e0e0;
-  font-family: 'Courier New', monospace;
   max-width: 1400px;
   margin: 0 auto;
 }
@@ -372,8 +372,8 @@ const estimatedTokens = computed(() => {
 }
 
 .simulator-title {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-strong);
   margin: 0 0 12px 0;
   display: flex;
   align-items: center;
@@ -382,12 +382,12 @@ const estimatedTokens = computed(() => {
 }
 
 .title-icon {
-  font-size: 32px;
+  font-size: var(--font-size-display);
 }
 
 .simulator-desc {
   color: #a0a0a0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   margin: 0;
 }
 
@@ -396,7 +396,7 @@ const estimatedTokens = computed(() => {
   padding: 2px 8px;
   border-radius: 4px;
   color: #00cec9;
-  font-family: 'Courier New', monospace;
+  font-family: var(--font-mono);
 }
 
 .simulator-body {
@@ -412,8 +412,8 @@ const estimatedTokens = computed(() => {
 }
 
 .panel-title {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   margin: 0 0 16px 0;
   display: flex;
   align-items: center;
@@ -444,7 +444,7 @@ const estimatedTokens = computed(() => {
 }
 
 .control-label {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: #b0b0b0;
 }
 
@@ -500,7 +500,7 @@ const estimatedTokens = computed(() => {
 .slider-labels {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: #808080;
 }
 
@@ -548,16 +548,16 @@ const estimatedTokens = computed(() => {
 }
 
 .char-name {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-inverse, #fff);
 }
 
 .char-importance {
   padding: 4px 10px;
   border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .importance-protagonist {
@@ -583,7 +583,7 @@ const estimatedTokens = computed(() => {
   display: flex;
   justify-content: space-between;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .stat-label {
@@ -592,7 +592,7 @@ const estimatedTokens = computed(() => {
 
 .stat-value {
   color: #dfe6e9;
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .char-behaviors {
@@ -601,7 +601,7 @@ const estimatedTokens = computed(() => {
 }
 
 .behavior-item {
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 
 .behavior-label {
@@ -623,8 +623,8 @@ const estimatedTokens = computed(() => {
 .badge {
   padding: 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .badge-mentioned {
@@ -684,8 +684,8 @@ const estimatedTokens = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-body);
 }
 
 .queue-item.selected .queue-rank {
@@ -698,20 +698,20 @@ const estimatedTokens = computed(() => {
 
 .queue-name {
   display: block;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-inverse, #fff);
   margin-bottom: 4px;
 }
 
 .queue-reason {
-  font-size: 12px;
+  font-size: var(--font-size-label);
   color: #a0a0a0;
 }
 
 .queue-status {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .status-selected {
@@ -741,9 +741,9 @@ const estimatedTokens = computed(() => {
 .context-output pre {
   margin: 0;
   color: #dfe6e9;
-  font-family: 'Courier New', monospace;
-  font-size: 14px;
-  line-height: 1.6;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   word-wrap: break-word;
 }
@@ -754,7 +754,7 @@ const estimatedTokens = computed(() => {
 }
 
 .context-stats .stat {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: #a0a0a0;
 }
 
@@ -789,8 +789,8 @@ const estimatedTokens = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 16px;
+  font-weight: var(--font-weight-strong);
+  font-size: var(--font-size-section);
   flex-shrink: 0;
 }
 
@@ -798,13 +798,13 @@ const estimatedTokens = computed(() => {
   display: block;
   margin-bottom: 6px;
   color: var(--app-text-inverse, #fff);
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .step-content p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: #a0a0a0;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 </style>

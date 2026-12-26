@@ -852,7 +852,7 @@ const outputPreviewRows = computed(() =>
 .snapshot-item-source {
   display: block;
   margin-bottom: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .output-preview-row {
@@ -885,8 +885,8 @@ const outputPreviewRows = computed(() =>
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  line-height: 1.65;
+  font-family: var(--font-mono);
+  line-height: var(--line-height-body);
 }
 
 .ai-invocation-value {

@@ -11,6 +11,7 @@ export const WORKBENCH_GENERATION_PREFS_UPDATED_EVENT =
 
 /** 与 SettingsPanel 中 `n-tab-pane` 的 `name` 一致 */
 export const WORKBENCH_SETTINGS_PANEL_NAMES = [
+  'context',
   'bible',
   'worldbuilding',
   'knowledge',
@@ -30,4 +31,8 @@ export const WORKBENCH_OPEN_SETTINGS_PANEL_EVENT = 'plotpilot:workbench:open-set
 
 export function isWorkbenchSettingsPanelName(v: string): v is WorkbenchSettingsPanelName {
   return (WORKBENCH_SETTINGS_PANEL_NAMES as readonly string[]).includes(v)
+}
+
+export function openSettingsPanel(panel: WorkbenchSettingsPanelName) {
+  window.dispatchEvent(new CustomEvent(WORKBENCH_OPEN_SETTINGS_PANEL_EVENT, { detail: { panel } }))
 }

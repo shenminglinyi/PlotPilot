@@ -166,7 +166,7 @@
               </div>
             </div>
             <button class="dm-close-btn" @click="closeDetail" aria-label="关闭">
-              <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+              <PpClose :size="18" />
             </button>
           </div>
 
@@ -266,6 +266,7 @@
 </template>
 
 <script setup lang="ts">
+import { Close as PpClose } from '@/components/icons'
 import { ref, computed, onMounted, onUnmounted, reactive, nextTick, watch, defineAsyncComponent } from 'vue'
 import {
   NButton, NTag, NInput, NSpin, NEmpty,
@@ -589,23 +590,23 @@ defineExpose({ loadData, selectNodeByKey })
   margin-top: 8px;
 }
 .import-hint {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-bottom: 12px;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 .import-hint code {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--app-surface-subtle);
 }
 .plaza-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  letter-spacing: 0.01em;
+  letter-spacing: normal;
 }
 
 /* ---- 主标签切换 ---- */
@@ -617,8 +618,8 @@ defineExpose({ loadData, selectNodeByKey })
   flex-shrink: 0;
 }
 .main-tab {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
   padding: 10px 20px;
   cursor: pointer;
   color: var(--app-text-muted);
@@ -633,7 +634,7 @@ defineExpose({ loadData, selectNodeByKey })
 .main-tab.is-active {
   color: var(--color-brand);
   border-bottom-color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 .detail-panel-loading {
@@ -654,7 +655,7 @@ defineExpose({ loadData, selectNodeByKey })
   background: var(--app-surface-subtle);
 }
 .category-tab {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   transition: all 0.2s ease;
   border-radius: 16px;
   padding: 0 14px;
@@ -688,7 +689,7 @@ defineExpose({ loadData, selectNodeByKey })
   overflow-y: auto;
 }
 .search-results-header {
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-bottom: 12px;
   padding: 0 4px;
@@ -707,8 +708,8 @@ defineExpose({ loadData, selectNodeByKey })
   border-bottom: 2px solid var(--app-border);
 }
 .section-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 
@@ -794,9 +795,9 @@ defineExpose({ loadData, selectNodeByKey })
   justify-content: center;
   background: linear-gradient(135deg, var(--color-brand), var(--color-brand-hover));
   color: var(--app-text-inverse);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-display);
+  letter-spacing: var(--tracking-title);
   flex-shrink: 0;
 }
 .dm-title-block {
@@ -804,10 +805,10 @@ defineExpose({ loadData, selectNodeByKey })
 }
 .dm-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
-  line-height: 1.3;
+  line-height: var(--line-height-tight);
 }
 .dm-meta-row {
   display: flex;
@@ -817,7 +818,7 @@ defineExpose({ loadData, selectNodeByKey })
   flex-wrap: wrap;
 }
 .dm-key {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);

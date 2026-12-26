@@ -14,7 +14,7 @@
       class="kjv-editor"
       :status="jsonError ? 'error' : undefined"
     />
-    <n-text v-if="jsonError" type="error" depth="3" style="font-size: 12px; margin-top: 8px; display: block; padding: 0 14px;">
+    <n-text v-if="jsonError" type="error" depth="3" style="font-size: var(--font-size-caption); margin-top: 8px; display: block; padding: 0 14px;">
       {{ jsonError }}
     </n-text>
   </div>
@@ -123,14 +123,14 @@ onUnmounted(() => {
 .kjv-editor {
   flex: 1;
   min-height: 0;
-  font-family: 'Consolas', 'Monaco', monospace;
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
   padding: 14px;
   overflow-y: auto;
 }
 
 .kjv-editor :deep(textarea) {
-  font-family: 'Consolas', 'Monaco', monospace;
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-label);
 }
 </style>

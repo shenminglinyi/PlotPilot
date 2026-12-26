@@ -125,9 +125,7 @@
 .workbench .n-input-number,
 .workbench .n-base-selection,
 .workbench .n-auto-complete,
-.workbench .n-date-picker,
-.workbench .ng-cockpit input,
-.workbench .ng-cockpit textarea {
+.workbench .n-date-picker {
   background: color-mix(in srgb, var(--wb-paper-raised) 96%, var(--wb-canvas) 4%);
   border-color: var(--wb-line-soft);
   box-shadow: var(--wb-shadow-inset), 0 1px 2px rgba(15, 23, 42, 0.025);
@@ -136,25 +134,19 @@
 
 .workbench .n-input:hover,
 .workbench .n-input-number:hover,
-.workbench .n-base-selection:hover,
-.workbench .ng-cockpit input:hover,
-.workbench .ng-cockpit textarea:hover {
+.workbench .n-base-selection:hover {
   border-color: var(--app-border-strong);
 }
 
 .workbench .n-input.n-input--focus,
 .workbench .n-input-number.n-input-number--focus,
-.workbench .n-base-selection.n-base-selection--active,
-.workbench .ng-cockpit input:focus-visible,
-.workbench .ng-cockpit textarea:focus-visible {
+.workbench .n-base-selection.n-base-selection--active {
   border-color: var(--wb-line-focus);
   box-shadow: var(--wb-focus-ring), var(--wb-shadow-inset);
   outline: none;
 }
 
 .workbench .n-button,
-.workbench .ng-icon-btn,
-.workbench .ng-text-btn,
 .workbench .tab-group-btn,
 .workbench .tab-collapse-btn,
 .workbench .rail-icon-btn {
@@ -163,16 +155,12 @@
 }
 
 .workbench .n-button:not(.n-button--disabled):hover,
-.workbench .ng-icon-btn:hover,
-.workbench .ng-text-btn:hover,
 .workbench .rail-icon-btn:hover {
   border-color: var(--app-border-strong);
   box-shadow: var(--wb-shadow-inset), 0 3px 9px rgba(15, 23, 42, 0.07);
 }
 
-.workbench .n-button:not(.n-button--disabled):active,
-.workbench .ng-icon-btn:active,
-.workbench .ng-text-btn:active {
+.workbench .n-button:not(.n-button--disabled):active {
   transform: translateY(1px);
   box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
 }
@@ -261,40 +249,6 @@
   box-shadow: var(--wb-shadow-inset), var(--wb-shadow-float);
 }
 
-.workbench .ng-topbar {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--wb-line-soft);
-}
-
-.workbench .ng-eyebrow {
-  color: color-mix(in srgb, var(--app-text-muted) 78%, var(--color-gold) 22%);
-  font-weight: 650;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.workbench .ng-metric {
-  position: relative;
-  overflow: hidden;
-  background: var(--wb-paper-muted);
-  border-color: var(--wb-line-soft);
-  border-radius: 10px;
-  box-shadow: var(--wb-shadow-inset), var(--wb-shadow-card);
-}
-
-.workbench .ng-metric::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: color-mix(in srgb, var(--color-gold) 72%, var(--color-brand) 28%);
-}
-
-.workbench .ng-metric strong {
-  color: var(--app-text-primary);
-  letter-spacing: -0.025em;
-}
-
 .workbench .ng-panel {
   background: var(--wb-paper);
   border-color: var(--wb-line-soft);
@@ -302,7 +256,7 @@
   box-shadow: var(--wb-shadow-inset), var(--wb-shadow-card);
 }
 
-.workbench .ng-panel--report {
+.workbench .ng-report {
   background: color-mix(in srgb, var(--wb-paper) 96%, var(--color-gold-dim) 4%);
 }
 
@@ -313,16 +267,8 @@
 
 .workbench .ng-panel label {
   color: var(--app-text-secondary);
-  font-weight: 650;
-  letter-spacing: 0.02em;
-}
-
-.workbench .ng-icon-btn,
-.workbench .ng-text-btn {
-  background: var(--wb-paper-raised);
-  border-color: var(--wb-line-soft);
-  border-radius: 8px;
-  color: var(--app-text-secondary);
+  font-weight: var(--font-weight-strong);
+  letter-spacing: var(--tracking-label);
 }
 
 /* ── 侧栏资料与编辑区：让高密度信息更易扫读 ───────────────────────────── */
@@ -340,7 +286,7 @@
 .workbench .pp-panel-title,
 .workbench .sidebar-title,
 .workbench .work-title {
-  letter-spacing: 0.015em;
+  letter-spacing: var(--tracking-label);
   text-wrap: balance;
 }
 

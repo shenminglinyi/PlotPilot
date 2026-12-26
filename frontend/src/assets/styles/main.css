@@ -14,14 +14,10 @@
 html {
   scroll-behavior: smooth;
   text-rendering: optimizeLegibility;
-  /* 应用设置「字体大小」：与 fontSizeStore 写入的 --app-font-scale 联动 */
-  font-size: calc(16px * var(--app-font-scale, 1));
 }
 
 body {
-  font-family: var(--font-sans);
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-body);
+  font: var(--type-body);
   -webkit-font-smoothing: subpixel-antialiased;
   -moz-osx-font-smoothing: auto;
   background: var(--app-page-bg);
@@ -29,7 +25,6 @@ body {
   min-height: 100vh;
   font-variant-ligatures: common-ligatures;
   text-size-adjust: 100%;
-  line-height: 1.6;
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
@@ -37,12 +32,9 @@ body {
    亮色模式 (默认)
    ═══════════════════════════════════════════════════ */
 :root {
-  /* 应用设置「字体大小」基准倍率；运行时由 fontSizeStore 覆盖 */
-  --app-font-scale: 1;
-
   /* ── 品牌色 ── */
-  --color-brand: #2563eb;
-  --color-brand-hover: #3b82f6;
+  --color-brand: #165ed1;
+  --color-brand-hover: #2872df;
   --color-brand-pressed: #1d4ed8;
   --color-brand-suppl: #60a5fa;
   --color-brand-light: rgba(37, 99, 235, 0.08);
@@ -67,16 +59,16 @@ body {
   --color-danger: #ef4444;
   --color-danger-light: #fee2e2;
   --color-danger-dim: rgba(239, 68, 68, 0.12);
-  --color-info: #3b82f6;
+  --color-info: #2872df;
   --color-info-dim: rgba(59, 130, 246, 0.12);
   --color-purple: #8b5cf6;
   --color-purple-light: #ede9fe;
   --color-purple-dim: rgba(139, 92, 246, 0.12);
 
   /* ── 文字色（全部使用变量，禁止硬编码）── */
-  --app-text-primary: #111827;
-  --app-text-secondary: #1f2937;
-  --app-text-muted: #475569;
+  --app-text-primary: #14263e;
+  --app-text-secondary: #394d65;
+  --app-text-muted: #586c83;
   --app-text-inverse: #ffffff;
 
   /* 与 Naive UI n-text depth、旧组件对齐：统一走 app 文字色，避免暗色下仍落回 #0f172a */
@@ -85,16 +77,16 @@ body {
   --text-color-3: var(--app-text-muted);
 
   /* ── 背景色 ── */
-  --app-page-bg: #eef1f6;
+  --app-page-bg: #f5f7fb;
   --app-surface: #ffffff;
   --app-surface-raised: #ffffff;
-  --app-surface-subtle: #f8fafc;
+  --app-surface-subtle: #f3f6fa;
   --app-input-bg: #ffffff;
 
   /* ── 边框 ── */
-  --app-border: rgba(15, 23, 42, 0.09);
+  --app-border: #dce3ed;
   --app-border-strong: rgba(15, 23, 42, 0.15);
-  --app-divider: rgba(15, 23, 42, 0.06);
+  --app-divider: #e7edf3;
 
   /* ── 阴影 ── */
   --app-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
@@ -111,33 +103,10 @@ body {
 
   /* ── 面板专用 ── */
   --plotpilot-split-border: rgba(15, 23, 42, 0.07);
-  --plotpilot-panel-muted: #f8fafc;
-
-  /* ── 字体 ── */
-  --font-sans: 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Source Han Sans CN', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', 'Liberation Mono', monospace;
-  --font-serif: 'Noto Serif SC', 'Source Han Serif CN', 'Songti SC', Georgia, serif;
-
-  /* ── 字号阶梯：使用 rem，随 html font-size（即 --app-font-scale）自动缩放 ── */
-  --font-size-2xs:  0.6875rem;  /* 11px @ scale=1 */
-  --font-size-xs:   0.75rem;    /* 12px @ scale=1 */
-  --font-size-sm:   0.8125rem;  /* 13px @ scale=1 */
-  --font-size-base: 0.875rem;   /* 14px @ scale=1 */
-  --font-size-lg:   1rem;       /* 16px @ scale=1 */
-  --font-size-xl:   1.125rem;   /* 18px @ scale=1 */
-  --font-size-2xl:  1.25rem;    /* 20px @ scale=1 */
-  --font-size-3xl:  1.5rem;     /* 24px @ scale=1 */
-  --font-size-display: 2rem;    /* 32px @ scale=1 */
-  --font-weight-body: 500;
-  --font-weight-medium: 600;
-  --font-weight-strong: 700;
-  --font-weight-display: 800;
-  --line-height-tight: 1.25;
-  --line-height-ui: 1.5;
-  --line-height-reading: 1.75;
+  --plotpilot-panel-muted: #f3f6fa;
 
   /* ── DAG 画布专用 ── */
-  --dag-canvas-bg: #eef1f6;
+  --dag-canvas-bg: #f5f7fb;
   --dag-canvas-grid: rgba(15, 23, 42, 0.06);
   --dag-node-bg: #ffffff;
   --dag-node-border: rgba(15, 23, 42, 0.12);
@@ -146,7 +115,7 @@ body {
   --dag-edge-default: rgba(15, 23, 42, 0.25);
   --dag-edge-active: var(--color-brand);
   --dag-edge-conditional: rgba(15, 23, 42, 0.35);
-  --dag-port-text: #3b82f6;
+  --dag-port-text: #2872df;
   --dag-port-json: #8b5cf6;
   --dag-port-score: #f59e0b;
   --dag-port-boolean: #22c55e;
@@ -159,7 +128,7 @@ body {
   --dag-menu-hover: var(--color-brand-light);
 
   /* ── StatsTopBar 渐变 ── */
-  --stats-bar-gradient: linear-gradient(135deg, #1f2937 0%, #334155 55%, #475569 100%);
+  --stats-bar-gradient: linear-gradient(135deg, #394d65 0%, #334155 55%, #586c83 100%);
 
   /* 彩色顶栏上的文字与「药丸」图标底（与 --app-text-inverse 解耦：暗色主题里 inverse 是深色字，不能用在渐变条上） */
   --nav-hero-text: #ffffff;
@@ -173,7 +142,7 @@ body {
   --tab-track-bg: linear-gradient(135deg, var(--color-brand), var(--color-brand-hover));
   --tab-track-shadow: 0 2px 10px var(--color-brand-border), 0 1px 3px var(--color-brand-border);
   --tab-active-color: var(--app-text-inverse, #ffffff);
-  --tab-inactive-color: var(--app-text-secondary, #475569);
+  --tab-inactive-color: var(--app-text-secondary, #586c83);
   --tab-inactive-hover-color: var(--app-text-primary, #0f172a);
   --profile-active-bg: var(--color-brand-light, rgba(79, 70, 229, 0.08));
   --runtime-model-color: var(--color-brand, #4f46e5);
@@ -189,7 +158,7 @@ body {
   /* ── 品牌色（暗模式下略提亮）── */
   --color-brand: #60a5fa;
   --color-brand-hover: #93c5fd;
-  --color-brand-pressed: #3b82f6;
+  --color-brand-pressed: #2872df;
   --color-brand-suppl: #bfdbfe;
   --color-brand-light: rgba(96, 165, 250, 0.12);
   --color-brand-border: rgba(96, 165, 250, 0.22);
@@ -241,7 +210,7 @@ body {
   /* ── StatsTopBar 渐变（暗色版：深靛蓝+微光）── */
   --stats-bar-gradient: linear-gradient(135deg, #161d2e 0%, #1e293b 50%, #334155 100%);
 
-  --nav-hero-text: #f8fafc;
+  --nav-hero-text: #f3f6fa;
   --nav-hero-text-muted: rgba(248, 250, 252, 0.82);
   --nav-hero-pill-bg-top: rgba(255, 255, 255, 0.16);
   --nav-hero-pill-bg-bottom: rgba(255, 255, 255, 0.06);
@@ -388,38 +357,36 @@ body {
 }
 
 .plotpilot-panel-title {
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font: var(--type-section);
   color: var(--app-text-primary);
   margin: 0 0 var(--plotpilot-space-3, 8px);
 }
 
 .plotpilot-panel-desc {
-  font-size: var(--font-size-xs);
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--app-text-muted);
   margin-bottom: var(--plotpilot-space-5, 12px);
 }
 
 .plotpilot-composer-hint {
-  font-size: var(--font-size-xs);
-  line-height: 1.45;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-title);
   color: var(--app-text-muted);
 }
 
 /* Markdown 正文 */
 .md-body {
   font-family: var(--font-sans);
-  font-size: var(--font-size-base);
-  line-height: 1.72;
-  letter-spacing: 0.01em;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-reading);
+  letter-spacing: normal;
   word-break: break-word;
   overflow-wrap: break-word;
 }
 .md-body p { margin: 0 0 0.65em; }
 .md-body p:last-child { margin-bottom: 0; }
-.md-body pre, .md-body code { font-family: var(--font-mono); font-size: 0.92em; }
+.md-body pre, .md-body code { font: var(--type-code); }
 .md-body pre {
   padding: 12px 14px;
   border-radius: 8px;
@@ -441,20 +408,31 @@ body {
   color: var(--app-text-muted);
 }
 
-/* 标题 */
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-sans);
-  font-weight: 600;
-  line-height: 1.4;
+/* 降低默认规则的优先级，组件只需指定语义层级。 */
+:where(h1, h2, h3, h4, h5, h6) {
   color: var(--app-text-primary);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
+:where(h1) { font: var(--type-page); }
+:where(h2) { font: var(--type-title); }
+:where(h3) { font: var(--type-section); }
+:where(h4, h5, h6) { font: var(--type-body); font-weight: var(--font-weight-strong); }
+:where(strong, b) { font-weight: var(--font-weight-strong); }
+:where(small) { font: var(--type-caption); }
+.pp-text-caption { font-size: var(--font-size-caption); line-height: var(--line-height-ui); }
+.pp-text-label { font-size: var(--font-size-label); line-height: var(--line-height-ui); }
+:where(code, pre, samp, kbd) { font-family: var(--font-mono); }
+:where(button, input, select, textarea, optgroup) { font: inherit; letter-spacing: inherit; }
+:where(p, li, blockquote) { line-break: auto; }
+.md-body :is(h1, h2, h3, h4) { margin: 1.1em 0 .45em; }
+.md-body > :first-child { margin-top: 0; }
+.md-body h1 { font: var(--type-heading); }
 
 /* 小说正文阅读模式 */
 .novel-content {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.9;
-  letter-spacing: 0.02em;
+  font: var(--type-manuscript);
+  letter-spacing: var(--tracking-prose);
   text-align: justify;
 }
 .novel-content p { text-indent: 2em; margin-bottom: 0.8em; }
@@ -462,19 +440,12 @@ h1, h2, h3, h4, h5, h6 {
 
 /* 代码块 */
 .code-block, pre[class*='language-'] {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  line-height: 1.6;
+  font: var(--type-code);
   tab-size: 2;
 }
 
-/* 表单元素 */
-input, textarea, select { font-family: inherit; font-size: inherit; }
-button { font-family: inherit; }
-
 /* 数字/数据展示 */
-.numeric, .data-value {
-  font-family: var(--font-mono);
+.numeric, .data-value, time, .n-statistic-value, .n-input-number {
   font-variant-numeric: tabular-nums;
 }
 
@@ -547,7 +518,7 @@ rt { font-size: 0.6em; color: var(--app-text-muted); }
   background: var(--runtime-bar-bg);
   border-color: var(--runtime-bar-border);
 }
-.global-llm-runtime-model { color: var(--runtime-model-color); font-weight: 800; }
+.global-llm-runtime-model { color: var(--runtime-model-color); font-weight: var(--font-weight-display); }
 .global-llm-runtime-label { color: var(--app-text-muted); }
 .global-llm-runtime-name { color: var(--app-text-secondary); }
 .global-llm-runtime-chip {
@@ -566,7 +537,7 @@ rt { font-size: 0.6em; color: var(--app-text-muted); }
 .embedding-section-title { color: var(--app-text-primary); }
 .embedding-section-desc { color: var(--app-text-muted); }
 .emb-mode-label { color: var(--app-text-muted); }
-.emb-mode-label.active { color: var(--app-text-primary); font-weight: 600; }
+.emb-mode-label.active { color: var(--app-text-primary); font-weight: var(--font-weight-strong); }
 .emb-local-name { color: var(--color-success); }
 .emb-local-desc { color: var(--color-success); }
 

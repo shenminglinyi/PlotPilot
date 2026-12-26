@@ -1,7 +1,7 @@
 <template>
   <div class="trace-panel">
     <div class="trace-header">
-      <n-text strong style="font-size: 14px">🔍 引擎溯源</n-text>
+      <n-text strong style="font-size: var(--font-size-body)"><PpSearch /> 引擎溯源</n-text>
       <n-space :size="8">
         <n-select
           v-if="activeTab === 'engine'"
@@ -34,22 +34,22 @@
             <template #header><span class="card-title">统计概览</span></template>
             <n-space :size="16" align="center">
               <div class="stat-item">
-                <n-text depth="3" style="font-size: 11px">总记录</n-text>
-                <n-text strong style="font-size: 18px">{{ stats.total_traces }}</n-text>
+                <n-text depth="3" class="pp-text-caption">总记录</n-text>
+                <n-text strong style="font-size: var(--font-size-title)">{{ stats.total_traces }}</n-text>
               </div>
               <div class="stat-item">
-                <n-text depth="3" style="font-size: 11px">平均评分</n-text>
-                <n-text strong style="font-size: 18px" :style="{ color: scoreColor(stats.avg_score) }">
+                <n-text depth="3" class="pp-text-caption">平均评分</n-text>
+                <n-text strong style="font-size: var(--font-size-title)" :style="{ color: scoreColor(stats.avg_score) }">
                   {{ stats.avg_score !== null ? (stats.avg_score * 100).toFixed(0) : '—' }}
                 </n-text>
               </div>
               <div class="stat-item">
-                <n-text depth="3" style="font-size: 11px">平均耗时</n-text>
-                <n-text strong style="font-size: 18px">{{ stats.avg_duration_ms.toFixed(0) }}ms</n-text>
+                <n-text depth="3" class="pp-text-caption">平均耗时</n-text>
+                <n-text strong style="font-size: var(--font-size-title)">{{ stats.avg_duration_ms.toFixed(0) }}ms</n-text>
               </div>
             </n-space>
             <div v-if="Object.keys(stats.by_node_type).length > 0" class="stats-breakdown">
-              <n-text depth="3" style="font-size: 11px; display: block; margin-bottom: 4px">节点分布</n-text>
+              <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-bottom: 4px">节点分布</n-text>
               <n-space :size="6">
                 <n-tag v-for="(count, type) in stats.by_node_type" :key="String(type)" size="tiny" round>
                   {{ nodeTypeLabel(String(type)) }}: {{ count }}
@@ -65,18 +65,18 @@
                   {{ nodeTypeLabel(t.node_type) }}
                 </n-tag>
                 <n-tag size="tiny" :bordered="false">{{ t.operation }}</n-tag>
-                <n-text v-if="t.score !== null" depth="3" style="font-size: 11px">
+                <n-text v-if="t.score !== null" depth="3" class="pp-text-caption">
                   评分 {{ (t.score * 100).toFixed(0) }}
                 </n-text>
-                <n-text depth="3" style="font-size: 10px">{{ t.duration_ms }}ms</n-text>
+                <n-text depth="3" class="pp-text-caption">{{ t.duration_ms }}ms</n-text>
               </div>
               <div v-if="t.input_summary" class="trace-summary">
-                <n-text depth="3" style="font-size: 11px">{{ t.input_summary }}</n-text>
+                <n-text depth="3" class="pp-text-caption">{{ t.input_summary }}</n-text>
               </div>
               <div v-if="t.violations.length > 0" class="trace-violations">
-                <n-text style="font-size: 11px; color: #f59e0b">⚠ {{ t.violations.length }} 项违规</n-text>
+                <n-text style="font-size: var(--font-size-caption); color: #f59e0b"><PpWarning /> {{ t.violations.length }} 项违规</n-text>
               </div>
-              <n-text depth="3" style="font-size: 10px">{{ formatTime(t.timestamp) }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ formatTime(t.timestamp) }}</n-text>
             </div>
           </div>
 
@@ -102,7 +102,7 @@
               >
                 {{ s.stage_label || s.stage }}: {{ s.cnt }}
               </n-tag>
-              <n-text v-if="aiStages.length > 12" depth="3" style="font-size: 11px">
+              <n-text v-if="aiStages.length > 12" depth="3" style="font-size: var(--font-size-caption)">
                 +{{ aiStages.length - 12 }} 更多
               </n-text>
             </n-space>
@@ -116,31 +116,31 @@
                   {{ s.stage_label || stageLabel(s.stage) || s.phase }}
                 </n-tag>
                 <n-tag v-if="s.model" size="tiny" :bordered="false">{{ s.model }}</n-tag>
-                <n-text v-if="s.token_input" depth="3" style="font-size: 10px">
+                <n-text v-if="s.token_input" depth="3" class="pp-text-caption">
                   in:{{ s.token_input }} out:{{ s.token_output }}
                 </n-text>
-                <n-text depth="3" style="font-size: 10px">{{ s.latency_ms }}ms</n-text>
+                <n-text depth="3" class="pp-text-caption">{{ s.latency_ms }}ms</n-text>
                 <n-tag v-if="s.error" type="error" size="tiny" round>error</n-tag>
               </div>
               <!-- prompt/response preview (expandable) -->
               <n-collapse v-if="s.prompt_preview || s.response_preview">
                 <n-collapse-item title="查看 Prompt / Response" size="small">
                   <div v-if="s.prompt_preview" class="code-block">
-                    <n-text depth="3" style="font-size: 10px; font-weight: 600">Prompt</n-text>
-                    <n-text code style="font-size: 11px; white-space: pre-wrap; word-break: break-all">
+                    <n-text depth="3" style="font-size: var(--font-size-caption); font-weight: var(--font-weight-strong)">Prompt</n-text>
+                    <n-text code style="font-size: var(--font-size-caption); white-space: pre-wrap; word-break: break-all">
                       {{ typeof s.prompt_preview === 'string' ? s.prompt_preview : JSON.stringify(s.prompt_preview, null, 2) }}
                     </n-text>
                   </div>
                   <div v-if="s.response_preview" class="code-block" style="margin-top: 8px">
-                    <n-text depth="3" style="font-size: 10px; font-weight: 600">Response</n-text>
-                    <n-text code style="font-size: 11px; white-space: pre-wrap; word-break: break-all">
+                    <n-text depth="3" style="font-size: var(--font-size-caption); font-weight: var(--font-weight-strong)">Response</n-text>
+                    <n-text code style="font-size: var(--font-size-caption); white-space: pre-wrap; word-break: break-all">
                       {{ typeof s.response_preview === 'string' ? s.response_preview : JSON.stringify(s.response_preview, null, 2) }}
                     </n-text>
                   </div>
                 </n-collapse-item>
               </n-collapse>
-              <n-text v-if="s.error" depth="3" style="font-size: 10px; color: #ef4444">{{ s.error }}</n-text>
-              <n-text depth="3" style="font-size: 10px">{{ formatTime(s.created_at) }}</n-text>
+              <n-text v-if="s.error" depth="3" style="font-size: var(--font-size-caption); color: #ef4444">{{ s.error }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ formatTime(s.created_at) }}</n-text>
             </div>
           </div>
 
@@ -152,6 +152,7 @@
 </template>
 
 <script setup lang="ts">
+import { Search as PpSearch, Warning as PpWarning } from '@/components/icons'
 import { ref, watch, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
@@ -291,8 +292,8 @@ watch(
 }
 
 .card-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
 }
 
 .stat-item {
@@ -331,8 +332,8 @@ watch(
 }
 
 .trace-summary {
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-title);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -340,7 +341,7 @@ watch(
 }
 
 .trace-violations {
-  font-size: 11px;
+  font-size: var(--font-size-label);
 }
 
 .code-block {

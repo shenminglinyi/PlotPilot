@@ -54,15 +54,6 @@ export const CATEGORY_LABELS: Record<PropDTO['prop_category'], string> = {
   OTHER:      '其他',
 }
 
-export const CATEGORY_ICONS: Record<PropDTO['prop_category'], string> = {
-  WEAPON:     '🗡',
-  ARTIFACT:   '🔮',
-  TOOL:       '🔧',
-  CONSUMABLE: '💊',
-  TOKEN:      '📜',
-  OTHER:      '📦',
-}
-
 export const propApi = {
   list: (novelId: string) =>
     apiClient.get<PropDTO[]>(`/novels/${novelId}/props`) as unknown as Promise<PropDTO[]>,

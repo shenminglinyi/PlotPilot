@@ -4,7 +4,7 @@
     <!-- 故事阶段 -->
     <div class="phase-section">
       <div class="section-header">
-        <span class="section-icon">📊</span>
+        <span class="section-icon"><PpPlot /></span>
         <span class="section-title">故事阶段</span>
       </div>
       <n-spin :show="phaseLoading">
@@ -20,7 +20,7 @@
               }"
             >
               <div class="stage-dot" />
-              <n-text depth="3" style="font-size: 10px">{{ s.label }}</n-text>
+              <n-text depth="3" class="pp-text-caption">{{ s.label }}</n-text>
             </div>
           </div>
           <n-progress
@@ -37,7 +37,7 @@
     <!-- 故事线树 -->
     <div class="storylines-section">
       <div class="section-header">
-        <span class="section-icon">📖</span>
+        <span class="section-icon"><PpBookOpen /></span>
         <span class="section-title">故事线</span>
         <n-button size="tiny" quaternary @click="openAddModal(null)">+</n-button>
       </div>
@@ -52,8 +52,8 @@
 
       <n-spin :show="storylinesLoading">
         <div v-if="allStorylines.length === 0" class="empty-state">
-          <n-text depth="3" style="font-size: 12px">暂无故事线</n-text>
-          <n-text depth="3" style="font-size: 11px; display: block; margin-top: 6px; line-height: 1.5">
+          <n-text depth="3" class="pp-text-caption">暂无故事线</n-text>
+          <n-text depth="3" style="font-size: var(--font-size-caption); display: block; margin-top: 6px; line-height: var(--line-height-ui)">
             点击「+」手动创建，或在创建向导完成后自动出现。
           </n-text>
         </div>
@@ -71,7 +71,7 @@
                 <span class="storyline-name">{{ node.sl.name || `故事线 ${node.sl.id.slice(0,8)}` }}</span>
                 <n-tag :type="getStatusColor(node.sl.status)" size="tiny" round>{{ getStatusLabel(node.sl.status) }}</n-tag>
               </div>
-              <n-text depth="3" style="font-size: 11px; margin-left: 4px">
+              <n-text depth="3" style="font-size: var(--font-size-caption); margin-left: 4px">
                 第 {{ node.sl.estimated_chapter_start }}–{{ node.sl.estimated_chapter_end }} 章
               </n-text>
             </div>
@@ -98,14 +98,14 @@
                   {{ getConfluenceTooltipLabel(confluenceMap[child.id].merge_type) }}：{{ confluenceMap[child.id].context_summary }}
                 </n-tooltip>
               </div>
-              <n-text depth="3" style="font-size: 11px; margin-left: 28px">
+              <n-text depth="3" style="font-size: var(--font-size-caption); margin-left: 28px">
                 第 {{ child.estimated_chapter_start }}–{{ child.estimated_chapter_end }} 章
               </n-text>
             </div>
 
             <!-- 添加子故事线按钮 -->
             <div class="add-child-btn" @click="openAddModal(node.sl.id)">
-              <n-text depth="3" style="font-size: 11px; cursor: pointer">└─ + 添加支线/暗线</n-text>
+              <n-text depth="3" style="font-size: var(--font-size-caption); cursor: pointer">└─ + 添加支线/暗线</n-text>
             </div>
           </template>
 
@@ -121,7 +121,7 @@
               <n-tag :type="getRoleColor(sl.role)" size="small" round>{{ getRoleLabel(sl.role) }}</n-tag>
               <span class="storyline-name">{{ sl.name || `故事线 ${sl.id.slice(0,8)}` }}</span>
             </div>
-            <n-text depth="3" style="font-size: 11px; margin-left: 4px">
+            <n-text depth="3" style="font-size: var(--font-size-caption); margin-left: 4px">
               第 {{ sl.estimated_chapter_start }}–{{ sl.estimated_chapter_end }} 章
             </n-text>
           </div>
@@ -265,6 +265,7 @@
 </template>
 
 <script setup lang="ts">
+import { BookOpen as PpBookOpen, Plot as PpPlot } from '@/components/icons'
 import { ref, computed, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { storyPhaseApi, type StoryPhaseDTO } from '@/api/engineCore'
@@ -544,10 +545,10 @@ const isPhasePast = isStoryPhasePast
   gap: 6px;
   margin-bottom: 10px;
 }
-.section-icon { font-size: 14px; }
+.section-icon { font-size: var(--font-size-body); }
 .section-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-secondary);
   flex: 1;
 }
@@ -629,8 +630,8 @@ const isPhasePast = isStoryPhasePast
   flex-wrap: wrap;
 }
 .storyline-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -639,11 +640,10 @@ const isPhasePast = isStoryPhasePast
 }
 .child-indent {
   color: var(--app-text-muted);
-  font-size: 12px;
-  font-family: monospace;
+  font-size: var(--font-size-caption);
 }
 .confluence-badge {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   color: var(--n-primary-color);
   background: rgba(24, 144, 255, 0.08);
   padding: 1px 5px;
@@ -684,7 +684,7 @@ const isPhasePast = isStoryPhasePast
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--n-primary-color);
 }
 .confluence-marker--reveal .marker-dot {
@@ -693,7 +693,7 @@ const isPhasePast = isStoryPhasePast
   color: var(--n-warning-color);
 }
 .confluence-marker--resolved .marker-dot { opacity: 0.4; }
-.marker-ch { font-size: 10px; color: var(--app-text-muted); }
+.marker-ch { font-size: var(--font-size-caption); color: var(--app-text-muted); }
 .guards-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .guard-row { display: flex; align-items: center; gap: 4px; }
 </style>

@@ -39,7 +39,7 @@
           :class="{ 'is-active': layer.active }"
           :style="{ '--layer-color': layer.color }"
         >
-          <div v-if="layer.icon" class="layer-icon">{{ layer.icon }}</div>
+          <div v-if="layer.icon" class="layer-icon"><LayerIcon /></div>
           <div class="layer-info">
             <div class="layer-name">{{ layer.name }}</div>
             <div class="layer-desc">{{ layer.desc }}</div>
@@ -187,7 +187,7 @@
                 {{ hit.severity }}
               </n-tag>
               <span class="hit-pattern">{{ hit.pattern }}</span>
-              <code class="hit-text">{{ hit.text }}</code>
+              <span class="hit-text">{{ hit.text }}</span>
               <span v-if="hit.replacement_hint" class="hit-hint">→ {{ hit.replacement_hint }}</span>
             </div>
             <div v-if="scanResult.hits.length > 30" class="more-hits">
@@ -387,6 +387,7 @@
 </template>
 
 <script setup lang="ts">
+import { Layers as LayerIcon } from '@/components/icons'
 import { ref, computed, onMounted } from 'vue'
 import { NButton, NInput, NTag, NModal, NSpin, NEmpty, useMessage } from 'naive-ui'
 import { scanChapter, getAntiAIStats, getRules, getAllowlistScenes } from '../../../api/anti-ai'
@@ -568,13 +569,13 @@ onMounted(() => {
 }
 .dashboard-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 .dashboard-subtitle {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
 }
 
@@ -586,8 +587,8 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .sub-tab {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-medium);
   padding: 8px 16px;
   cursor: pointer;
   color: var(--app-text-muted);
@@ -602,7 +603,7 @@ onMounted(() => {
 .sub-tab.is-active {
   color: var(--color-brand);
   border-bottom-color: var(--color-brand);
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
 }
 
 /* 七层防御 */
@@ -629,7 +630,7 @@ onMounted(() => {
   border-left: 3px solid var(--layer-color);
 }
 .layer-icon {
-  font-size: 22px;
+  font-size: var(--font-size-page);
   flex-shrink: 0;
 }
 .layer-info {
@@ -637,12 +638,12 @@ onMounted(() => {
   min-width: 0;
 }
 .layer-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 .layer-desc {
-  font-size: 11.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin-top: 2px;
 }
@@ -660,21 +661,19 @@ onMounted(() => {
   border: 1px solid var(--app-border);
 }
 .section-title {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   margin: 0 0 6px;
 }
 .section-desc {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-muted);
   margin: 0 0 14px;
-  line-height: 1.6;
+  line-height: var(--line-height-body);
 }
 .scan-input :deep(textarea) {
-  font-family: var(--font-mono, monospace);
-  font-size: 13px;
-  line-height: 1.6;
+  font: var(--type-body);
 }
 .scan-actions {
   display: flex;
@@ -696,11 +695,11 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 .result-assessment {
-  font-size: 24px;
-  font-weight: 800;
+  font-size: var(--font-size-page);
+  font-weight: var(--font-weight-display);
 }
 .result-score {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--app-text-secondary);
 }
 
@@ -716,21 +715,21 @@ onMounted(() => {
   gap: 4px;
 }
 .stat-value {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: var(--font-size-page);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 .stat-value.critical { color: #dc2626; }
 .stat-value.warning { color: #f59e0b; }
 .stat-label {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
 }
 
 /* 分类分布 */
 .sub-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   margin: 14px 0 8px;
 }
@@ -745,7 +744,7 @@ onMounted(() => {
   gap: 8px;
 }
 .dist-cat {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-secondary);
   width: 60px;
   text-align: right;
@@ -766,8 +765,8 @@ onMounted(() => {
   min-width: 4px;
 }
 .dist-count {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   width: 24px;
   flex-shrink: 0;
@@ -779,7 +778,7 @@ onMounted(() => {
   margin-top: 4px;
 }
 .suggestion-item {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   padding: 8px 12px;
   background: var(--app-surface);
@@ -789,7 +788,7 @@ onMounted(() => {
   border-left: 3px solid #22c55e;
 }
 .recommendation-item {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   padding: 8px 12px;
   background: var(--app-surface);
@@ -808,7 +807,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   border-radius: var(--app-radius-sm);
   margin-bottom: 3px;
   background: var(--app-surface);
@@ -822,12 +821,11 @@ onMounted(() => {
 }
 .hit-pattern {
   color: var(--app-text-primary);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   flex-shrink: 0;
 }
 .hit-text {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--font-size-label);
   background: var(--app-surface-subtle);
   padding: 1px 5px;
   border-radius: 3px;
@@ -838,12 +836,12 @@ onMounted(() => {
 }
 .hit-hint {
   color: var(--color-brand);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   margin-left: auto;
   flex-shrink: 0;
 }
 .more-hits {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   text-align: center;
   padding: 8px;
@@ -872,15 +870,15 @@ onMounted(() => {
   border: 1px solid var(--app-border);
 }
 .stat-number {
-  font-size: 22px;
-  font-weight: 800;
+  font-size: var(--font-size-page);
+  font-weight: var(--font-weight-display);
   color: var(--color-brand);
 }
 .stat-number.accent {
   color: #d946ef;
 }
 .stat-desc {
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   color: var(--app-text-muted);
   margin-top: 4px;
 }
@@ -905,17 +903,17 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .rule-anti {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 .rule-action {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 .rule-label {
-  font-weight: 600;
+  font-weight: var(--font-weight-strong);
   color: #22c55e;
 }
 
@@ -938,12 +936,12 @@ onMounted(() => {
   margin-bottom: 8px;
 }
 .scene-type-label {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
 }
 .scene-key {
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
   color: var(--app-text-muted);
   background: var(--app-surface-subtle);
@@ -952,10 +950,10 @@ onMounted(() => {
   border: 1px solid var(--app-border);
 }
 .scene-desc {
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   color: var(--app-text-secondary);
   margin: 0 0 10px;
-  line-height: 1.5;
+  line-height: var(--line-height-ui);
 }
 .scene-categories,
 .scene-patterns {
@@ -966,8 +964,8 @@ onMounted(() => {
   margin-bottom: 6px;
 }
 .scene-label {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
   margin-right: 4px;
 }
@@ -981,16 +979,16 @@ onMounted(() => {
 
 /* 教程 */
 .tutorial-content {
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
   color: var(--app-text-secondary);
 }
 .tutorial-section {
   margin-bottom: 20px;
 }
 .tutorial-section h4 {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--app-text-primary);
   margin: 0 0 8px;
 }
@@ -1004,7 +1002,7 @@ onMounted(() => {
   background: var(--app-surface-subtle);
   border-radius: var(--app-radius-sm);
   border-left: 3px solid var(--color-brand);
-  font-size: 13px;
+  font-size: var(--font-size-label);
 }
 .tutorial-steps {
   padding-left: 20px;
@@ -1023,7 +1021,7 @@ onMounted(() => {
   background: var(--app-surface-subtle);
   padding: 1px 5px;
   border-radius: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-family: var(--font-mono);
 }
 .pattern-categories {
@@ -1036,7 +1034,7 @@ onMounted(() => {
   padding: 6px 10px;
   background: var(--app-surface-subtle);
   border-radius: var(--app-radius-sm);
-  font-size: 12.5px;
+  font-size: var(--font-size-label);
   border-left: 2px solid var(--color-brand);
 }
 </style>

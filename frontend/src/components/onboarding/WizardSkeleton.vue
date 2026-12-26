@@ -14,7 +14,7 @@
       >
         <div class="skeleton-dimension__header">
           <div class="skeleton-dot" :class="{ 'skeleton-dot--active': activeDimension === dim.key && !completedDimensions.has(dim.key), 'skeleton-dot--done': completedDimensions.has(dim.key) }">
-            <span v-if="completedDimensions.has(dim.key)" class="skeleton-dot__check">✓</span>
+            <span v-if="completedDimensions.has(dim.key)" class="skeleton-dot__check"><PpCheck /></span>
             <span v-else-if="activeDimension === dim.key" class="skeleton-dot__pulse"></span>
           </div>
           <span class="skeleton-dimension__title">{{ dim.label }}</span>
@@ -47,7 +47,7 @@
           :class="{ 'skeleton-character--done': i <= completedCount }"
         >
           <div class="skeleton-character__avatar">
-            <span v-if="i <= completedCount" class="skeleton-dot__check">✓</span>
+            <span v-if="i <= completedCount" class="skeleton-dot__check"><PpCheck /></span>
             <span v-else class="skeleton-dot__pulse"></span>
           </div>
           <div class="skeleton-character__info">
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { Check as PpCheck } from '@/components/icons'
 const props = withDefaults(
   defineProps<{
     /** 骨架屏类型 */
@@ -159,8 +160,8 @@ const dimensions = [
 }
 
 .skeleton-dimension__title {
-  font-weight: 500;
-  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-body);
   color: var(--app-text-primary, var(--n-text-color-1));
   flex: 1;
 }
@@ -200,8 +201,8 @@ const dimensions = [
 
 .skeleton-dot__check {
   color: white;
-  font-size: 10px;
-  font-weight: bold;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-strong);
 }
 
 .skeleton-dot__pulse {
@@ -301,7 +302,7 @@ const dimensions = [
   justify-content: center;
   gap: 12px;
   color: #999;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .skeleton-map__pulse {

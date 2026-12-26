@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Text 系统架构全景图</title>
+    <script src="/boot-theme.js"></script>
+    <link rel="stylesheet" href="/fonts/typography.css">
     <style>
         :root {
             --bg-deep: #050814;
@@ -29,10 +31,10 @@
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            font-family: var(--font-sans);
             color: var(--text);
-            line-height: 1.45;
-            font-size: 13px;
+            line-height: var(--line-height-title);
+            font-size: var(--font-size-label);
             min-height: 100vh;
             padding: 10px 12px 20px;
             background: radial-gradient(ellipse 120% 80% at 50% -20%, rgba(56, 189, 248, 0.12), transparent 55%),
@@ -85,15 +87,15 @@
         }
 
         header h1 {
-            font-size: 1.65rem;
+            font-size: var(--font-size-page);
             margin-bottom: 6px;
-            font-weight: 700;
-            letter-spacing: 0.02em;
+            font-weight: var(--font-weight-strong);
+            letter-spacing: var(--tracking-label);
             text-shadow: 0 0 40px rgba(125, 211, 252, 0.35);
         }
 
         header p {
-            font-size: 0.88rem;
+            font-size: var(--font-size-body);
             color: var(--muted);
             max-width: 720px;
             margin: 0 auto;
@@ -120,8 +122,8 @@
         nav a {
             color: var(--accent);
             text-decoration: none;
-            font-weight: 600;
-            font-size: 0.78rem;
+            font-weight: var(--font-weight-strong);
+            font-size: var(--font-size-caption);
             padding: 5px 10px;
             border-radius: 999px;
             border: 1px solid transparent;
@@ -143,29 +145,29 @@
         }
 
         h2 {
-            font-size: 1.2rem;
+            font-size: var(--font-size-heading);
             color: var(--accent);
             margin-bottom: 10px;
             padding-bottom: 6px;
             border-bottom: 1px solid var(--border);
-            letter-spacing: 0.03em;
+            letter-spacing: var(--tracking-label);
         }
 
         h3 {
-            font-size: 1.02rem;
+            font-size: var(--font-size-section);
             color: var(--accent2);
             margin: 14px 0 8px;
         }
 
         h4 {
-            font-size: 0.95rem;
+            font-size: var(--font-size-section);
             color: #cbd5e1;
             margin: 10px 0 6px;
         }
 
         .lede {
             color: var(--muted);
-            font-size: 0.82rem;
+            font-size: var(--font-size-label);
             margin-bottom: 10px;
         }
 
@@ -196,7 +198,7 @@
         }
 
         .card p, .card li {
-            font-size: 0.82rem;
+            font-size: var(--font-size-label);
             color: var(--muted);
         }
 
@@ -204,12 +206,12 @@
             display: inline-block;
             padding: 2px 7px;
             border-radius: 4px;
-            font-size: 0.68rem;
-            font-weight: 700;
+            font-size: var(--font-size-caption);
+            font-weight: var(--font-weight-strong);
             margin-right: 4px;
             margin-bottom: 2px;
-            font-family: ui-monospace, Consolas, monospace;
-            letter-spacing: 0.02em;
+            font-family: var(--font-mono);
+            letter-spacing: var(--tracking-label);
         }
 
         .badge-get { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
@@ -223,8 +225,8 @@
             background: rgba(0, 0, 0, 0.35);
             padding: 1px 5px;
             border-radius: 4px;
-            font-family: ui-monospace, 'Consolas', monospace;
-            font-size: 0.8em;
+            font-family: var(--font-mono);
+            font-size: var(--font-size-label);
             color: var(--warn);
         }
 
@@ -235,7 +237,7 @@
             border-radius: 8px;
             overflow-x: auto;
             margin: 8px 0;
-            font-size: 0.75rem;
+            font-size: var(--font-size-caption);
             border: 1px solid var(--border);
         }
 
@@ -266,15 +268,15 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 800;
-            font-size: 0.75rem;
+            font-weight: var(--font-weight-display);
+            font-size: var(--font-size-caption);
             margin-right: 10px;
             flex-shrink: 0;
         }
 
         .flow-step .content {
             flex: 1;
-            font-size: 0.82rem;
+            font-size: var(--font-size-label);
             color: var(--muted);
         }
 
@@ -285,7 +287,7 @@
         .arrow {
             text-align: center;
             color: var(--accent2);
-            font-size: 1rem;
+            font-size: var(--font-size-section);
             margin: 4px 0;
             opacity: 0.85;
         }
@@ -298,7 +300,7 @@
             border-radius: 8px;
             overflow: hidden;
             border: 1px solid var(--border);
-            font-size: 0.78rem;
+            font-size: var(--font-size-caption);
         }
 
         table.dense td, table.dense th {
@@ -306,7 +308,7 @@
             vertical-align: top;
         }
 
-        table.dense code { font-size: 0.72rem; }
+        table.dense code { font-size: var(--font-size-caption); }
 
         th, td {
             padding: 7px 10px;
@@ -317,10 +319,10 @@
         th {
             background: rgba(56, 189, 248, 0.12);
             color: var(--accent);
-            font-weight: 700;
-            font-size: 0.72rem;
+            font-weight: var(--font-weight-strong);
+            font-size: var(--font-size-caption);
             text-transform: uppercase;
-            letter-spacing: 0.04em;
+            letter-spacing: var(--tracking-label);
         }
 
         tr:hover td {
@@ -346,7 +348,7 @@
 
         .highlight p {
             color: var(--muted);
-            font-size: 0.82rem;
+            font-size: var(--font-size-label);
         }
 
         footer {
@@ -354,7 +356,7 @@
             color: var(--muted);
             text-align: center;
             padding: 14px;
-            font-size: 0.78rem;
+            font-size: var(--font-size-caption);
             border-top: 1px solid var(--border);
         }
 
@@ -376,7 +378,7 @@
             border-radius: 6px 6px 0 0;
             background: rgba(0, 0, 0, 0.25);
             transition: background 0.2s;
-            font-size: 0.8rem;
+            font-size: var(--font-size-label);
             color: var(--muted);
         }
 
@@ -413,14 +415,14 @@
         ul.compact {
             margin: 4px 0 0 1.1rem;
             color: var(--muted);
-            font-size: 0.82rem;
+            font-size: var(--font-size-label);
         }
 
         ul.compact li { margin: 2px 0; }
 
         .mono-path {
-            font-family: ui-monospace, Consolas, monospace;
-            font-size: 0.72rem;
+            font-family: var(--font-mono);
+            font-size: var(--font-size-caption);
             color: #a5b4fc;
         }
 
@@ -440,9 +442,9 @@
         }
 
         .story-part {
-            font-size: 0.7rem;
-            font-weight: 800;
-            letter-spacing: 0.12em;
+            font-size: var(--font-size-caption);
+            font-weight: var(--font-weight-display);
+            letter-spacing: var(--tracking-wide);
             text-transform: uppercase;
             color: var(--accent2);
             margin-bottom: 4px;
@@ -450,14 +452,14 @@
 
         h2 .part-num {
             color: var(--muted);
-            font-weight: 600;
+            font-weight: var(--font-weight-strong);
             margin-right: 6px;
         }
 
         .closure-note {
             margin-top: 10px;
             padding: 8px 10px;
-            font-size: 0.8rem;
+            font-size: var(--font-size-label);
             color: var(--muted);
             border-left: 3px solid var(--accent);
             background: rgba(56, 189, 248, 0.06);

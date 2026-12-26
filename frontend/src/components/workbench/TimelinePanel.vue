@@ -24,7 +24,7 @@
       <n-spin :show="loading">
         <n-empty v-if="timelineEvents.length === 0" description="暂无时间线事件，点击「添加事件」开始规划">
           <template #icon>
-            <span style="font-size: 48px">⏱️</span>
+            <span style="font-size: var(--font-size-display)">⏱️</span>
           </template>
         </n-empty>
 
@@ -37,7 +37,7 @@
               :title="event.event"
               :time="event.time_point || '未指定时间'"
             >
-              <n-text v-if="event.description" depth="3" style="font-size: 12px; line-height: 1.5">
+              <n-text v-if="event.description" depth="3" style="font-size: var(--font-size-caption); line-height: var(--line-height-ui)">
                 {{ event.description }}
               </n-text>
               <n-space :size="6" style="margin-top: 8px">
@@ -195,7 +195,7 @@ watch(() => props.slug, (slug) => {
   if (slug) loadTimeline()
 })
 
-// 🔥 监听 chroniclesTick：autopilot 审计完成后刷新时间线（Bible timeline_notes 变化时同步）
+// 监听 chroniclesTick：autopilot 审计完成后刷新时间线（Bible timeline_notes 变化时同步）
 const refreshStore = useWorkbenchRefreshStore()
 const { chroniclesTick } = storeToRefs(refreshStore)
 watch(chroniclesTick, () => void loadTimeline())
@@ -238,15 +238,15 @@ onMounted(() => {
 
 .panel-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-section);
+  font-weight: var(--font-weight-strong);
   color: var(--text-color-1);
 }
 
 .panel-lead {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-ui);
   color: var(--text-color-3);
 }
 
