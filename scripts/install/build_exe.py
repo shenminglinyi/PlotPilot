@@ -68,10 +68,10 @@ def build():
 
     # ═══ 把 requirements 文件打包进去（供安装器使用） ═══
     req_files = []
-    for req_name in ["requirements.txt", "requirements-local.txt"]:
+    for req_name in ["requirements.txt", "requirements-nsis.txt", "requirements-local.txt"]:
         req_path = os.path.join(PROJ_DIR, req_name)
         if os.path.exists(req_path):
-            req_files.append(f"{req_path}{os.pathsep}.{os.pathsep}")
+            req_files.extend(["--add-data", f"{req_path}{os.pathsep}."])
 
     # 可选：仅有目录时才打入，避免无 Tauri / 未 build 前端时 PyInstaller 失败
     optional_bundles: list[str] = []

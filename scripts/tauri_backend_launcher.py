@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import sys
 
@@ -36,6 +37,19 @@ def _ensure_stdio_for_uvicorn_logging() -> None:
         )
 
 
+async def _check_providers() -> None:
+    """离线构造真实的 SDK 客户端，及早发现打包缺件或 HTTP 依赖不兼容。"""
+    from infrastructure.ai.config.settings import Settings
+    from infrastructure.ai.providers.anthropic_provider import AnthropicProvider
+    from infrastructure.ai.providers.gemini_provider import GeminiProvider
+    from infrastructure.ai.providers.openai_provider import OpenAIProvider
+
+    for provider in (AnthropicProvider, OpenAIProvider, GeminiProvider):
+        client = provider(Settings(api_key="offline-check", default_model="offline-check"))
+        await client.aclose()
+        print(f"[freeze] {provider.__name__} OK")
+
+
 def main() -> None:
     _ensure_project_root_on_path()
     _ensure_stdio_for_uvicorn_logging()
@@ -43,6 +57,10 @@ def main() -> None:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
     os.environ.setdefault("HF_DATASETS_OFFLINE", "1")
+
+    if sys.argv[1:] == ["--check-providers"]:
+        asyncio.run(_check_providers())
+        return
 
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8005
 

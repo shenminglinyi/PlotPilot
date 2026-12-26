@@ -338,6 +338,15 @@ def main() -> None:
 
     _run_pyinstaller()
     _restore_gitkeep()
+    # 在写入成功指纹前检验待分发的二进制，测试数据不进入用户目录。
+    with tempfile.TemporaryDirectory(prefix="plotpilot-provider-check-") as temp:
+        subprocess.run(
+            [str(EXE_PATH), "--check-providers"],
+            cwd=temp,
+            env={**os.environ, "PLOTPILOT_PROD_DATA_DIR": temp},
+            check=True,
+            timeout=90,
+        )
     STAMP_PATH.write_text(_fingerprint() + "\n", encoding="utf-8")
     print(f"[freeze] 完成: {EXE_PATH}")
 
