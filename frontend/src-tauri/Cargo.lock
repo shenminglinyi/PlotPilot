@@ -2855,7 +2855,7 @@ dependencies = [
 
 [[package]]
 name = "plotpilot"
-version = "4.8.1"
+version = "4.9.0"
 dependencies = [
  "dirs 6.0.0",
  "env_logger",
