@@ -1,10 +1,18 @@
-"""Shared HTTP timeout construction for AI providers."""
+"""Shared HTTP transport settings for AI providers."""
 
 from __future__ import annotations
 
+import ssl
 from dataclasses import dataclass
+from functools import cache
 
 import httpx
+
+
+@cache
+def gateway_ssl_context() -> ssl.SSLContext:
+    """复用 HTTPX 默认的证书校验配置，避免每次创建模型客户端重复加载根证书。"""
+    return httpx.create_ssl_context(trust_env=False)
 
 
 @dataclass(frozen=True)

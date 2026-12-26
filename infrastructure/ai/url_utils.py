@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
+from urllib.parse import urlsplit
 
 
 def _strip_known_suffix(url: str, suffixes: tuple[str, ...]) -> str:
@@ -12,17 +13,48 @@ def _strip_known_suffix(url: str, suffixes: tuple[str, ...]) -> str:
     return normalized
 
 
+OpenAIAPI = Literal['', 'openai_chat', 'openai_responses']
+
+
 def normalize_openai_base_url(url: Optional[str]) -> Optional[str]:
-    if not url or not str(url).strip():
+    """模型列表和推理共用同一个版本根路径，保留方舟等网关的非标准路径。"""
+    if not url or not url.strip():
         return None
-    return _strip_known_suffix(
-        str(url),
-        (
-            '/chat/completions',
-            '/v1/chat/completions',
-            '/completions',
-        ),
-    )
+    raw = url.strip()
+    if '://' not in raw:
+        raw = f'https://{raw}'
+    root = _strip_known_suffix(raw, ('/chat/completions', '/responses', '/completions', '/models'))
+    parsed = urlsplit(root)
+    if not parsed.path and parsed.hostname in {"api.openai.com", "api.deepseek.com"}:
+        root += '/v1'
+    return root
+
+
+def openai_api_for(
+    base_url: Optional[str],
+    model: str,
+    *,
+    api_id: OpenAIAPI = '',
+    use_legacy_chat_completions: bool = False,
+) -> OpenAIAPI:
+    """显式接口优先。自动模式只在已知支持 Responses 的官方通道使用它。"""
+    if api_id:
+        return api_id
+    if use_legacy_chat_completions:
+        return 'openai_chat'
+    url = urlsplit(base_url or 'https://api.openai.com/v1')
+    path = url.path.rstrip('/').lower()
+    if path.endswith('/chat/completions'):
+        return 'openai_chat'
+    if path.endswith('/responses'):
+        return 'openai_responses'
+    if url.hostname == 'api.openai.com':
+        return 'openai_responses'
+    if url.hostname == 'api.deepseek.com' and model.strip().lower().startswith(
+        ('deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro')
+    ):
+        return 'openai_responses'
+    return 'openai_chat'
 
 
 def normalize_anthropic_base_url(url: Optional[str]) -> Optional[str]:
@@ -32,6 +64,8 @@ def normalize_anthropic_base_url(url: Optional[str]) -> Optional[str]:
         str(url),
         (
             '/v1/messages',
+            '/v1/models',
+            '/v1',
             '/messages',
         ),
     )

@@ -2,7 +2,7 @@
 import pytest
 from unittest.mock import AsyncMock, Mock
 from domain.ai.value_objects.prompt import Prompt
-from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS, GenerationConfig
+from domain.ai.services.llm_service import GenerationConfig
 from infrastructure.ai.config.settings import Settings
 from infrastructure.ai.providers.anthropic_provider import AnthropicProvider
 
@@ -62,7 +62,7 @@ class TestAnthropicProvider:
         call_kwargs = mock_create.call_args[1]
         assert call_kwargs["model"] == "claude-3-5-sonnet-20241022"
         assert call_kwargs['temperature'] == 0.7
-        assert call_kwargs['max_tokens'] == DEFAULT_MAX_OUTPUT_TOKENS
+        assert call_kwargs['max_tokens'] == 4096
 
     @pytest.mark.asyncio
     async def test_generate_with_custom_config(self, provider):
@@ -85,7 +85,7 @@ class TestAnthropicProvider:
         call_kwargs = mock_create.call_args[1]
         assert call_kwargs['model'] == "claude-3-opus-20240229"
         assert call_kwargs['temperature'] == 0.5
-        assert call_kwargs['max_tokens'] == DEFAULT_MAX_OUTPUT_TOKENS
+        assert call_kwargs['max_tokens'] == 2048
 
     @pytest.mark.asyncio
     async def test_generate_accepts_text_blocks_without_type(self, provider):
@@ -237,3 +237,17 @@ class TestAnthropicProvider:
         with pytest.raises(RuntimeError, match="Failed to stream text: httpx=ReadError"):
             async for _ in provider.stream_generate(prompt, config):
                 pass
+
+    @pytest.mark.asyncio
+    async def test_stream_break_after_output_is_not_success_or_replayed(self, provider):
+        async def interrupted(*args):
+            yield "第一段"
+            raise ConnectionError("disconnected")
+
+        provider._stream_via_httpx = interrupted
+        provider.async_client.messages.stream = Mock()
+        stream = provider.stream_generate(Prompt(system="s", user="u"), GenerationConfig())
+        assert await anext(stream) == "第一段"
+        with pytest.raises(RuntimeError, match="disconnected"):
+            await anext(stream)
+        provider.async_client.messages.stream.assert_not_called()

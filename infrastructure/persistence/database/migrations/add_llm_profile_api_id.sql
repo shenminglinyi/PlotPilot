@@ -1,0 +1,1 @@
+ALTER TABLE llm_profiles ADD COLUMN api_id TEXT NOT NULL DEFAULT '';

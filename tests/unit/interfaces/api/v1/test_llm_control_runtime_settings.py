@@ -57,7 +57,8 @@ workbench:
             return {"data": [{"id": "model-a", "owned_by": "test"}]}
 
     class FakeAsyncClient:
-        def __init__(self, *, timeout, trust_env):
+        def __init__(self, *, timeout, trust_env, verify):
+            assert verify.check_hostname
             captured["timeout"] = timeout
             captured["trust_env"] = trust_env
 
@@ -163,3 +164,22 @@ workbench:
     finally:
         llm_control._invalidate_plaza_cache()
         reload_config()
+
+
+@pytest.mark.asyncio
+async def test_list_models_resolves_draft_and_does_not_send_key_to_other_gateway(monkeypatch):
+    from fastapi import HTTPException
+    from application.ai.llm_control_service import LLMProfile
+
+    async def get(client, url, headers):
+        assert url == "https://ark.cn-beijing.volces.com/api/plan/v3/models"
+        assert headers["Authorization"] == "Bearer demo"
+        return llm_control.httpx.Response(200, request=llm_control.httpx.Request("GET", url), json={"data": []})
+
+    monkeypatch.setattr(llm_control.httpx.AsyncClient, "get", get)
+    main = LLMProfile(id="main", name="主力模型", api_key="demo", preset_key="ark-agent-plan")
+    result = await llm_control.list_models(ModelListRequest(main_profile=main))
+    assert result.success
+    with pytest.raises(HTTPException) as error:
+        await llm_control.list_models(ModelListRequest(main_profile=main, base_url="https://other.example/v1"))
+    assert error.value.status_code == 400

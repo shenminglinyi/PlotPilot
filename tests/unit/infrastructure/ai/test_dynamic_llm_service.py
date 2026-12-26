@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from application.ai.llm_control_service import LLMProfile
+from domain.ai.services.llm_service import GenerationConfig
 from infrastructure.ai.provider_factory import DynamicLLMService
 
 
@@ -13,6 +14,9 @@ class _FakeControlService:
 
     def resolve_active_profile(self):
         return self.profiles[self.index]
+
+    def resolve_role_profile(self, role):
+        return self.profiles[1]
 
 
 class _FakeProvider:
@@ -76,9 +80,11 @@ async def test_dynamic_llm_service_closes_old_provider_when_cache_key_changes():
     factory = _FakeFactory(profiles)
     service = DynamicLLMService(factory)
 
-    first = await service._resolve_provider()
+    async with service._acquire_provider(GenerationConfig()) as first:
+        assert not first.closed
     factory.control_service.index = 1
-    second = await service._resolve_provider()
+    async with service._acquire_provider(GenerationConfig()) as second:
+        assert not second.closed
 
     assert first is factory.providers["p1"]
     assert second is factory.providers["p2"]
@@ -93,8 +99,10 @@ async def test_dynamic_llm_service_reuses_provider_when_cache_key_is_stable():
     factory = _FakeFactory(profiles)
     service = DynamicLLMService(factory)
 
-    first = await service._resolve_provider()
-    second = await service._resolve_provider()
+    async with service._acquire_provider(GenerationConfig()) as first:
+        assert not first.closed
+    async with service._acquire_provider(GenerationConfig()) as second:
+        assert not second.closed
 
     assert first is second
     assert factory.providers["p1"].closed is False
@@ -106,23 +114,66 @@ async def test_dynamic_llm_service_aclose_closes_cached_provider_and_clears_cach
     factory = _FakeFactory(profiles)
     service = DynamicLLMService(factory)
 
-    provider = await service._resolve_provider()
+    async with service._acquire_provider(GenerationConfig()) as provider:
+        assert not provider.closed
     await service.aclose()
 
     assert provider.closed is True
-    assert service._cached_provider is None
-    assert service._cached_key is None
+    assert not service._providers
 
 
 @pytest.mark.asyncio
 async def test_dynamic_llm_service_close_fallback_handles_provider_clients_without_aclose():
     service = DynamicLLMService(_FakeFactory([_profile("p1", model="model-a")]))
     provider = _ProviderWithoutAclose()
-    service._cached_provider = provider
-    service._cached_key = "manual"
+    service.factory.providers["p1"] = provider
+    async with service._acquire_provider(GenerationConfig()):
+        pass
 
     await service.aclose()
 
     assert provider._http_client_sync.is_closed is True
     assert provider._http_client.closed is True
-    assert service._cached_provider is None
+    assert not service._providers
+
+
+@pytest.mark.asyncio
+async def test_role_switch_and_save_leave_inflight_provider_alive():
+    profiles = [_profile(key, model=key) for key in ("old", "cheap", "new")]
+    factory = _FakeFactory(profiles)
+    service = DynamicLLMService(factory)
+
+    async with service._acquire_provider(GenerationConfig()) as active:
+        async with service._acquire_provider(GenerationConfig(model_role="cheap")) as cheap:
+            assert not active.closed
+        factory.control_service.index = 2
+        async with service._acquire_provider(GenerationConfig()) as updated:
+            assert updated.name == "new"
+            assert not active.closed
+        assert not cheap.closed
+    assert active.close_count == 1
+    await service.aclose()
+    assert cheap.close_count == updated.close_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("update", [
+    {"api_key": "same-key-new"},
+    {"extra_body": {"thinking": {"type": "disabled"}}},
+    {"extra_headers": {"X-Test": "fresh"}},
+    {"extra_query": {"v": 2}},
+    {"api_id": "openai_responses"},
+])
+async def test_cache_invalidates_when_credentials_or_options_change(update):
+    profile = _profile("p", model="model")
+    profile.api_key = "same-key-old"
+    factory = _FakeFactory([profile, profile.model_copy(update=update)])
+    service = DynamicLLMService(factory)
+    async with service._acquire_provider(GenerationConfig()) as old:
+        factory.providers["p"] = _FakeProvider("replacement")
+        factory.control_service.index = 1
+        async with service._acquire_provider(GenerationConfig()) as new:
+            assert new is not old
+            assert not old.closed
+    assert old.closed
+    await service.aclose()

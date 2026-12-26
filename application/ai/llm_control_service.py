@@ -1,27 +1,33 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+from functools import cache
 from time import perf_counter
 from typing import Any, Callable, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
-from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS
-from infrastructure.ai.llm_environment import LLMEnvironmentSettings
-from infrastructure.persistence.database.connection import get_database
+from domain.ai.services.llm_service import GenerationConfig, LLMService
+from infrastructure.ai.llm_environment import ARK_DEFAULT_BASE_URL, LLMEnvironmentSettings
 from infrastructure.ai.url_utils import (
+    OpenAIAPI,
+    openai_api_for,
     normalize_anthropic_base_url,
     normalize_gemini_base_url,
     normalize_openai_base_url,
 )
+from infrastructure.persistence.database.connection import get_database
+from infrastructure.persistence.database.write_dispatch import sqlite_writes_bypass_queue
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_PROFILE_MAX_TOKENS = 8192
 LLMProtocol = Literal['openai', 'anthropic', 'gemini']
 LLMEndpointMode = Literal['unified', 'independent']
 
-# 多角色端点：档案名固定（前端 EngineMatrixSection 保存时使用同名），
+# 多角色端点：档案名固定（前端 llmProfiles.ts 使用同名），
 # 运行时按角色解析 + 空字段继承主力
 ROLE_MAIN = 'main'
 ROLE_CHEAP = 'cheap'
@@ -54,13 +60,14 @@ class LLMProfile(BaseModel):
     api_key: str = ''
     model: str = ''
     temperature: float = 0.7
-    max_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+    max_tokens: int = DEFAULT_PROFILE_MAX_TOKENS
     timeout_seconds: int = 300
     extra_headers: Dict[str, str] = Field(default_factory=dict)
     extra_query: Dict[str, Any] = Field(default_factory=dict)
     extra_body: Dict[str, Any] = Field(default_factory=dict)
     notes: str = ''
     use_legacy_chat_completions: bool = False
+    api_id: OpenAIAPI = ''
 
     @field_validator('temperature')
     @classmethod
@@ -69,14 +76,7 @@ class LLMProfile(BaseModel):
             raise ValueError('temperature must be between 0 and 2')
         return value
 
-    @field_validator('max_tokens')
-    @classmethod
-    def _validate_max_tokens(cls, value: int) -> int:
-        if value <= 0:
-            raise ValueError('value must be positive')
-        return max(value, DEFAULT_MAX_OUTPUT_TOKENS)
-
-    @field_validator('timeout_seconds')
+    @field_validator('max_tokens', 'timeout_seconds')
     @classmethod
     def _validate_positive_int(cls, value: int) -> int:
         if value <= 0:
@@ -114,6 +114,7 @@ class LLMControlConfig(BaseModel):
 
 class LLMRuntimeSummary(BaseModel):
     source: Literal['profile', 'mock']
+    api_id: str = ''
     active_profile_id: Optional[str] = None
     active_profile_name: Optional[str] = None
     protocol: Optional[LLMProtocol] = None
@@ -134,6 +135,7 @@ class LLMTestResult(BaseModel):
     provider_label: str
     model: str
     latency_ms: int
+    api_id: str = ''
     preview: str = ''
     error: Optional[str] = None
 
@@ -146,18 +148,6 @@ class LLMControlService:
     def _db(self):
         return get_database()
 
-    def _get_meta(self, key: str, default: str = '') -> str:
-        row = self._db().fetch_one(
-            "SELECT value FROM llm_config_meta WHERE key = ?", (key,)
-        )
-        return row['value'] if row else default
-
-    def _set_meta(self, key: str, value: str) -> None:
-        self._db().execute(
-            "INSERT OR REPLACE INTO llm_config_meta (key, value) VALUES (?, ?)",
-            (key, value),
-        )
-
     def _row_to_profile(self, row: dict) -> LLMProfile:
         return LLMProfile(
             id=row['id'],
@@ -168,13 +158,14 @@ class LLMControlService:
             api_key=row['api_key'] or '',
             model=row['model'] or '',
             temperature=row['temperature'],
-            max_tokens=int(row.get('max_tokens') or DEFAULT_MAX_OUTPUT_TOKENS),
+            max_tokens=int(row.get('max_tokens') or DEFAULT_PROFILE_MAX_TOKENS),
             timeout_seconds=row['timeout_seconds'],
             extra_headers=json.loads(row.get('extra_headers') or '{}'),
             extra_query=json.loads(row.get('extra_query') or '{}'),
             extra_body=json.loads(row.get('extra_body') or '{}'),
             notes=row['notes'] or '',
             use_legacy_chat_completions=bool(row.get('use_legacy_chat_completions', 0)),
+            api_id=row.get('api_id') or '',
         )
 
     def _profile_to_row(self, p: LLMProfile) -> dict:
@@ -194,11 +185,14 @@ class LLMControlService:
             extra_body=json.dumps(p.extra_body, ensure_ascii=False),
             notes=p.notes,
             use_legacy_chat_completions=int(p.use_legacy_chat_completions),
+            api_id=p.api_id,
         )
 
     # ---- 公共接口（保持与原文件版一致）----------------------------------
 
-    def get_presets(self) -> List[LLMPreset]:
+    @staticmethod
+    @cache
+    def get_presets() -> List[LLMPreset]:
         return [
             LLMPreset(
                 key='custom-openai-compatible',
@@ -215,7 +209,7 @@ class LLMControlService:
                 protocol='openai',
                 default_base_url='https://api.openai.com/v1',
                 default_model='',
-                description='OpenAI 官方接口（自动兼容底层 Responses API 与 Chat Completions）。导入后请在「模型名」填写所用模型 ID。',
+                description='官方接口默认使用 Responses，也可手动选择 Chat Completions。',
                 tags=['official'],
             ),
             LLMPreset(
@@ -274,17 +268,37 @@ class LLMControlService:
             ),
             LLMPreset(
                 key='doubao-ark',
-                label='豆包 / 火山方舟 Ark',
+                label='火山方舟 · 按量推理',
                 protocol='openai',
-                default_base_url='https://ark.cn-beijing.volces.com/api/v3',
+                default_base_url=ARK_DEFAULT_BASE_URL,
                 default_model='',
-                description='方舟 OpenAI-compatible 接口；模型名以方舟控制台 Endpoint 为准。',
+                description='使用按量推理密钥和模型 ID 或接入点 ID。此地址不抵扣套餐额度。',
                 tags=['domestic', 'preset'],
+            ),
+            LLMPreset(
+                key='ark-agent-plan',
+                label='火山方舟 · Agent Plan',
+                protocol='openai',
+                default_base_url='https://ark.cn-beijing.volces.com/api/plan/v3',
+                default_model='ark-code-latest',
+                description='使用 Agent Plan 专属密钥。可直接使用 ark-code-latest，或填写套餐支持的模型名。',
+                tags=['domestic', 'preset', 'plan'],
+            ),
+            LLMPreset(
+                key='ark-coding-plan',
+                label='火山方舟 · Coding Plan',
+                protocol='openai',
+                default_base_url='https://ark.cn-beijing.volces.com/api/coding/v3',
+                default_model='ark-code-latest',
+                description='使用 Coding Plan 专属密钥。可直接使用 ark-code-latest，或填写套餐支持的模型名。',
+                tags=['domestic', 'preset', 'plan'],
             ),
         ]
 
-    def get_preset_map(self) -> Dict[str, LLMPreset]:
-        return {preset.key: preset for preset in self.get_presets()}
+    @classmethod
+    @cache
+    def get_preset_map(cls) -> Dict[str, LLMPreset]:
+        return {preset.key: preset for preset in cls.get_presets()}
 
     def get_control_panel_data(self) -> LLMControlPanelData:
         config = self.get_config()
@@ -296,28 +310,25 @@ class LLMControlService:
 
     def get_config(self) -> LLMControlConfig:
         """从数据库读取完整配置；空库时自动写入初始默认值。"""
-        try:
-            rows = self._db().fetch_all(
-                "SELECT * FROM llm_profiles ORDER BY sort_order, created_at"
-            )
-        except Exception as exc:
-            logger.warning('读取 LLM profiles 失败，回退默认配置: %s', exc)
-            rows = []
-
-        profiles = [self._row_to_profile(r) for r in rows]
+        # 同一份 SQLite 快照，避免并发切换档案时混读旧档案和新 active_id。
+        rows = self._db().fetch_all("""
+            SELECT p.*,
+                (SELECT value FROM llm_config_meta WHERE key = 'active_profile_id') AS active_id,
+                (SELECT value FROM llm_config_meta WHERE key = 'endpoint_mode') AS endpoint_mode
+            FROM llm_profiles AS p ORDER BY sort_order, created_at
+        """)
+        profiles = [self._normalize_profile(self._row_to_profile(row)) for row in rows]
 
         if not profiles:
-            config = self._build_initial_config()
-            self.save_config(config)
-            return config
+            return self.save_config(self._build_initial_config())
 
-        active_id = self._get_meta('active_profile_id')
+        active_id = rows[0]['active_id']
         # 校验 active_id 是否在当前 profiles 中
         valid_ids = {p.id for p in profiles}
         if not active_id or active_id not in valid_ids:
             active_id = profiles[0].id
 
-        endpoint_mode = self._get_meta('endpoint_mode', '')
+        endpoint_mode = rows[0]['endpoint_mode']
         if endpoint_mode not in ('unified', 'independent'):
             endpoint_mode = self._infer_endpoint_mode_from_profiles(profiles)
         return LLMControlConfig(
@@ -341,42 +352,30 @@ class LLMControlService:
         sanitized = self._sanitize_config(config)
         db = self._db()
 
-        # 清空旧数据
-        db.execute("DELETE FROM llm_profiles")
-        db.execute("DELETE FROM llm_config_meta")
-
-        # 写入 meta
-        db.execute(
-            "INSERT OR REPLACE INTO llm_config_meta (key, value) VALUES (?, ?)",
-            ('active_profile_id', sanitized.active_profile_id or ''),
-        )
-        db.execute(
-            "INSERT OR REPLACE INTO llm_config_meta (key, value) VALUES (?, ?)",
-            ('endpoint_mode', sanitized.endpoint_mode),
-        )
-
-        # 批量写入 profiles
-        params_list = []
-        for idx, profile in enumerate(sanitized.profiles):
-            row = self._profile_to_row(profile)
-            row['sort_order'] = idx
-            params_list.append((
-                row['id'], row['name'], row['preset_key'], row['protocol'],
-                row['base_url'], row['api_key'], row['model'],
-                row['temperature'], row['max_tokens'], row['timeout_seconds'],
-                row['extra_headers'], row['extra_query'], row['extra_body'],
-                row['notes'], row['use_legacy_chat_completions'], row['sort_order'],
-            ))
-
-        db.execute_many(
-            """INSERT INTO llm_profiles (
-                id, name, preset_key, protocol, base_url, api_key, model,
-                temperature, max_tokens, timeout_seconds,
-                extra_headers, extra_query, extra_body, notes,
-                use_legacy_chat_completions, sort_order
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            params_list,
-        )
+        # 设置需要写后立即可读。一次事务内替换所有档案，失败时保留原配置。
+        with sqlite_writes_bypass_queue(), db.transaction() as conn:
+            conn.execute("DELETE FROM llm_profiles")
+            for key, value in (
+                ('active_profile_id', sanitized.active_profile_id or ''),
+                ('endpoint_mode', sanitized.endpoint_mode),
+            ):
+                conn.execute("INSERT OR REPLACE INTO llm_config_meta (key, value) VALUES (?, ?)", (key, value))
+            for index, profile in enumerate(sanitized.profiles):
+                row = self._profile_to_row(profile)
+                row['sort_order'] = index
+                conn.execute("""
+                    INSERT INTO llm_profiles (
+                        id, name, preset_key, protocol, base_url, api_key, model,
+                        temperature, max_tokens, timeout_seconds,
+                        extra_headers, extra_query, extra_body, notes,
+                        use_legacy_chat_completions, api_id, sort_order
+                    ) VALUES (
+                        :id, :name, :preset_key, :protocol, :base_url, :api_key, :model,
+                        :temperature, :max_tokens, :timeout_seconds,
+                        :extra_headers, :extra_query, :extra_body, :notes,
+                        :use_legacy_chat_completions, :api_id, :sort_order
+                    )
+                """, row)
 
         logger.info("LLM 配置已保存到数据库 (%d 个 profiles)", len(sanitized.profiles))
         return sanitized
@@ -391,22 +390,51 @@ class LLMControlService:
                 return profile
         return cfg.profiles[0]
 
+    def _normalize_profile(self, profile: LLMProfile) -> LLMProfile:
+        """修正过期预设标签，始终保留用户填写的网关路径与模型。"""
+        raw = profile.base_url.strip()
+        base = self._normalize_base_url(profile.protocol, raw)
+        if raw:
+            preset = next(
+                (p for p in self.get_presets() if p.protocol == profile.protocol and p.default_base_url == base),
+                None,
+            )
+        else:
+            preset = self.get_preset_map().get(profile.preset_key)
+            if preset and preset.protocol != profile.protocol:
+                preset = None
+        api_id = profile.api_id
+        if profile.protocol != 'openai':
+            api_id = ''
+        elif not api_id and raw.rstrip('/').lower().endswith(('/responses', '/chat/completions')):
+            api_id = openai_api_for(raw, profile.model, use_legacy_chat_completions=profile.use_legacy_chat_completions)
+        return profile.model_copy(update={
+            'preset_key': preset.key if preset else 'custom-openai-compatible',
+            'api_key': profile.api_key.strip(),
+            'base_url': base,
+            'model': profile.model.strip(),
+            'api_id': api_id,
+            'use_legacy_chat_completions': profile.protocol == 'openai' and (
+                api_id == 'openai_chat' if api_id else profile.use_legacy_chat_completions
+            ),
+        })
+
     def resolve_profile(self, profile: LLMProfile) -> LLMProfile:
+        profile = self._normalize_profile(profile)
         preset = self.get_preset_map().get(profile.preset_key)
-        protocol = profile.protocol or (preset.protocol if preset else 'openai')
-        base_url = self._normalize_base_url(
-            protocol,
-            profile.base_url.strip() or (preset.default_base_url if preset else ''),
-        )
-        model = profile.model.strip() or (preset.default_model if preset else '')
-        return LLMProfile(
-            **{
-                **profile.model_dump(),
-                'protocol': protocol,
-                'base_url': base_url,
-                'model': model,
-            }
-        )
+        if preset is None or preset.protocol != profile.protocol:
+            return profile
+        return profile.model_copy(update={
+            'base_url': profile.base_url or preset.default_base_url,
+            'model': profile.model or preset.default_model,
+        })
+
+    @staticmethod
+    def effective_api_id(profile: LLMProfile) -> str:
+        if profile.protocol != 'openai':
+            return profile.protocol
+        return openai_api_for(profile.base_url, profile.model, api_id=profile.api_id,
+                              use_legacy_chat_completions=profile.use_legacy_chat_completions)
 
     def resolve_active_profile(self, config: Optional[LLMControlConfig] = None) -> Optional[LLMProfile]:
         active = self.get_active_profile(config)
@@ -435,7 +463,7 @@ class LLMControlService:
         - 统一模式 / 未知角色 / 角色档案不存在 / 档案缺 model：一律回退
           主力档案（独立配置残缺不应让任务报错）
         - 独立模式且角色档案配了 model：
-          * API Key 留空 → 继承主力 Key（同网关共用凭证）
+          * API Key 留空 → 仅同协议且同网关时继承主力 Key
           * Base URL 留空 → 协议同主力则跟随主力 URL，否则回协议预设
             （跨协议硬继承会把 OpenAI 网关地址发给 Anthropic 客户端）
         """
@@ -446,15 +474,25 @@ class LLMControlService:
         role_profile = self.get_role_profile(role, cfg)
         if role_profile is None or not role_profile.model.strip():
             return main
-        resolved = self.resolve_profile(role_profile)
-        api_key = resolved.api_key.strip()
-        base_url = resolved.base_url.strip()
-        if main is not None:
-            if not api_key:
-                api_key = main.api_key.strip()
-            if not base_url and resolved.protocol == main.protocol and main.base_url.strip():
-                base_url = main.base_url.strip()
-        return resolved.model_copy(update={'api_key': api_key, 'base_url': base_url})
+        return self.resolve_with_main(role_profile, main)
+
+    def resolve_with_main(self, profile: LLMProfile, main: Optional[LLMProfile]) -> LLMProfile:
+        """只允许同协议、同端点的任务档案共用主力密钥。"""
+        resolved = self.resolve_profile(profile)
+        if main is None or main.protocol != resolved.protocol:
+            return resolved
+        main = self.resolve_profile(main)
+        if resolved.base_url and resolved.base_url != main.base_url:
+            return resolved
+        inherit_api = not resolved.base_url and not resolved.api_id and not resolved.use_legacy_chat_completions
+        return self.resolve_profile(resolved.model_copy(update={
+            'api_key': resolved.api_key or main.api_key,
+            'base_url': resolved.base_url or main.base_url,
+            'api_id': main.api_id if inherit_api else resolved.api_id,
+            'use_legacy_chat_completions': (
+                main.use_legacy_chat_completions if inherit_api else resolved.use_legacy_chat_completions
+            ),
+        }))
 
     def get_runtime_summary(self, config: Optional[LLMControlConfig] = None) -> LLMRuntimeSummary:
         profile = self.resolve_active_profile(config)
@@ -479,6 +517,7 @@ class LLMControlService:
 
         return LLMRuntimeSummary(
             source='profile',
+            api_id=self.effective_api_id(profile),
             active_profile_id=profile.id,
             active_profile_name=profile.name,
             protocol=profile.protocol,
@@ -502,28 +541,32 @@ class LLMControlService:
                 error='请先填写 API Key 与模型名后再测试',
             )
         started = perf_counter()
+        llm_service = None
+        api_id = self.effective_api_id(resolved)
         try:
             llm_service = llm_service_factory(resolved)
             from domain.ai.value_objects.prompt import Prompt
-            from domain.ai.services.llm_service import GenerationConfig
             prompt = Prompt(
                 system='你是连通性测试助手。',
                 user='请只回复"连接成功"。',
             )
             config = GenerationConfig(
                 model=resolved.model,
-                max_tokens=DEFAULT_MAX_OUTPUT_TOKENS,
-                temperature=0,
+                max_tokens=min(resolved.max_tokens, 2048),
+                temperature=resolved.temperature,
             )
-            result = await llm_service.generate(prompt, config)
+            # 与正文写作走同一条流式路径，完整消费流，捕获中途失败。
+            async with asyncio.timeout(min(90, resolved.timeout_seconds)):
+                chunks = [chunk async for chunk in llm_service.stream_generate(prompt, config)]
             latency_ms = int((perf_counter() - started) * 1000)
-            body = (result.content or '').strip()
+            body = ''.join(chunks).strip()
             if not body:
                 return LLMTestResult(
                     ok=False,
                     provider_label=resolved.name,
                     model=resolved.model or '',
                     latency_ms=latency_ms,
+                    api_id=api_id,
                     error=(
                         "模型返回了空内容。请核对：API Key 是否有效、模型名与协议是否匹配、"
                         "base_url 是否正确；若使用代理或网关，也可能是超时截断或限流。"
@@ -535,20 +578,27 @@ class LLMControlService:
                 provider_label=resolved.name,
                 model=resolved.model,
                 latency_ms=latency_ms,
+                api_id=api_id,
                 preview=preview[:120],
             )
         except Exception as exc:
             latency_ms = int((perf_counter() - started) * 1000)
-            err_text = str(exc).strip()
-            if not err_text:
-                err_text = "未知错误（异常无消息），请查看服务端日志。"
+            err_text = str(exc).strip().replace(resolved.api_key, '[已隐藏]')
+            if isinstance(exc, TimeoutError):
+                err_text = '连接超时，请检查网关地址、网络或模型响应速度'
+            elif not err_text:
+                err_text = '连接失败，请检查网关地址与模型配置'
             return LLMTestResult(
                 ok=False,
                 provider_label=resolved.name,
                 model=resolved.model or '',
                 latency_ms=latency_ms,
+                api_id=api_id,
                 error=err_text,
             )
+        finally:
+            if llm_service is not None and hasattr(llm_service, 'aclose'):
+                await llm_service.aclose()
 
     def _sanitize_config(self, config: LLMControlConfig) -> LLMControlConfig:
         profiles: List[LLMProfile] = []
@@ -558,19 +608,10 @@ class LLMControlService:
             if candidate_id in seen_ids:
                 candidate_id = f'{candidate_id}-{index + 1}'
             seen_ids.add(candidate_id)
-            profiles.append(
-                LLMProfile(
-                    **{
-                        **profile.model_dump(),
-                        'id': candidate_id,
-                        'name': profile.name.strip() or f'配置 {index + 1}',
-                        'base_url': profile.base_url.strip(),
-                        'api_key': profile.api_key.strip(),
-                        'model': profile.model.strip(),
-                        'max_tokens': DEFAULT_MAX_OUTPUT_TOKENS,
-                    }
-                )
-            )
+            profiles.append(self._normalize_profile(profile.model_copy(update={
+                'id': candidate_id,
+                'name': profile.name.strip() or f'配置 {index + 1}',
+            })))
 
         if not profiles:
             profiles = self._build_initial_config().profiles

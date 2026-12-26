@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import AsyncIterator, Optional
 
 from application.ai.llm_control_service import LLMControlService, LLMProfile
@@ -20,11 +23,7 @@ from infrastructure.ai.providers.anthropic_provider import AnthropicProvider
 from infrastructure.ai.providers.gemini_provider import GeminiProvider
 from infrastructure.ai.providers.openai_provider import OpenAIProvider
 from infrastructure.ai.trace_recorder import get_trace_recorder
-from infrastructure.ai.url_utils import (
-    normalize_anthropic_base_url,
-    normalize_gemini_base_url,
-    normalize_openai_base_url,
-)
+
 
 _DEFAULT_CONFIG = GenerationConfig()
 logger = logging.getLogger(__name__)
@@ -71,19 +70,13 @@ class LLMProviderFactory:
         return self.create_from_profile(profile)
 
     def _profile_to_settings(self, profile: LLMProfile) -> Settings:
-        if profile.protocol == "anthropic":
-            normalized_base_url = normalize_anthropic_base_url(profile.base_url)
-        elif profile.protocol == "gemini":
-            normalized_base_url = normalize_gemini_base_url(profile.base_url)
-        else:
-            normalized_base_url = normalize_openai_base_url(profile.base_url)
-
         return Settings(
             default_model=profile.model,
             default_temperature=profile.temperature,
             default_max_tokens=profile.max_tokens,
             api_key=profile.api_key,
-            base_url=normalized_base_url,
+            base_url=profile.base_url or None,
+            api_id=profile.api_id,
             timeout_seconds=profile.timeout_seconds,
             extra_headers=profile.extra_headers,
             extra_query=profile.extra_query,
@@ -94,81 +87,54 @@ class LLMProviderFactory:
         )
 
 
-def _make_cache_key(profile: LLMProfile) -> str:
-    """生成 Provider 缓存键，配置变化时自动重建 Provider。"""
-    key_parts = [
-        profile.protocol or "",
-        (profile.base_url or "").rstrip("/"),
-        (profile.model or "").strip(),
-        (profile.api_key or "")[:8],
-        str(profile.temperature),
-        str(profile.max_tokens),
-        str(profile.timeout_seconds),
-        str(profile.use_legacy_chat_completions),
-    ]
-    settings = Settings(timeout_seconds=profile.timeout_seconds)
-    key_parts.extend(
-        [
-            str(settings.connect_timeout),
-            str(settings.read_timeout),
-            str(settings.write_timeout),
-            str(settings.pool_timeout),
-        ]
-    )
-    return "|".join(key_parts)
+@dataclass
+class _ProviderEntry:
+    key: bytes
+    provider: LLMService
+    users: int = 0
 
 
 class DynamicLLMService(LLMService):
-    """动态读取当前激活配置，并在配置不变时复用 Provider。"""
+    """每个任务角色复用连接池。档案变化时，已有请求持有旧连接直到结束。"""
 
     def __init__(self, factory: Optional[LLMProviderFactory] = None):
         self.factory = factory or LLMProviderFactory()
-        self._cached_provider: Optional[LLMService] = None
-        self._cached_key: Optional[str] = None
+        self._providers: dict[str, _ProviderEntry] = {}
 
-    async def _resolve_provider(self, config: Optional[GenerationConfig] = None) -> LLMService:
-        # 多角色端点路由：config.model_role 指定 cheap/knowledge 时解析对应
-        # 档案（未配置/统一模式自动回退主力，见 resolve_role_profile）；
-        # 缓存按 (role, 档案指纹) 区分，避免切角色后串用旧 Provider
-        role = (getattr(config, "model_role", None) or "main").strip() or "main"
-        if role == "main":
-            profile = self.factory.control_service.resolve_active_profile()
+    @asynccontextmanager
+    async def _acquire_provider(self, config: GenerationConfig) -> AsyncIterator[LLMService]:
+        role = (config.model_role or "main").strip()
+        if role not in ("cheap", "knowledge"):
+            role = "main"
+        control = self.factory.control_service
+        profile = control.resolve_active_profile() if role == "main" else control.resolve_role_profile(role)
+        # 对完整档案做指纹，避免密钥前缀相同或高级参数变化时错误复用。
+        key = hashlib.sha256(profile.model_dump_json().encode()).digest() if profile else b""
+        old = self._providers.get(role)
+        if old is None or old.key != key:
+            entry = _ProviderEntry(key, self.factory.create_from_profile(profile))
+            self._providers[role] = entry
         else:
-            profile = self.factory.control_service.resolve_role_profile(role)
-        key = f"{role}|{_make_cache_key(profile) if profile else '__mock__'}"
-
-        if key == self._cached_key and self._cached_provider is not None:
-            return self._cached_provider
-
-        await self._close_cached_provider()
-
-        provider = self.factory.create_from_profile(profile)
-        self._cached_provider = provider
-        self._cached_key = key
-        logger.debug(
-            "Provider 缓存未命中，创建新实例: role=%s protocol=%s model=%s",
-            role,
-            getattr(profile, "protocol", "?"),
-            getattr(profile, "model", "?"),
-        )
-        return provider
-
-    async def _close_cached_provider(self) -> None:
-        """关闭旧 Provider 的 HTTP 连接资源。"""
-        old = self._cached_provider
-        if old is None:
-            return
+            entry = old
+        entry.users += 1
         try:
-            if hasattr(old, "aclose"):
-                await old.aclose()
-            else:
-                self._close_sync_clients(old)
-                await self._close_async_clients(old)
-        except Exception as exc:
-            logger.debug("关闭旧 Provider 时出现可忽略异常: %s", exc)
+            if old is not None and old is not entry and not old.users:
+                await self._close_provider(old.provider)
+            yield entry.provider
         finally:
-            self._cached_provider = None
-            self._cached_key = None
+            entry.users -= 1
+            if not entry.users and self._providers.get(role) is not entry:
+                await self._close_provider(entry.provider)
+
+    async def _close_provider(self, provider: LLMService) -> None:
+        try:
+            if hasattr(provider, "aclose"):
+                await provider.aclose()
+            else:
+                self._close_sync_clients(provider)
+                await self._close_async_clients(provider)
+        except Exception as exc:
+            logger.debug("关闭旧 Provider 失败: %s", exc)
 
     @staticmethod
     def _close_sync_clients(provider: LLMService) -> None:
@@ -197,6 +163,8 @@ class DynamicLLMService(LLMService):
         max_tokens = config.max_tokens
         if max_tokens == _DEFAULT_CONFIG.max_tokens:
             max_tokens = settings.default_max_tokens
+        else:
+            max_tokens = min(max_tokens, settings.default_max_tokens)
 
         temperature = config.temperature
         if temperature == _DEFAULT_CONFIG.temperature:
@@ -234,8 +202,12 @@ class DynamicLLMService(LLMService):
         return provider_label, generation_profile, model, metadata
 
     async def generate(self, prompt: Prompt, config: GenerationConfig) -> GenerationResult:
-        provider = await self._resolve_provider(config)
-        effective_config = self._merge_config(config, provider)
+        async with self._acquire_provider(config) as provider:
+            return await self._generate(provider, prompt, self._merge_config(config, provider))
+
+    async def _generate(
+        self, provider: LLMService, prompt: Prompt, effective_config: GenerationConfig,
+    ) -> GenerationResult:
         trace = ensure_trace(operation="llm_generate", metadata={"entry": "DynamicLLMService.generate"})
         request_span_id = trace.new_span_id("llm-request")
         recorder = get_trace_recorder()
@@ -296,8 +268,13 @@ class DynamicLLMService(LLMService):
         return result
 
     async def stream_generate(self, prompt: Prompt, config: GenerationConfig) -> AsyncIterator[str]:
-        provider = await self._resolve_provider(config)
-        effective_config = self._merge_config(config, provider)
+        async with self._acquire_provider(config) as provider:
+            async for chunk in self._stream_generate(provider, prompt, self._merge_config(config, provider)):
+                yield chunk
+
+    async def _stream_generate(
+        self, provider: LLMService, prompt: Prompt, effective_config: GenerationConfig,
+    ) -> AsyncIterator[str]:
         trace = ensure_trace(
             operation="llm_stream_generate",
             metadata={"entry": "DynamicLLMService.stream_generate"},
@@ -373,4 +350,8 @@ class DynamicLLMService(LLMService):
 
     async def aclose(self) -> None:
         """异步关闭缓存 Provider。"""
-        await self._close_cached_provider()
+        entries = list(self._providers.values())
+        self._providers.clear()
+        for entry in entries:
+            if not entry.users:
+                await self._close_provider(entry.provider)

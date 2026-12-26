@@ -1,5 +1,4 @@
 """OpenAI LLM 提供商实现"""
-import asyncio
 import logging
 import openai
 import httpx
@@ -10,9 +9,9 @@ from openai import AsyncOpenAI
 from domain.ai.services.llm_service import GenerationConfig, GenerationResult
 from domain.ai.value_objects.prompt import Prompt
 from domain.ai.value_objects.token_usage import TokenUsage
-from application.ai.llm_retry_policy import LLM_MAX_TOTAL_ATTEMPTS, is_retryable_llm_error
+from infrastructure.ai.url_utils import openai_api_for
 from infrastructure.ai.config.settings import Settings
-from infrastructure.ai.http_timeout import build_httpx_timeout
+from infrastructure.ai.http_timeout import build_httpx_timeout, gateway_ssl_context
 from .base import BaseProvider
 from .model_resolution import require_resolved_model_id
 
@@ -20,15 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAIProvider(BaseProvider):
-    """OpenAI LLM 提供商实现
-
-    通过 use_legacy_chat_completions 显式选择协议：
-    - False（默认）：走 Responses API，失败时自动降级到 Chat Completions
-    - True：走 Chat Completions API
-    """
-
-    # 静态类级别缓存：记录哪些 base_url 不支持 Responses API，从而避免重复降级带来的延迟开销
-    _fallback_to_chat_cache: set[str] = set()
+    """按实际网关、模型与显式接口选择请求格式。网络重试由 SDK 统一负责。"""
 
     def __init__(self, settings: Settings):
         super().__init__(settings)
@@ -37,6 +28,7 @@ class OpenAIProvider(BaseProvider):
             raise ValueError("API key is required for OpenAIProvider")
 
         self._use_legacy = settings.use_legacy_chat_completions
+        self._json_only_models: set[str] = set()
 
         client_kwargs = {
             "api_key": settings.api_key,
@@ -50,150 +42,91 @@ class OpenAIProvider(BaseProvider):
         self._http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(settings.http_timeout_settings),
             trust_env=False,
+            verify=gateway_ssl_context(),
         )
         client_kwargs["http_client"] = self._http_client
         self.async_client = AsyncOpenAI(**client_kwargs)
 
-    async def generate(
-        self,
-        prompt: Prompt,
-        config: GenerationConfig
-    ) -> GenerationResult:
+    def _uses_responses(self, config: GenerationConfig) -> bool:
+        return openai_api_for(
+            self.settings.base_url, config.model or self.settings.default_model,
+            api_id=self.settings.api_id, use_legacy_chat_completions=self._use_legacy,
+        ) == "openai_responses"
+
+    async def _create_responses(self, prompt: Prompt, config: GenerationConfig, *, stream: bool = False):
+        client = self.async_client
+        # DeepSeek Responses 位于站点根路径，Chat 仍保留配置的 /v1。
+        if client.base_url.host == "api.deepseek.com" and client.base_url.path.rstrip("/") == "/v1":
+            client = client.with_options(base_url=str(client.base_url).rstrip("/").removesuffix("/v1"))
+        # OpenAI 1.x 的 Responses 类型解码会向 typing.Union 写入 __discriminator__，
+        # 在 Python 3.14 抛 AttributeError。沿用 SDK 的鉴权、重试与 SSE 分帧，直接解码 JSON。
+        body = self._build_responses_body(prompt, config, stream=stream)
+        return await client.post(
+            "/responses", body=body, cast_to=object,
+            stream=stream, stream_cls=openai.AsyncStream[object] if stream else None,
+        )
+
+    async def _create_chat(self, kwargs: dict[str, Any]):
+        create = self.async_client.chat.completions.create
         try:
-            base_url = self.settings.base_url or "https://api.openai.com/v1"
-            use_responses = not self._use_legacy and base_url not in self.__class__._fallback_to_chat_cache
+            return await create(**kwargs)
+        except openai.BadRequestError as exc:
+            # 只有网关明确不支持 schema 时才尝试 JSON 对象，参数错误不应污染整个网关。
+            detail = str(exc).lower()
+            if not (
+                kwargs.get("response_format", {}).get("type") == "json_schema"
+                and ("json_schema" in detail or "response_format" in detail)
+                and any(term in detail for term in ("unsupported", "not support", "不支持", "not available"))
+            ):
+                raise
+            kwargs["response_format"] = {"type": "json_object"}
+            response = await create(**kwargs)
+            self._json_only_models.add(kwargs["model"])
+            return response
 
-            if use_responses:
-                try:
-                    return await self._generate_via_responses(prompt, config)
-                except (openai.NotFoundError, openai.BadRequestError) as e:
-                    logger.info(f"Responses API unsupported for {base_url}, falling back to chat completions: {str(e)}")
-                    self.__class__._fallback_to_chat_cache.add(base_url)
-                except Exception as e:
-                    # 某些网关在路径错误时可能不抛严格的 404 而是抛出其他错误，如果消息含有明确路径错误也尝试降级
-                    if "404" in str(e) or "Not Found" in str(e) or "400" in str(e) or "Account invalid" in str(e) or "INVALID_ARGUMENT" in str(e):
-                        logger.info(f"Gateway returned error for Responses API ({base_url}), falling back: {str(e)}")
-                        self.__class__._fallback_to_chat_cache.add(base_url)
-                    else:
-                        raise
-
-            # 使用降级的 Chat Completions API
-            return await self._generate_via_chat(prompt, config)
-        except RuntimeError:
-            raise
-        except ValueError:
-            raise
-        except Exception as e:
-            raise RuntimeError(f"Failed to generate text: {str(e)}") from e
-
-    async def _generate_via_chat(self, prompt: Prompt, config: GenerationConfig) -> GenerationResult:
-        """Chat Completions API 非流式生成
-
-        🔥 自适应容错策略：
-        1. 如果指定了 json_schema response_format 但网关返回 400，自动降级到 json_object
-        2. 如果内容为空，降级到流式聚合（部分网关非流式返回空但流式正常）
-        3. 如果非流式与流式聚合都为空，按统一 LLM 重试预算进行有限重试
-        """
-        messages = self._build_messages(prompt)
-        last_error: Exception | None = None
-
-        for attempt in range(LLM_MAX_TOTAL_ATTEMPTS):
-            request_kwargs = self._build_chat_request_kwargs(messages, config)
-            try:
-                try:
-                    response = await self.async_client.chat.completions.create(**request_kwargs)
-                except (openai.BadRequestError, openai.NotFoundError) as e:
-                    # 🔥 json_schema 不支持时自动降级
-                    if config.response_format and config.response_format.get("type") == "json_schema":
-                        base_url = (self.settings.base_url or "").rstrip("/")
-                        logger.info(
-                            "json_schema 不支持，自动降级到 json_object: %s (错误: %s)",
-                            base_url, str(e)[:100]
-                        )
-                        self.__class__._json_schema_unsupported_cache.add(base_url)
-                        request_kwargs["response_format"] = {"type": "json_object"}
-                        response = await self.async_client.chat.completions.create(**request_kwargs)
-                    else:
-                        raise
-
-                content = self._extract_text_from_response(response)
-
-                if not content:
-                    logger.warning(
-                        "OpenAI-compatible response returned empty non-stream content; "
-                        "falling back to streaming aggregation (attempt=%d/%d)",
-                        attempt + 1,
-                        LLM_MAX_TOTAL_ATTEMPTS,
-                    )
-                    content, token_usage = await self._generate_via_stream(request_kwargs)
-                    return GenerationResult(content=content, token_usage=token_usage)
-
-                input_tokens = response.usage.prompt_tokens if response.usage else 0
-                output_tokens = response.usage.completion_tokens if response.usage else 0
-                return GenerationResult(
-                    content=content,
-                    token_usage=TokenUsage(input_tokens=input_tokens, output_tokens=output_tokens),
-                )
-            except Exception as exc:
-                last_error = exc
-                if attempt >= LLM_MAX_TOTAL_ATTEMPTS - 1 or not is_retryable_llm_error(exc):
-                    raise
-                delay = min(1.5 * (2 ** attempt), 8.0)
-                logger.warning(
-                    "OpenAI-compatible provider transient failure; retrying in %.1fs "
-                    "(attempt=%d/%d): %s",
-                    delay,
-                    attempt + 1,
-                    LLM_MAX_TOTAL_ATTEMPTS,
-                    exc,
-                )
-                await asyncio.sleep(delay)
-
-        if last_error is not None:
-            raise last_error
-        raise RuntimeError("API returned empty content")
-
-    async def stream_generate(
-        self,
-        prompt: Prompt,
-        config: GenerationConfig
-    ) -> AsyncIterator[str]:
+    async def generate(self, prompt: Prompt, config: GenerationConfig) -> GenerationResult:
         try:
-            base_url = self.settings.base_url or "https://api.openai.com/v1"
-            use_responses = not self._use_legacy and base_url not in self.__class__._fallback_to_chat_cache
+            if self._uses_responses(config):
+                return await self._generate_via_responses(prompt, config)
 
-            if use_responses:
-                try:
-                    # 尝试走 Responses 流式 API
-                    request_kwargs = self._build_responses_request_kwargs(prompt, config, stream=True)
-                    stream = await self.async_client.responses.create(**request_kwargs)
-                    async for chunk in stream:
-                        content = self._extract_text_from_responses_chunk(chunk)
-                        if content:
-                            yield content
-                    return  # 正常完成则结束 generator
-                except (openai.NotFoundError, openai.BadRequestError):
-                    self.__class__._fallback_to_chat_cache.add(base_url)
-                    logger.info(f"Stream: Responses API unsupported for {base_url}, falling back.")
-                except Exception as e:
-                    if "404" in str(e) or "Not Found" in str(e) or "400" in str(e) or "Account invalid" in str(e) or "INVALID_ARGUMENT" in str(e):
-                        self.__class__._fallback_to_chat_cache.add(base_url)
-                        logger.info(f"Stream: Gateway returned error for Responses API ({base_url}), falling back.")
-                    else:
-                        logger.error(f"[Responses Stream] Failed: {e}")
-                        raise
+            kwargs = self._build_chat_request_kwargs(self._build_messages(prompt), config)
+            response = await self._create_chat(kwargs)
+            content = self._extract_text_from_response(response)
+            if not content:
+                # 部分兼容网关只有流式响应会返回正文，最多再聚合一次。
+                content, usage = await self._generate_via_stream(kwargs)
+            else:
+                usage = TokenUsage(
+                    input_tokens=self._usage_tokens(response.usage, "prompt_tokens", "input_tokens"),
+                    output_tokens=self._usage_tokens(response.usage, "completion_tokens", "output_tokens"),
+                )
+            return GenerationResult(content=content, token_usage=usage)
+        except (RuntimeError, ValueError):
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"Failed to generate text: {exc}") from exc
 
-            # 降级：走原来的 Chat Completions 流式 API
-            messages = self._build_messages(prompt)
-            request_kwargs = self._build_chat_request_kwargs(messages, config, stream=True)
-            stream = await self.async_client.chat.completions.create(**request_kwargs)
+    async def stream_generate(self, prompt: Prompt, config: GenerationConfig) -> AsyncIterator[str]:
+        try:
+            if self._uses_responses(config):
+                stream = await self._create_responses(prompt, config, stream=True)
+                extract = self._extract_text_from_responses_chunk
+            else:
+                kwargs = self._build_chat_request_kwargs(self._build_messages(prompt), config, stream=True)
+                stream = await self._create_chat(kwargs)
+                extract = self._extract_text_from_stream_chunk
+            has_text = False
             async for chunk in stream:
-                content = self._extract_text_from_stream_chunk(chunk)
+                content = extract(chunk)
                 if content:
+                    has_text = has_text or bool(content.strip())
                     yield content
-        except Exception as e:
-            logger.error(f"[Stream] Failed: {e}")
-            raise RuntimeError(f"Failed to stream text: {str(e)}") from e
+            if not has_text:
+                raise RuntimeError("API returned empty content")
+        except (RuntimeError, ValueError):
+            raise
+        except Exception as exc:
+            raise RuntimeError(f"Failed to stream text: {exc}") from exc
 
     @staticmethod
     def _build_messages(prompt: Prompt) -> list[dict[str, str]]:
@@ -201,9 +134,6 @@ class OpenAIProvider(BaseProvider):
             {"role": "system", "content": prompt.system},
             {"role": "user", "content": prompt.user}
         ]
-
-    # 🔥 记录已知不支持 json_schema 的 base_url（避免每次重试）
-    _json_schema_unsupported_cache: set[str] = set()
 
     def _build_chat_request_kwargs(
         self,
@@ -224,33 +154,21 @@ class OpenAIProvider(BaseProvider):
             "max_tokens": config.max_tokens,
             "extra_headers": self.settings.extra_headers or None,
             "extra_query": self.settings.extra_query or None,
-            "extra_body": self.settings.extra_body or None,
+            "extra_body": {k: v for k, v in self.settings.extra_body.items() if k != "stream"} or None,
             "timeout": self.settings.timeout_seconds,
         }
 
-        # 🔥 response_format 自适应降级策略
-        # 不同网关对 response_format 的支持程度不同：
-        #   OpenAI 官方: json_schema ✅ | json_object ✅
-        #   DeepSeek:     json_schema ❌ | json_object ✅
-        #   Qwen/DashScope: json_schema ❌ | json_object ✅ (部分)
-        #   豆包/Ark:     json_schema ❌ | json_object ✅ (部分)
-        #   智谱/GLM:     json_schema ❌ | json_object ✅
         if config.response_format:
             fmt = config.response_format
-            base_url = (self.settings.base_url or "").rstrip("/")
-
-            if fmt.get("type") == "json_schema" and base_url in self.__class__._json_schema_unsupported_cache:
-                # 已知不支持 json_schema，自动降级到 json_object
-                logger.debug("json_schema 已知不支持，降级到 json_object: %s", base_url)
-                kwargs["response_format"] = {"type": "json_object"}
-            else:
-                kwargs["response_format"] = fmt
+            if fmt.get("type") == "json_schema" and model_id in self._json_only_models:
+                fmt = {"type": "json_object"}
+            kwargs["response_format"] = fmt
 
         if stream:
             kwargs["stream"] = True
         return kwargs
 
-    def _build_responses_request_kwargs(
+    def _build_responses_body(
         self,
         prompt: Prompt,
         config: GenerationConfig,
@@ -269,8 +187,14 @@ class OpenAIProvider(BaseProvider):
             "temperature": config.temperature,
             "max_output_tokens": config.max_tokens,
         }
-        if self.settings.extra_body:
-             kwargs.update(self.settings.extra_body)
+        if config.response_format:
+            fmt = config.response_format
+            if fmt.get("type") == "json_schema":
+                fmt = {"type": "json_schema", **fmt["json_schema"]}
+            kwargs["text"] = {"format": fmt}
+        # 切换到 Responses 时不透传上一个 Chat 档案的专用字段。
+        chat_fields = {"thinking", "reasoning_effort", "response_format", "max_tokens", "stream"}
+        kwargs.update({key: value for key, value in self.settings.extra_body.items() if key not in chat_fields})
 
         if stream:
             kwargs["stream"] = True
@@ -278,8 +202,7 @@ class OpenAIProvider(BaseProvider):
 
     async def _generate_via_responses(self, prompt: Prompt, config: GenerationConfig) -> GenerationResult:
         """Responses API 非流式生成"""
-        request_kwargs = self._build_responses_request_kwargs(prompt, config)
-        response = await self.async_client.responses.create(**request_kwargs)
+        response = await self._create_responses(prompt, config)
 
         content = self._extract_text_from_responses_response(response)
         if not content:
@@ -342,30 +265,25 @@ class OpenAIProvider(BaseProvider):
         except (TypeError, ValueError):
             return 0
 
-    @staticmethod
-    def _extract_text_from_responses_chunk(chunk: Any) -> str:
-        """原生 Responses stream 解析封装"""
-        try:
-            event_type = getattr(chunk, "type", "")
-            if event_type == "response.output_text.delta":
-                delta = getattr(chunk, "delta", None)
-                if isinstance(delta, str):
-                    return delta
-            elif event_type in ("response.content_part.added", "response.content_part.delta"):
-                part = getattr(chunk, "part", None)
-                if part and getattr(part, "type", "") in {"output_text", "text"}:
-                    return getattr(part, "text", "")
-                delta = getattr(chunk, "delta", None)
-                if isinstance(delta, str):
-                    return delta
-            elif event_type == "message.delta":
-                delta = getattr(chunk, "delta", None)
-                if delta:
-                     content = getattr(delta, "content", None)
-                     if isinstance(content, str):
-                         return content
-        except Exception:
-            pass
+    @classmethod
+    def _extract_text_from_responses_chunk(cls, chunk: Any) -> str:
+        event_type = cls._response_field(chunk, "type", "")
+        if event_type in {"error", "response.failed"}:
+            response = cls._response_field(chunk, "response", chunk)
+            error = cls._response_field(response, "error", response)
+            raise RuntimeError(cls._response_field(error, "message", "模型流式请求失败"))
+        delta = cls._response_field(chunk, "delta", "")
+        if event_type in {"response.output_text.delta", "response.text.delta"}:
+            return delta if isinstance(delta, str) else ""
+        if event_type in {"response.content_part.added", "response.content_part.delta"}:
+            part = cls._response_field(chunk, "part")
+            if cls._response_field(part, "type") in {"output_text", "text"}:
+                return cls._response_field(part, "text", "")
+            if not part and isinstance(delta, str):
+                return delta
+        if event_type == "message.delta":
+            content = cls._response_field(delta, "content")
+            return content if isinstance(content, str) else ""
         return ""
 
     @staticmethod
@@ -423,22 +341,6 @@ class OpenAIProvider(BaseProvider):
                 logger.debug("message.content 为空但有 reasoning_content，模型可能只输出了推理")
 
         return result
-
-    @staticmethod
-    def _extract_text_from_stream_chunk(chunk: Any) -> str:
-        if not getattr(chunk, "choices", None):
-            # 🔥 容错：部分网关返回的流式 chunk 没有 choices 字段
-            # 例如 DeepSeek-R1 的 reasoning_content 字段在顶层
-            return ""
-
-        choice = chunk.choices[0]
-        delta = getattr(choice, "delta", None)
-        content = getattr(delta, "content", None)
-        if isinstance(content, str):
-            return content
-        if isinstance(content, list):
-            return OpenAIProvider._normalize_chat_completion_content(content)
-        return ""
 
     @staticmethod
     def _extract_text_from_stream_chunk(chunk: Any) -> str:

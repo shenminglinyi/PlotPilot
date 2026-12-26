@@ -10,7 +10,7 @@ from domain.ai.services.llm_service import GenerationConfig, GenerationResult
 from domain.ai.value_objects.prompt import Prompt
 from domain.ai.value_objects.token_usage import TokenUsage
 from infrastructure.ai.config.settings import Settings
-from infrastructure.ai.http_timeout import build_httpx_timeout
+from infrastructure.ai.http_timeout import build_httpx_timeout, gateway_ssl_context
 from .base import BaseProvider
 from .model_resolution import require_resolved_model_id
 
@@ -103,7 +103,7 @@ class AnthropicProvider(BaseProvider):
 
         official_client_kw = {
             "api_key": settings.api_key,
-            "timeout": 300.0,  # 5 分钟超时
+            "timeout": settings.timeout_seconds,
             "max_retries": 2,
             "default_headers": {
                 "User-Agent": "claude-cli/2.1.87 (external, cli)",
@@ -116,8 +116,8 @@ class AnthropicProvider(BaseProvider):
 
         # SDK 内置 httpx 默认 trust_env=True，会走系统 HTTP(S)_PROXY，本机代理 TLS 常导致 ConnectError。
         _sdk_timeout = build_httpx_timeout(settings.http_timeout_settings)
-        self._http_client_sync = httpx.Client(timeout=_sdk_timeout, trust_env=False)
-        self._http_client_async = httpx.AsyncClient(timeout=_sdk_timeout, trust_env=False)
+        self._http_client_sync = httpx.Client(timeout=_sdk_timeout, trust_env=False, verify=gateway_ssl_context())
+        self._http_client_async = httpx.AsyncClient(timeout=_sdk_timeout, trust_env=False, verify=gateway_ssl_context())
         self.client = Anthropic(**official_client_kw, http_client=self._http_client_sync)
         self.async_client = AsyncAnthropic(**official_client_kw, http_client=self._http_client_async)
 
@@ -125,6 +125,7 @@ class AnthropicProvider(BaseProvider):
         self._stream_http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(self.settings.http_timeout_settings),
             trust_env=False,
+            verify=gateway_ssl_context(),
         )
 
         # 兼容旧字段：若其他模块引用，保留归一化后的值
@@ -147,28 +148,7 @@ class AnthropicProvider(BaseProvider):
             RuntimeError: 当 API 调用失败或返回空内容时
         """
         try:
-            model_id = require_resolved_model_id(
-                config.model,
-                self.settings.default_model,
-                provider_label="Anthropic / Claude",
-            )
-            # 构建请求参数
-            create_kwargs = {
-                "model": model_id,
-                "temperature": config.temperature,
-                "max_tokens": config.max_tokens,
-                "system": prompt.system,
-                "messages": [{"role": "user", "content": prompt.user}],
-            }
-            # Anthropic Messages API does not accept OpenAI-style response_format.
-            # Keep structured output provider-agnostic by moving the constraint into
-            # the prompt; structured_json_pipeline will parse and validate it.
-            if config.response_format:
-                fmt = config.response_format
-                instruction = _json_response_instruction(fmt)
-                if instruction:
-                    create_kwargs["system"] = create_kwargs["system"] + instruction
-
+            _, create_kwargs = self._build_message_request(prompt, config)
             # 使用 async_client 避免阻塞 asyncio 事件循环
             response = await self.async_client.messages.create(**create_kwargs)
 
@@ -219,9 +199,13 @@ class AnthropicProvider(BaseProvider):
             "system": prompt.system,
             "messages": [{"role": "user", "content": prompt.user}],
         }
+        if config.response_format:
+            payload["system"] += _json_response_instruction(config.response_format)
         if stream:
             payload["stream"] = True
-        payload.update(self.settings.extra_body or {})
+            payload.update(self.settings.extra_body or {})
+        elif self.settings.extra_body:
+            payload["extra_body"] = self.settings.extra_body
         return model_id, payload
 
     @staticmethod
@@ -237,7 +221,7 @@ class AnthropicProvider(BaseProvider):
         config: GenerationConfig,
     ) -> AsyncIterator[str]:
         """通过 httpx 直接解析 SSE，兼容部分网关的非标准流式响应。"""
-        base_url = self.settings.base_url or "https://api.anthropic.com"
+        base_url = self.proxy_base_url or "https://api.anthropic.com"
         url = f"{base_url}/v1/messages"
         logger.debug("[Stream] Using httpx endpoint: %s", url)
 
@@ -314,6 +298,8 @@ class AnthropicProvider(BaseProvider):
                 yielded_any = True
                 yield chunk
         except Exception as e:
+            if yielded_any:
+                raise RuntimeError(f"流式响应在输出途中断开: {self._format_stream_error(e)}") from e
             httpx_error = e
             logger.warning(
                 "[Stream] httpx SSE failed (%s), will try SDK fallback",

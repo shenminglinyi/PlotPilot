@@ -4,7 +4,6 @@ import json
 import logging
 import uuid
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse, urlunparse
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -17,6 +16,7 @@ from application.ai.llm_control_service import (
     LLMTestResult,
     LLMControlService,
 )
+from infrastructure.ai.http_timeout import gateway_ssl_context
 from infrastructure.ai.provider_factory import LLMProviderFactory
 from infrastructure.ai.prompt_manager import get_prompt_manager, BUILTIN_CATEGORIES
 from interfaces.api.v1.workbench.llm_control_runtime_settings import (
@@ -32,11 +32,17 @@ _factory = LLMProviderFactory(_service)
 
 # ---------- 模型列表拉取 ----------
 
-class ModelListRequest(BaseModel):
-    """请求体：根据 API Key 和 Base URL 拉取可用模型列表。"""
-    protocol: str = 'openai'
-    base_url: str = ''
-    api_key: str = ''
+class ProfileDraft(LLMProfile):
+    """测试和获取模型均可使用未保存的独立角色及其主力档案。"""
+    main_profile: Optional[LLMProfile] = None
+
+    def resolved(self) -> LLMProfile:
+        return _service.resolve_with_main(self, self.main_profile)
+
+
+class ModelListRequest(ProfileDraft):
+    id: str = 'draft'
+    name: str = 'draft'
     timeout_ms: Optional[int] = None
 
 
@@ -52,93 +58,57 @@ class ModelListResponse(BaseModel):
     count: int = 0
 
 
-def _openai_compatible_models_base(base_url: str) -> str:
-    """OpenAI 兼容列表接口为 GET {base}/models，其中 base 必须带版本路径（通常为 /v1）。
-
-    用户常只填 ``https://网关主机``，会误请求 ``/models`` 而非 ``/v1/models``，导致 400/HTML。
-    若 URL 已包含非根 path（如火山 /api/v3、智谱 /api/paas/v4），则原样保留。
-    """
-    default = 'https://api.openai.com/v1'
-    raw = (base_url or '').strip()
-    if not raw:
-        return default
-    if '://' not in raw:
-        raw = f'https://{raw}'
-    parsed = urlparse(raw)
-    path = (parsed.path or '').rstrip('/')
-    if not path:
-        path = '/v1'
-    else:
-        path = '/' + path.lstrip('/')
-    return urlunparse(
-        (parsed.scheme or 'https', parsed.netloc, path, '', '', ''),
-    ).rstrip('/')
-
-
 def _normalize_model_items(data: Dict[str, Any]) -> List[ModelItem]:
-    """将不同网关的 /models 响应统一为 ModelItem 列表。"""
     items: List[ModelItem] = []
-    raw_list = data.get('data', [])
-    if not isinstance(raw_list, list):
+    entries = data.get('data', data.get('models', []))
+    if not isinstance(entries, list):
         return items
-    for entry in raw_list:
+    for entry in entries:
         if not isinstance(entry, dict):
             continue
-        items.append(ModelItem(
-            id=str(entry.get('id', '')),
-            name=str(entry.get('id', '')),  # 多数网关不返回 name，回退到 id
-            owned_by=str(entry.get('owned_by', '')),
-        ))
+        model_id = str(entry.get('id') or entry.get('name') or '').removeprefix('models/')
+        if model_id:
+            items.append(ModelItem(
+                id=model_id, name=str(entry.get('displayName') or model_id),
+                owned_by=str(entry.get('owned_by') or ''),
+            ))
     return items
 
 
 @router.post('/models', response_model=ModelListResponse)
 async def list_models(payload: ModelListRequest) -> ModelListResponse:
-    """根据当前配置的 endpoint 拉取模型列表（OpenAI / Anthropic 兼容）。"""
-    candidate = payload.model_dump()
-    if not candidate.get('api_key'):
-        # 尝试从当前激活配置中获取 key 作为 fallback
-        active = _service.get_active_profile()
-        if active:
-            candidate['api_key'] = active.api_key
-
-    api_format = (candidate.get('protocol') or '').strip().lower()
-    api_key = (candidate.get('api_key') or '').strip()
+    profile = payload.resolved()
+    api_key = profile.api_key
     if not api_key:
-        raise HTTPException(status_code=400, detail='API key is required to fetch model list')
-
-    base_url = (candidate.get('base_url') or '').strip()
-    runtime_settings = get_llm_control_runtime_settings()
-    timeout_ms = candidate.get('timeout_ms') or runtime_settings.model_list_timeout_ms
+        raise HTTPException(status_code=400, detail='请填写此网关的 API Key')
+    base_url = profile.base_url
+    timeout_ms = payload.timeout_ms or get_llm_control_runtime_settings().model_list_timeout_ms
     timeout = max(1.0, timeout_ms / 1000)
 
-    if api_format == 'anthropic':
-        url = f"{(base_url or 'https://api.anthropic.com').rstrip('/')}/v1/models"
-        headers = {
-            'x-api-key': api_key,
-            'anthropic-version': '2023-06-01',
-        }
+    if profile.protocol == 'anthropic':
+        url = f"{base_url or 'https://api.anthropic.com'}/v1/models"
+        headers = {'x-api-key': api_key, 'anthropic-version': '2023-06-01'}
+    elif profile.protocol == 'gemini':
+        url = f"{base_url or 'https://generativelanguage.googleapis.com/v1beta'}/models"
+        headers = {'x-goog-api-key': api_key}
     else:
-        openai_base = _openai_compatible_models_base(base_url)
-        url = f'{openai_base}/models'
-        headers = {
-            'Authorization': f'Bearer {api_key}',
-        }
+        url = f"{base_url or 'https://api.openai.com/v1'}/models"
+        headers = {'Authorization': f'Bearer {api_key}'}
+    headers.update(profile.extra_headers)
 
     try:
         # 不向子进程继承 HTTP(S)_PROXY：本机 Clash/V2 等监听 127.0.0.1 时，httpx 走代理易导致
         # start_tls / BrokenResourceError，而国内直连 API 域名通常无需系统代理。
-        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
-            response = await client.get(url, headers=headers)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False, verify=gateway_ssl_context()) as client:
+            request_url = httpx.URL(url).copy_merge_params(profile.extra_query)
+            response = await client.get(str(request_url), headers=headers)
             response.raise_for_status()
             try:
                 data = response.json()
             except json.JSONDecodeError:
-                snippet = (response.text or '')[:240].replace('\n', ' ')
-                raise HTTPException(
-                    status_code=502,
-                    detail=f'上游未返回 JSON（请检查 Base URL 与协议是否匹配 OpenAI 兼容）。请求 URL：{url}。片段：{snippet}',
-                )
+                raise HTTPException(status_code=502, detail='网关未返回模型列表，请检查地址或直接填写模型 ID')
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=502, detail='模型列表格式异常，请直接填写模型 ID')
         normalized = _normalize_model_items(data)
         return ModelListResponse(
             success=True,
@@ -148,22 +118,14 @@ async def list_models(payload: ModelListRequest) -> ModelListResponse:
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
-        body = (exc.response.text or '')[:400].replace('\n', ' ')
         raise HTTPException(
             status_code=502,
-            detail=f'上游模型列表 HTTP {exc.response.status_code}：{body or exc.response.reason_phrase}（请求 {url}）',
+            detail=f'获取模型列表失败（HTTP {exc.response.status_code}），可直接填写模型 ID 并测试连接',
         ) from exc
+    except httpx.InvalidURL as exc:
+        raise HTTPException(status_code=400, detail='模型接口地址不正确') from exc
     except httpx.RequestError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                f'连接上游失败：{exc}（请求 {url}）。'
-                '若日志里出现连向 127.0.0.1 某端口，多为系统 HTTP 代理注入导致 TLS 异常；'
-                '当前接口已禁用继承环境代理，请更新后端后重试。仍失败请检查本机防火墙/DNS。'
-            ),
-        ) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f'拉取模型列表失败：{exc}') from exc
+        raise HTTPException(status_code=502, detail='无法连接模型列表接口，请检查网关地址与网络') from exc
 
 
 # ---------- 核心 CRUD + 测试 ----------
@@ -209,9 +171,9 @@ async def save_llm_control_panel(config: LLMControlConfig) -> LLMControlPanelDat
 
 
 @router.post('/test', response_model=LLMTestResult)
-async def test_llm_profile(profile: LLMProfile) -> LLMTestResult:
+async def test_llm_profile(profile: ProfileDraft) -> LLMTestResult:
     try:
-        return await _service.test_profile_model(profile, _factory.create_from_profile)
+        return await _service.test_profile_model(profile.resolved(), _factory.create_from_profile)
     except Exception as exc:
         logger.error('测试 LLM 配置失败: %s', exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc)) from exc

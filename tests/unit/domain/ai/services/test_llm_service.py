@@ -15,10 +15,10 @@ class TestGenerationConfig:
             temperature=1.0
         )
         assert config.model == "claude-3-5-sonnet-20241022"
-        assert config.max_tokens == DEFAULT_MAX_OUTPUT_TOKENS
+        assert config.max_tokens == 4096
         assert config.temperature == 1.0
 
-    def test_generation_config_preserves_values_above_global_floor(self):
+    def test_generation_config_preserves_values_above_default(self):
         config = GenerationConfig(max_tokens=DEFAULT_MAX_OUTPUT_TOKENS + 1000)
 
         assert config.max_tokens == DEFAULT_MAX_OUTPUT_TOKENS + 1000

@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS
+from infrastructure.ai.url_utils import OpenAIAPI
 from infrastructure.ai.http_timeout import DEFAULT_HTTP_TIMEOUT_SETTINGS, HttpTimeoutSettings
 
 
@@ -34,6 +35,7 @@ class Settings:
     provider_name: Optional[str] = None
     protocol: Optional[str] = None
     use_legacy_chat_completions: bool = False
+    api_id: OpenAIAPI = ""
 
     def __post_init__(self):
         """验证配置参数"""
@@ -42,7 +44,7 @@ class Settings:
 
         if self.default_max_tokens <= 0:
             raise ValueError("Max tokens must be positive")
-        self.default_max_tokens = max(int(self.default_max_tokens), DEFAULT_MAX_OUTPUT_TOKENS)
+        self.default_max_tokens = int(self.default_max_tokens)
 
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")

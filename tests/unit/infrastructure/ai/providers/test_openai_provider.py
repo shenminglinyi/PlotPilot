@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS, GenerationConfig
+from domain.ai.services.llm_service import GenerationConfig
 from domain.ai.value_objects.prompt import Prompt
 from infrastructure.ai.config.settings import Settings
 from infrastructure.ai.providers.openai_provider import OpenAIProvider
@@ -85,7 +85,7 @@ class TestOpenAIProviderLegacy:
             call_kwargs = mock_create.call_args.kwargs
             assert call_kwargs["model"] == "gpt-4o"
             assert call_kwargs["temperature"] == 0.7
-            assert call_kwargs["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
+            assert call_kwargs["max_tokens"] == 4096
 
     @pytest.mark.anyio
     async def test_generate_accepts_message_content_as_list_of_text_parts(self, provider):
@@ -215,7 +215,7 @@ class TestOpenAIProviderResponses:
             usage=SimpleNamespace(input_tokens=8, output_tokens=4),
         )
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = response
 
             result = await provider.generate(prompt, config)
@@ -224,10 +224,10 @@ class TestOpenAIProviderResponses:
             assert result.token_usage.input_tokens == 8
             assert result.token_usage.output_tokens == 4
 
-            call_kwargs = mock_create.call_args.kwargs
+            call_kwargs = mock_create.call_args.kwargs["body"]
             assert call_kwargs["model"] == "gpt-4o"
             assert call_kwargs["temperature"] == 0.5
-            assert call_kwargs["max_output_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
+            assert call_kwargs["max_output_tokens"] == 2048
 
     @pytest.mark.anyio
     async def test_generate_responses_prefers_sdk_output_text_aggregate(self, provider):
@@ -239,7 +239,7 @@ class TestOpenAIProviderResponses:
             usage=SimpleNamespace(input_tokens=2, output_tokens=3),
         )
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = response
 
             result = await provider.generate(prompt, config)
@@ -266,7 +266,7 @@ class TestOpenAIProviderResponses:
             usage=SimpleNamespace(prompt_tokens=1, completion_tokens=2),
         )
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = response
 
             result = await provider.generate(prompt, config)
@@ -285,7 +285,7 @@ class TestOpenAIProviderResponses:
             SimpleNamespace(type="response.completed"),
         ])
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = stream
 
             chunks = [chunk async for chunk in provider.stream_generate(prompt, config)]
@@ -303,7 +303,7 @@ class TestOpenAIProviderResponses:
             SimpleNamespace(type="response.completed"),
         ])
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = stream
 
             chunks = [chunk async for chunk in provider.stream_generate(prompt, config)]
@@ -320,7 +320,7 @@ class TestOpenAIProviderResponses:
             usage=SimpleNamespace(prompt_tokens=5, completion_tokens=0),
         )
 
-        with patch.object(provider.async_client.responses, "create", new_callable=AsyncMock) as mock_create:
+        with patch.object(provider.async_client, "post", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = response
 
             with pytest.raises(RuntimeError, match="empty content"):

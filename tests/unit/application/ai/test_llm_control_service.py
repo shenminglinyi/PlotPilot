@@ -1,3 +1,7 @@
+import sqlite3
+
+import pytest
+
 from application.ai.llm_control_service import LLMControlConfig, LLMControlService, LLMProfile
 from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS
 from infrastructure.ai.llm_environment import ARK_DEFAULT_BASE_URL
@@ -79,13 +83,13 @@ def test_initial_config_keeps_ark_default_base_url(monkeypatch):
     assert active.model == "ark-model"
 
 
-def test_profile_lifts_small_max_tokens_to_global_floor():
+def test_profile_preserves_explicit_max_tokens():
     profile = LLMProfile(id="p", name="Profile", max_tokens=4096)
 
-    assert profile.max_tokens == DEFAULT_MAX_OUTPUT_TOKENS
+    assert profile.max_tokens == 4096
 
 
-def test_row_to_profile_preserves_max_tokens_above_global_floor():
+def test_row_to_profile_preserves_max_tokens_above_default():
     row = {
         "id": "p",
         "name": "Profile",
@@ -161,3 +165,60 @@ def test_unified_mode_ignores_independent_role_profile():
 
     assert resolved is not None
     assert resolved.id == "main"
+
+
+def test_role_does_not_inherit_key_across_endpoints():
+    config = _role_config()
+    config.profiles[1].base_url = "https://other.example/v1"
+    assert LLMControlService().resolve_role_profile("cheap", config).api_key == ""
+    config.profiles[1].protocol = "anthropic"
+    config.profiles[1].base_url = ""
+    assert LLMControlService().resolve_role_profile("cheap", config).api_key == ""
+
+
+def test_role_inherits_explicit_api_with_same_gateway():
+    config = _role_config()
+    config.profiles[0].api_id = "openai_responses"
+    assert LLMControlService().resolve_role_profile("cheap", config).api_id == "openai_responses"
+
+
+def test_legacy_profile_is_recognized_and_roundtrips_atomically(tmp_path, monkeypatch):
+    from infrastructure.persistence.database.connection import DatabaseConnection
+
+    path = tmp_path / "llm.db"
+    legacy = DatabaseConnection(str(path))
+    conn = legacy.get_connection()
+    conn.execute("ALTER TABLE llm_profiles DROP COLUMN api_id")
+    conn.execute("DELETE FROM migrations_applied WHERE migration_file = 'add_llm_profile_api_id.sql'")
+    url = "https://ark.cn-beijing.volces.com/api/plan/v3"
+    conn.execute(
+        "INSERT INTO llm_profiles (id, name, preset_key, base_url, api_key, model, max_tokens) "
+        "VALUES ('ark', '主力模型', 'deepseek', ?, 'fake', 'ark-code-latest', 120000)", (url,),
+    )
+    conn.commit()
+    legacy.close()
+
+    db = DatabaseConnection(str(path))
+    service = LLMControlService()
+    monkeypatch.setattr(service, "_db", lambda: db)
+    conn = db.get_connection()
+    try:
+        config = service.get_config()
+        profile = config.profiles[0]
+        assert profile.preset_key == "ark-agent-plan"
+        assert profile.base_url == url
+        assert profile.max_tokens == 120000
+        assert service.get_runtime_summary(config).api_id == "openai_chat"
+        profile.max_tokens = 4096
+        profile.api_id = "openai_responses"
+        config.endpoint_mode = "independent"
+        service.save_config(config)
+        assert service.get_config() == config
+
+        conn.execute("CREATE TRIGGER fail_insert BEFORE INSERT ON llm_profiles "
+                     "BEGIN SELECT RAISE(ABORT, 'simulated write error'); END;")
+        with pytest.raises(sqlite3.IntegrityError, match="simulated"):
+            service.save_config(_role_config())
+        assert service.get_config() == config
+    finally:
+        db.close()
