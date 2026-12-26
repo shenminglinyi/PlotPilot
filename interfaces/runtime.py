@@ -90,6 +90,13 @@ class AppRuntime:
         self._logger.info("Startup: multiprocessing shared state initialized")
         return self._shared_state
 
+    def shutdown_shared_state(self) -> None:
+        """Release our Manager before Windows exits without Python finalizers."""
+        if self._mp_manager is not None:
+            self._mp_manager.shutdown()
+            self._mp_manager = None
+        self._shared_state = None
+
     def update_shared_novel_state(self, novel_id: str, **fields: Any) -> None:
         state = self.get_shared_state()
         key = f"novel:{novel_id}"
@@ -108,9 +115,7 @@ class AppRuntime:
 class BackendLifecycle:
     """Startup/shutdown orchestration for the backend process.
 
-    The FastAPI entrypoint supplies process-specific callbacks for daemon
-    lifecycle and Windows cleanup. This keeps infrastructure recovery and
-    graceful shutdown out of ``interfaces.main`` without changing behavior.
+    Only instance-owned resources are started and stopped here.
     """
 
     def __init__(
@@ -120,7 +125,6 @@ class BackendLifecycle:
         startup_time: float | None = None,
         start_daemon: Callable[[], None],
         stop_daemon: Callable[[], None],
-        cleanup_orphans: Callable[[], None] | None = None,
         stop_async_bridge: Callable[[], None] | None = None,
         stop_background_tasks: Callable[[], None] | None = None,
         stop_persistence_consumer: Callable[[], None] | None = None,
@@ -131,7 +135,6 @@ class BackendLifecycle:
         self._startup_time = startup_time or time.time()
         self._start_daemon = start_daemon
         self._stop_daemon = stop_daemon
-        self._cleanup_orphans = cleanup_orphans
         self._stop_async_bridge = stop_async_bridge
         self._stop_background_tasks = stop_background_tasks
         self._stop_persistence_consumer = stop_persistence_consumer
@@ -142,10 +145,6 @@ class BackendLifecycle:
         self._logger.info("Startup: loading application modules and route table")
         self._logger.info("Startup: FastAPI application is ready")
         self._logger.info("Startup: registered routes=%s", registered_route_count)
-
-        if os.name == "nt" and self._cleanup_orphans is not None:
-            self._logger.info("Startup: checking for orphan Windows backend processes")
-            self._cleanup_orphans()
 
         from infrastructure.persistence.database.write_dispatch import startup_sqlite_writes_bypass_queue
 

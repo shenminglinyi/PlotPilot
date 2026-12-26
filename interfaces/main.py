@@ -59,6 +59,7 @@ from interfaces.runtime import BackendLifecycle, get_backend_lifecycle_settings
 from interfaces.runtime_state import (
     _get_shared_state,
     get_shared_novel_state,
+    shutdown_shared_state,
     update_shared_novel_state,
 )
 
@@ -98,7 +99,6 @@ def _get_lifecycle() -> BackendLifecycle:
             startup_time=STARTUP_TIME,
             start_daemon=_start_autopilot_daemon_thread,
             stop_daemon=_stop_autopilot_daemon_thread,
-            cleanup_orphans=_cleanup_orphan_python_processes,
             stop_async_bridge=_stop_async_bridge,
             stop_background_tasks=_stop_background_task_service,
             stop_persistence_consumer=_stop_persistence_consumer,
@@ -129,7 +129,10 @@ def _stop_persistence_consumer() -> None:
 def _stop_managed_resources() -> None:
     from application.engine.services.resource_manager import shutdown_resource_manager_if_initialized
 
-    shutdown_resource_manager_if_initialized()
+    try:
+        shutdown_resource_manager_if_initialized()
+    finally:
+        shutdown_shared_state()
 
 
 def _get_daemon_manager() -> AutopilotDaemonManager:
@@ -310,11 +313,6 @@ def _start_autopilot_daemon_thread():
     _sync_daemon_compat_state()
 
 
-def _cleanup_orphan_python_processes():
-    """兼容入口：清理 Windows 残留后端进程。"""
-    _get_daemon_manager().cleanup_orphans()
-
-
 def _stop_autopilot_daemon_thread():
     """兼容入口：停止自动驾驶守护进程。"""
     _get_daemon_manager().stop()
@@ -390,9 +388,7 @@ if os.name == "nt":
     try:
         def _sigbreak_handler(signum, frame):
             logger.info("收到 SIGBREAK 信号，强制退出")
-            _stop_autopilot_daemon_thread()
-            logging.shutdown()
-            os._exit(0)
+            _get_lifecycle().windows_forced_shutdown()
 
         signal.signal(signal.SIGBREAK, _sigbreak_handler)
     except (OSError, ValueError, AttributeError):

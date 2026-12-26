@@ -30,10 +30,10 @@ echo "[2/4] starting backend on http://127.0.0.1:8005"
 ) &
 BACKEND_PID=$!
 
-echo "[3/4] starting frontend on http://127.0.0.1:3000"
+echo "[3/4] starting frontend on http://127.0.0.1:3005"
 (
   cd "${ROOT_DIR}/frontend"
-  npm run dev -- --host 127.0.0.1 --port 3000
+  npm run dev -- --host 127.0.0.1 --port 3005
 ) &
 FRONTEND_PID=$!
 

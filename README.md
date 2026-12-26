@@ -234,7 +234,7 @@ cd frontend && npm install && npm run dev
 |------|------|
 | `http://127.0.0.1:8005` | 后端 API |
 | `http://127.0.0.1:8005/docs` | OpenAPI 交互文档 |
-| `http://localhost:3000` | 前端开发服务器 |
+| `http://localhost:3005` | 前端开发服务器 |
 
 生产构建后前端由 FastAPI 静态托管（`frontend/dist`），也可独立部署。
 

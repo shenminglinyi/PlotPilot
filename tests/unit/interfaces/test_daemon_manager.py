@@ -1,3 +1,5 @@
+import pytest
+
 from interfaces.api.settings import BackendSettings
 from interfaces.daemon_manager import (
     AutopilotDaemonManager,
@@ -74,6 +76,8 @@ def test_daemon_manager_start_respects_disable_auto_daemon():
 
 
 def test_daemon_manager_stop_signals_and_terminates_stuck_process(monkeypatch):
+    external_calls = []
+    monkeypatch.setattr("subprocess.run", lambda *a, **kw: external_calls.append(a))
     process = FakeProcess(alive=True)
     event = FakeEvent()
     manager = AutopilotDaemonManager(
@@ -87,7 +91,6 @@ def test_daemon_manager_stop_signals_and_terminates_stuck_process(monkeypatch):
     )
     manager.process = process
     manager.stop_event = event
-    monkeypatch.setattr("interfaces.daemon_manager.os.name", "posix")
 
     manager.stop()
 
@@ -96,3 +99,25 @@ def test_daemon_manager_stop_signals_and_terminates_stuck_process(monkeypatch):
     assert process.join_calls == [0.25, 0.5]
     assert manager.process is None
     assert manager.stop_event is None
+    assert external_calls == []
+
+
+def test_restart_does_not_replace_a_child_that_failed_to_stop(monkeypatch):
+    process = FakeProcess()
+    calls = []
+    process.terminate = lambda: calls.append("terminate")
+    process.kill = lambda: calls.append("kill")
+    manager = AutopilotDaemonManager(
+        log_level=20,
+        log_file="logs/test.log",
+        shared_state_provider=dict,
+        lifecycle_settings_provider=DaemonLifecycleSettings,
+    )
+    manager.process = process
+    monkeypatch.setattr(manager, "start", lambda: calls.append("start"))
+
+    with pytest.raises(RuntimeError, match="守护进程仍在运行"):
+        manager.restart()
+
+    assert calls == ["terminate", "kill"]
+    assert manager.process is process

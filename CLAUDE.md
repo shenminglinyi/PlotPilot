@@ -11,7 +11,7 @@ uvicorn interfaces.main:app --host 127.0.0.1 --port 8005 --reload
 # CLI entry point
 python cli.py serve --reload
 
-# Frontend — dev server (port 3000, proxies /api → 8005)
+# Frontend — dev server (port 3005, proxies /api → 8005)
 # `predev` hook auto-runs scripts/sync-builtin-taxonomy.mjs first
 cd frontend && npm run dev
 

@@ -13,17 +13,15 @@ from interfaces.runtime import AppRuntime
 
 logger = logging.getLogger(__name__)
 _runtime = AppRuntime(logger)
-_mp_manager: Any | None = None
-_shared_state: dict | None = None
 
 
 def _get_shared_state() -> dict:
     """Get the process-shared state dictionary, initializing it lazily."""
-    global _mp_manager, _shared_state
-    state = _runtime.get_shared_state()
-    _mp_manager = _runtime._mp_manager
-    _shared_state = state
-    return state
+    return _runtime.get_shared_state()
+
+
+def shutdown_shared_state() -> None:
+    _runtime.shutdown_shared_state()
 
 
 def update_shared_novel_state(novel_id: str, **fields: Any) -> None:

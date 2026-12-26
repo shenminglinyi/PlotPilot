@@ -80,59 +80,7 @@ def find_free_port(start=8005, max_try=20):
     for p in range(start, start + max_try):
         if not port_in_use(p):
             return p
-    return start
-
-
-def get_pid_by_port(port):
-    """返回占用指定端口的进程 PID，找不到返回 None（Windows / Unix 均支持）"""
-    import platform
-    system = platform.system()
-    try:
-        if system == "Windows":
-            result = subprocess.run(
-                ["netstat", "-ano"],
-                capture_output=True, text=True, timeout=10,
-                creationflags=NO_WIN,
-            )
-            for line in result.stdout.splitlines():
-                # 匹配 TCP 0.0.0.0:PORT 或 127.0.0.1:PORT，状态 LISTENING
-                parts = line.split()
-                if len(parts) >= 5 and f":{port}" in parts[1] and parts[3] == "LISTENING":
-                    try:
-                        return int(parts[4])
-                    except ValueError:
-                        continue
-        else:
-            result = subprocess.run(
-                ["lsof", "-ti", f"TCP:{port}", "-sTCP:LISTEN"],
-                capture_output=True, text=True, timeout=10,
-            )
-            pid_str = result.stdout.strip().split("\n")[0]
-            if pid_str:
-                return int(pid_str)
-    except Exception:
-        pass
-    return None
-
-
-def kill_port(port, timeout=5):
-    """
-    杀死占用指定端口的进程。
-    返回 True=成功释放端口 / False=未能释放
-    """
-    pid = get_pid_by_port(port)
-    if pid is None:
-        return True  # 端口本来就空闲
-
-    kill_process(pid, timeout=timeout)
-
-    # 等待端口释放（最多 timeout 秒）
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if not port_in_use(port):
-            return True
-        time.sleep(0.3)
-    return False
+    raise OSError(f"从端口 {start} 开始没有可用端口")
 
 
 DEFAULT_PORT = 8005
@@ -173,8 +121,11 @@ def write_lock(pid, port, proj_dir=None):
         pass
 
 
-def remove_lock(proj_dir=None):
-    """删除锁文件"""
+def remove_lock(*, owner_pid, proj_dir=None):
+    """仅移除当前启动器或其后端写入的锁。"""
+    current = read_lock(proj_dir)
+    if not current or current[0] != owner_pid:
+        return
     if proj_dir is None:
         proj_dir = get_proj_dir()
     try:
@@ -194,30 +145,6 @@ def is_process_alive(pid):
         return str(pid) in proc.stdout
     except Exception:
         return False
-
-
-def kill_process(pid, timeout=3):
-    """优雅终止进程 → 强杀（跨平台）"""
-    import platform
-    system = platform.system()
-    try:
-        if system == "Windows":
-            # Windows: 使用 taskkill
-            subprocess.run(
-                ["taskkill", "/PID", str(pid), "/T", "/F"],
-                capture_output=True, creationflags=NO_WIN,
-            )
-        else:
-            # Unix: 使用 signal
-            import signal
-            os.kill(pid, signal.SIGTERM)
-            time.sleep(min(timeout, 3))
-            if is_process_alive(pid):
-                os.kill(pid, signal.SIGKILL)
-                time.sleep(0.5)
-    except Exception:
-        # 进程可能已不存在，忽略错误
-        pass
 
 
 # ══════════════════════════════════════════════

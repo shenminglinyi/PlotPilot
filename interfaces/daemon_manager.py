@@ -4,9 +4,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import multiprocessing
-import os
-import signal
-import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -16,8 +13,6 @@ from interfaces.api.settings import BackendSettings, get_backend_settings
 
 
 logger = logging.getLogger(__name__)
-
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
 
 @dataclass(frozen=True)
@@ -29,13 +24,9 @@ class DaemonStatus:
 @dataclass(frozen=True)
 class DaemonLifecycleSettings:
     error_sleep_seconds: float = 10.0
-    powershell_list_timeout_seconds: float = 15.0
-    wmic_list_timeout_seconds: float = 8.0
-    orphan_taskkill_timeout_seconds: float = 5.0
     graceful_join_timeout_seconds: float = 2.0
     terminate_join_timeout_seconds: float = 1.0
     sigkill_join_timeout_seconds: float = 1.0
-    windows_taskkill_timeout_seconds: float = 3.0
 
 
 def get_daemon_lifecycle_settings() -> DaemonLifecycleSettings:
@@ -46,26 +37,6 @@ def get_daemon_lifecycle_settings() -> DaemonLifecycleSettings:
         error_sleep_seconds=positive_float(
             section_value(section, "error_sleep_seconds", defaults.error_sleep_seconds),
             defaults.error_sleep_seconds,
-        ),
-        powershell_list_timeout_seconds=positive_float(
-            section_value(
-                section,
-                "powershell_list_timeout_seconds",
-                defaults.powershell_list_timeout_seconds,
-            ),
-            defaults.powershell_list_timeout_seconds,
-        ),
-        wmic_list_timeout_seconds=positive_float(
-            section_value(section, "wmic_list_timeout_seconds", defaults.wmic_list_timeout_seconds),
-            defaults.wmic_list_timeout_seconds,
-        ),
-        orphan_taskkill_timeout_seconds=positive_float(
-            section_value(
-                section,
-                "orphan_taskkill_timeout_seconds",
-                defaults.orphan_taskkill_timeout_seconds,
-            ),
-            defaults.orphan_taskkill_timeout_seconds,
         ),
         graceful_join_timeout_seconds=positive_float(
             section_value(
@@ -90,14 +61,6 @@ def get_daemon_lifecycle_settings() -> DaemonLifecycleSettings:
                 defaults.sigkill_join_timeout_seconds,
             ),
             defaults.sigkill_join_timeout_seconds,
-        ),
-        windows_taskkill_timeout_seconds=positive_float(
-            section_value(
-                section,
-                "windows_taskkill_timeout_seconds",
-                defaults.windows_taskkill_timeout_seconds,
-            ),
-            defaults.windows_taskkill_timeout_seconds,
         ),
     )
 
@@ -224,130 +187,6 @@ def run_autopilot_daemon_process(
         process_logger.info("守护进程已停止")
 
 
-def cleanup_orphan_python_processes(logger_: logging.Logger | None = None) -> None:
-    """Windows cleanup for leftover PlotPilot/uvicorn Python processes."""
-    log = logger_ or logger
-    lifecycle_settings = get_daemon_lifecycle_settings()
-    current_pid = os.getpid()
-    log.info("检查残留进程（当前 PID=%s）...", current_pid)
-
-    ps_script = r"""$ErrorActionPreference = 'SilentlyContinue'
-Get-CimInstance Win32_Process | ForEach-Object {
-  $nl = ([string]$_.Name).ToLowerInvariant()
-  if ($nl -notin @('python.exe','python3.exe','pythonw.exe','plotpilot-backend.exe')) { return }
-  $cl = if ($null -eq $_.CommandLine) { '' } else { [string]$_.CommandLine }
-  $cl = $cl -replace "`t", ' '
-  [Console]::Out.WriteLine($_.ProcessId.ToString() + [char]9 + $cl)
-}
-"""
-
-    def _list_via_powershell() -> list[tuple[int, str]]:
-        result = subprocess.run(
-            [
-                "powershell",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-Command",
-                ps_script,
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=lifecycle_settings.powershell_list_timeout_seconds,
-            creationflags=NO_WINDOW,
-        )
-        if result.returncode != 0:
-            return []
-        rows: list[tuple[int, str]] = []
-        for line in result.stdout.splitlines():
-            line = line.strip()
-            if not line or "\t" not in line:
-                continue
-            pid_str, _, cmd = line.partition("\t")
-            if pid_str.strip().isdigit():
-                rows.append((int(pid_str), cmd.strip()))
-        return rows
-
-    def _list_via_wmic() -> list[tuple[int, str]]:
-        result = subprocess.run(
-            [
-                "wmic",
-                "process",
-                "where",
-                "name='python.exe' or name='python3.exe' or name='plotpilot-backend.exe'",
-                "get",
-                "processid,commandline",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=lifecycle_settings.wmic_list_timeout_seconds,
-            creationflags=NO_WINDOW,
-        )
-        if result.returncode != 0:
-            return []
-        rows: list[tuple[int, str]] = []
-        for line in result.stdout.strip().split("\n"):
-            line = line.strip()
-            if not line or "CommandLine" in line:
-                continue
-            if any(keyword in line.lower() for keyword in ("plotpilot", "autopilot", "uvicorn", "interfaces.main")):
-                parts = line.split()
-                for part in reversed(parts):
-                    if part.isdigit():
-                        rows.append((int(part), line))
-                        break
-        return rows
-
-    keywords = ("plotpilot", "autopilot", "uvicorn", "interfaces.main")
-    killed_count = 0
-
-    try:
-        candidates: list[tuple[int, str]] = []
-        try:
-            candidates = _list_via_powershell()
-        except OSError as exc:
-            log.debug("PowerShell 枚举进程不可用: %s", exc)
-        except subprocess.TimeoutExpired:
-            log.warning("PowerShell 枚举进程超时，尝试 wmic")
-        if not candidates:
-            try:
-                candidates = _list_via_wmic()
-            except OSError as exc:
-                log.debug("wmic 枚举进程不可用: %s", exc)
-            except subprocess.TimeoutExpired:
-                log.warning("wmic 枚举进程超时")
-
-        for pid, cmdline in candidates:
-            low = cmdline.lower()
-            if not any(k in low for k in keywords) or pid == current_pid:
-                continue
-            try:
-                log.info("清理残留进程 PID=%s: %s...", pid, cmdline[:80])
-                subprocess.run(
-                    ["taskkill", "/F", "/PID", str(pid)],
-                    capture_output=True,
-                    timeout=lifecycle_settings.orphan_taskkill_timeout_seconds,
-                    creationflags=NO_WINDOW,
-                )
-                killed_count += 1
-            except Exception as exc:
-                log.warning("清理进程 %s 失败: %s", pid, exc)
-
-        if killed_count > 0:
-            log.info("已清理 %s 个残留进程", killed_count)
-        else:
-            log.info("未发现残留进程")
-
-    except subprocess.TimeoutExpired:
-        log.warning("进程清理超时")
-    except FileNotFoundError as exc:
-        log.warning("进程清理失败（未找到 PowerShell/wmic）: %s", exc)
-    except Exception as exc:
-        log.warning("进程清理失败: %s", exc)
-
-
 class AutopilotDaemonManager:
     """Owns the API process view of the autopilot daemon child process."""
 
@@ -380,9 +219,6 @@ class AutopilotDaemonManager:
             running=running,
             pid=self.process.pid if self.process else None,
         )
-
-    def cleanup_orphans(self) -> None:
-        cleanup_orphan_python_processes(self._logger)
 
     def start(self) -> None:
         if self.process is not None and self.process.is_alive():
@@ -449,8 +285,6 @@ class AutopilotDaemonManager:
         self._logger.info("守护进程已创建并启动（独立进程模式，流式队列 + 共享状态 + 持久化队列已传递）")
 
     def stop(self) -> None:
-        daemon_pid = self.process.pid if self.process else None
-
         try:
             from application.engine.services.persistence_queue import shutdown_persistence_queue_if_initialized
 
@@ -469,40 +303,25 @@ class AutopilotDaemonManager:
             self._logger.info("正在停止守护进程...")
             self.stop_event.set()
 
-        if self.process and self.process.is_alive():
-            lifecycle_settings = self._lifecycle_settings_provider()
-            self.process.join(timeout=lifecycle_settings.graceful_join_timeout_seconds)
-            if self.process.is_alive():
+        # Only the Process created by start() belongs to this manager. Tauri
+        # owns the Windows job containing the backend and its descendants.
+        child = self.process
+        if child is not None and child.is_alive():
+            settings = self._lifecycle_settings_provider()
+            child.join(timeout=settings.graceful_join_timeout_seconds)
+            if child.is_alive():
                 self._logger.warning("守护进程未在超时时间内停止，强制终止")
-                self.process.terminate()
-                self.process.join(timeout=lifecycle_settings.terminate_join_timeout_seconds)
-                if self.process.is_alive():
-                    self._logger.warning("守护进程仍未停止，使用 SIGKILL")
-                    try:
-                        os.kill(self.process.pid, signal.SIGKILL)
-                        self.process.join(timeout=lifecycle_settings.sigkill_join_timeout_seconds)
-                    except Exception as exc:
-                        self._logger.error("强制终止守护进程失败: %s", exc)
-            else:
-                self._logger.info("守护进程已成功停止")
-
-        if os.name == "nt" and daemon_pid:
-            try:
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(daemon_pid)],
-                    capture_output=True,
-                    timeout=self._lifecycle_settings_provider().windows_taskkill_timeout_seconds,
-                    creationflags=NO_WINDOW,
-                )
-                self._logger.info("Windows: 已通过 taskkill 终止守护进程 PID=%s", daemon_pid)
-            except Exception as exc:
-                self._logger.debug("taskkill 终止守护进程失败（可能已退出）: %s", exc)
+                child.terminate()
+                child.join(timeout=settings.terminate_join_timeout_seconds)
+            if child.is_alive():
+                child.kill()
+                child.join(timeout=settings.sigkill_join_timeout_seconds)
+            if child.is_alive():
+                raise RuntimeError("守护进程仍在运行，保留进程句柄")
+            self._logger.info("守护进程已停止")
 
         self.process = None
         self.stop_event = None
-
-        if os.name == "nt":
-            self.cleanup_orphans()
 
     def restart(self) -> None:
         self.stop()

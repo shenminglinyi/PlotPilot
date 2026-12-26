@@ -225,10 +225,6 @@ world:
 daemon:
   lifecycle:
     error_sleep_seconds: 10.0
-    powershell_list_timeout_seconds: 15.0
-    wmic_list_timeout_seconds: 8.0
-    orphan_taskkill_timeout_seconds: 5.0
     graceful_join_timeout_seconds: 2.0
     terminate_join_timeout_seconds: 1.0
     sigkill_join_timeout_seconds: 1.0
-    windows_taskkill_timeout_seconds: 3.0

@@ -24,7 +24,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 PROJ_ROOT = Path(__file__).resolve().parents[1]
@@ -178,28 +177,6 @@ def _needs_build(force: bool) -> bool:
         return True
 
 
-def _try_kill_running_backend() -> None:
-    """尽量结束仍占着输出目录的旧进程，避免覆盖失败（Windows 上尤为常见）。"""
-    if os.name == "nt":
-        r = subprocess.run(
-            ["taskkill", "/F", "/IM", f"{EXE_NAME}.exe", "/T"],
-            capture_output=True,
-            text=True,
-        )
-        if r.returncode == 0:
-            print("[freeze] 已结束正在运行的进程:", EXE_NAME + ".exe")
-            time.sleep(0.6)
-        return
-
-    if sys.platform == "darwin":
-        subprocess.run(
-            ["pkill", "-f", EXE_NAME],
-            capture_output=True,
-            text=True,
-        )
-        time.sleep(0.3)
-
-
 def _run_pyinstaller() -> None:
     if not LAUNCHER.is_file():
         raise FileNotFoundError(LAUNCHER)
@@ -284,7 +261,8 @@ def _run_pyinstaller() -> None:
         if not built_exe.is_file():
             raise RuntimeError(f"PyInstaller 未生成 {built_exe}")
 
-        shutil.rmtree(BUNDLE_DIR, ignore_errors=True)
+        if BUNDLE_DIR.exists():
+            shutil.rmtree(BUNDLE_DIR)
         shutil.move(str(built_tree), str(BUNDLE_DIR))
     finally:
         shutil.rmtree(tmp_parent, ignore_errors=True)
@@ -357,9 +335,6 @@ def main() -> None:
     if not _needs_build(args.force):
         print(f"[freeze] Cache hit，跳过 PyInstaller（{EXE_PATH}）")
         return
-
-    if args.force:
-        _try_kill_running_backend()
 
     _run_pyinstaller()
     _restore_gitkeep()

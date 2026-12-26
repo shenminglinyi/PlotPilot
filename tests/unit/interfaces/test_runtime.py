@@ -28,6 +28,24 @@ def test_app_runtime_missing_state_returns_empty_dict():
     assert runtime.get_shared_novel_state("missing") == {}
 
 
+def test_shared_state_stops_only_the_manager_it_started(monkeypatch):
+    events = []
+    manager = SimpleNamespace(dict=dict, shutdown=lambda: events.append("shutdown"))
+
+    def create_manager():
+        events.append("start")
+        return manager
+
+    monkeypatch.setattr("interfaces.runtime.multiprocessing.Manager", create_manager)
+    runtime = AppRuntime()
+    runtime.shutdown_shared_state()
+    first = runtime.get_shared_state()
+    runtime.shutdown_shared_state()
+    runtime.shutdown_shared_state()
+    assert runtime.get_shared_state() is not first
+    assert events == ["start", "shutdown", "start"]
+
+
 def test_runtime_state_module_is_canonical_shared_state_accessor(monkeypatch):
     runtime = AppRuntime()
     runtime._shared_state = {}
@@ -51,9 +69,9 @@ def test_backend_lifecycle_startup_orchestrates_runtime_steps(monkeypatch):
     lifecycle = BackendLifecycle(
         start_daemon=lambda: calls.append("start_daemon"),
         stop_daemon=lambda: calls.append("stop_daemon"),
-        cleanup_orphans=lambda: calls.append("cleanup_orphans"),
     )
     monkeypatch.setattr("interfaces.runtime.os.name", "nt")
+    monkeypatch.setattr("subprocess.run", lambda *a, **kw: calls.append("external process"))
     monkeypatch.setattr(
         "infrastructure.persistence.database.write_dispatch.startup_sqlite_writes_bypass_queue",
         lambda: nullcontext(),
@@ -66,7 +84,6 @@ def test_backend_lifecycle_startup_orchestrates_runtime_steps(monkeypatch):
     lifecycle.startup(registered_route_count=3)
 
     assert calls == [
-        "cleanup_orphans",
         "stop_running",
         "persistence",
         "recover_drafts",

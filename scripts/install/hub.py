@@ -3,7 +3,7 @@
 PlotPilot（墨枢）统一 GUI 中心（Hub）— 模块化重构版
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 双击即用，全自动流程，防闪退设计：
-  ① 单实例检测（已运行则提示 / 杀掉重启动）
+  ① 单实例检测（已运行则提示打开现有实例）
   ② 环境自检（Python → venv → 依赖 → 前端 → .env）
   ③ 启动后端服务（进度条 + 实时日志）
   ④ 可选：打包分享
@@ -87,10 +87,10 @@ from theme import (
     WINDOW_W, WINDOW_H, TITLE_BAR_H, LOGO_H, FOOT_H, CARD_PADX,
 )
 from utils import (
-    get_proj_dir, get_log_dir, NO_WIN, _TK_OK,
+    get_proj_dir, get_log_dir,
     read_lock, write_lock, remove_lock,
-    is_process_alive, port_in_use, find_free_port,
-    save_crash_log, kill_process, DEFAULT_PORT,
+    is_process_alive, port_in_use,
+    save_crash_log, DEFAULT_PORT,
 )
 from ui_base import (
     BaseWindow, LogPanel, StatusCard, StepIndicator, FootBar,
@@ -222,9 +222,9 @@ class HubWindow(BaseWindow):
     # ═══════════════════════════════════════
     def _handle_close(self):
         self._running_list[0] = False
-        remove_lock()
         if self._backend:
             self._backend.terminate()
+        remove_lock(owner_pid=os.getpid())
 
     # ═══════════════════════════════════════
     # 核心流程
@@ -297,49 +297,12 @@ class HubWindow(BaseWindow):
         if lock_info:
             old_pid, old_port = lock_info
             if is_process_alive(old_pid) and port_in_use(old_port):
-                self.log(f"发现旧实例 (PID={old_pid}, 端口={old_port})，自动终止...", "warn")
-                self.log("正在清理旧进程...", "title")
-                try:
-                    kill_process(old_pid)
-                    self.log(f"旧进程 PID={old_pid} 已终止", "ok")
-                except Exception as e:
-                    self.log(f"终止旧进程时出错: {e}", "warn")
-                # 额外清理：杀掉同端口的残留 python 进程
-                self._kill_orphan_processes(old_port)
-                remove_lock()
-                self.log("旧实例已清理，将重新启动", "ok")
-            else:
-                self.log("旧进程已不存在，清理残留锁文件", "ok")
-                remove_lock()
+                self._show_running_dialog(old_pid, old_port)
+                return False
 
         write_lock(os.getpid(), self._port)
         self.set_progress(5, "单实例检测通过", "✔", 0)
         return True
-
-    def _kill_orphan_processes(self, port):
-        """清理占用指定端口的孤儿 python/uvicorn 进程"""
-        import subprocess as _sp
-        try:
-            # Windows: 用 netstat 找到占用端口的 PID
-            r = _sp.run(
-                ["netstat", "-ano"],
-                capture_output=True, text=True, timeout=10,
-                creationflags=NO_WIN,
-            )
-            for line in r.stdout.splitlines():
-                if f":{port}" in line and "LISTENING" in line:
-                    parts = line.split()
-                    if parts:
-                        orphan_pid = parts[-1]
-                        try:
-                            pid_int = int(orphan_pid)
-                            if pid_int != os.getpid():
-                                kill_process(pid_int)
-                                self.log(f"已清理孤儿进程 PID={pid_int}", "ok")
-                        except (ValueError, Exception):
-                            pass
-        except Exception as e:
-            self.log(f"清理孤儿进程时出错: {e}", "warn")
 
     def _show_running_dialog(self, old_pid, old_port):
         import webbrowser as _wb
@@ -349,21 +312,9 @@ class HubWindow(BaseWindow):
                 _wb.open(f"http://127.0.0.1:{old_port}")
                 self.root.destroy()
 
-            def _kill_and_restart():
-                self.log(f"正在终止旧进程 PID={old_pid}...", "warn")
-                try:
-                    kill_process(old_pid)
-                    self.log("旧进程已终止", "ok")
-                except Exception as e:
-                    self.log(f"终止进程时出错: {e}", "warn")
-                remove_lock()
-                threading.Thread(target=self._main_flow, daemon=True).start()
-
             btns = [
                 ("✓ 打开浏览器", _open_and_close,
                  {"bg": OK_C, "fg": "#fff", "activebackground": "#22c55e"}),
-                ("✕ 杀掉并重启", _kill_and_restart,
-                 {"bg": ERR_C, "fg": "#fff", "activebackground": "#dc2626"}),
                 ("取消", lambda: self.root.destroy(), {}),
             ]
             content = (
@@ -706,7 +657,7 @@ def main():
     except Exception:
         pass
 
-    if _import_errors and not _TK_OK:
+    if _import_errors and not _tk_ok:
         print("=" * 56)
         print("[FATAL] PlotPilot 无法启动:")
         for err in _import_errors:
@@ -739,7 +690,7 @@ def main():
         print(f"\n[FATAL] 未捕获异常: {e}")
         print(tb)
 
-        if _TK_OK:
+        if _tk_ok:
             try:
                 root = tk.Tk()
                 root.withdraw()

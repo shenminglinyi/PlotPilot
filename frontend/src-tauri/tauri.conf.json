@@ -5,7 +5,7 @@
   "identifier": "com.plotpilot.desktop",
   "build": {
     "frontendDist": "../dist",
-    "devUrl": "http://localhost:3000",
+    "devUrl": "http://localhost:3005",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
   },
