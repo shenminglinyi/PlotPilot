@@ -1,22 +1,39 @@
-"""OpenAI 兼容网关：模型列表请求的 base URL 归一化。"""
+"""验证模型列表实际访问的地址与推理使用的网关根路径一致。"""
 
-from interfaces.api.v1.workbench.llm_control import _openai_compatible_models_base
+import httpx
+import pytest
 
-
-def test_empty_defaults_to_official_v1():
-    assert _openai_compatible_models_base('') == 'https://api.openai.com/v1'
-
-
-def test_host_only_appends_v1():
-    assert _openai_compatible_models_base('https://api.zhongzhuan.win') == 'https://api.zhongzhuan.win/v1'
-    assert _openai_compatible_models_base('https://api.zhongzhuan.win/') == 'https://api.zhongzhuan.win/v1'
+from interfaces.api.v1.workbench.llm_control import ModelListRequest, list_models
 
 
-def test_preserves_non_root_path():
-    assert _openai_compatible_models_base('https://ark.cn-beijing.volces.com/api/v3') == (
-        'https://ark.cn-beijing.volces.com/api/v3'
-    )
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("base_url", "expected"),
+    [
+        ("", "https://api.openai.com/v1/models"),
+        ("api.openai.com/", "https://api.openai.com/v1/models"),
+        ("https://api.deepseek.com", "https://api.deepseek.com/v1/models"),
+        # 自定义网关可以直接在根路径提供服务，不能擅自添加 /v1。
+        ("https://gateway.example/", "https://gateway.example/models"),
+        ("https://gateway.example/v1", "https://gateway.example/v1/models"),
+        ("https://gateway.example/v1/responses", "https://gateway.example/v1/models"),
+        ("https://gateway.example/v1/models/", "https://gateway.example/v1/models"),
+        ("https://ark.cn-beijing.volces.com/api/v3", "https://ark.cn-beijing.volces.com/api/v3/models"),
+        (
+            "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+            "https://ark.cn-beijing.volces.com/api/plan/v3/models",
+        ),
+        (
+            "https://ark.cn-beijing.volces.com/api/coding/v3/",
+            "https://ark.cn-beijing.volces.com/api/coding/v3/models",
+        ),
+    ],
+)
+async def test_openai_model_list_url(monkeypatch, base_url, expected):
+    async def get(self, url, **kwargs):
+        assert url == expected
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"data": [{"id": "demo"}]})
 
-
-def test_explicit_v1_unchanged():
-    assert _openai_compatible_models_base('https://x.example/v1') == 'https://x.example/v1'
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    result = await list_models(ModelListRequest(protocol="openai", base_url=base_url, api_key="test"))
+    assert [item.id for item in result.items] == ["demo"]
