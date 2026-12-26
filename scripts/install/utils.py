@@ -24,7 +24,7 @@ NO_WIN = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 def get_proj_dir():
     """返回项目根目录（Plotpilot/）
 
-    兼容 3 种环境:
+    支持以下环境
       - PyInstaller exe: exe 所在目录的上级链中，含 requirements.txt 的目录为项目根（常见布局 tools/plotpilot/）
       - 普通 Python: __file__ 往上3级 (install -> scripts -> 项目根)
     """
@@ -39,12 +39,20 @@ def get_proj_dir():
             if os.path.exists(os.path.join(d, "requirements.txt")):
                 return d
             d = os.path.dirname(d)
-        # 兜底: 返回 exe 的上两级
-        return os.path.dirname(os.path.dirname(exe_dir))
+        # 独立分发时将日志、锁和虚拟环境放在启动器目录。
+        return exe_dir
     else:
         # 普通 Python: __file__ 位于 scripts/install/utils.py
         # 往上 3 级: install -> scripts -> proj_root
         return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def get_requirements_dir():
+    """独立启动器从 PyInstaller 资源目录读取依赖清单，不在该目录写入日志。"""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle and os.path.isfile(os.path.join(bundle, "requirements.txt")):
+        return bundle
+    return get_proj_dir()
 
 
 def get_venv_python(proj_dir=None):

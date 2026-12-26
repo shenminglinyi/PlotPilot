@@ -33,3 +33,23 @@ def test_stopping_old_launcher_preserves_new_lock(tmp_path):
     assert utils.read_lock(tmp_path) == (123, 8005)
     utils.remove_lock(proj_dir=tmp_path, owner_pid=123)
     assert utils.read_lock(tmp_path) is None
+
+
+def test_standalone_launcher_reads_bundled_requirements_and_keeps_state_outside(tmp_path, monkeypatch):
+    launcher = tmp_path / "plotpilot"
+    bundle = launcher / "_internal"
+    bundle.mkdir(parents=True)
+    (bundle / "requirements.txt").write_text("-r requirements-nsis.txt")
+    (bundle / "requirements-nsis.txt").write_text("httpx==0.27.0")
+    monkeypatch.setattr(utils.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(utils.sys, "executable", str(launcher / "plotpilot.exe"))
+    monkeypatch.setattr(utils.sys, "_MEIPASS", str(bundle), raising=False)
+
+    assert utils.get_requirements_dir() == str(bundle)
+    assert utils.get_proj_dir() == str(launcher)
+    assert utils.get_log_dir() == str(launcher / "logs")
+
+
+def test_source_launcher_reads_requirements_from_project(monkeypatch):
+    monkeypatch.delattr(utils.sys, "_MEIPASS", raising=False)
+    assert utils.get_requirements_dir() == utils.get_proj_dir()

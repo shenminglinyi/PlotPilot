@@ -28,7 +28,7 @@ import threading
 import time
 
 from theme import OK_C, WARN_C, ERR_C, ACCENT2, TEXT, BG3
-from utils import get_proj_dir, get_log_dir, NO_WIN
+from utils import get_proj_dir, get_log_dir, get_requirements_dir, NO_WIN
 
 
 # ══════════════════════════════════════════════
@@ -206,7 +206,7 @@ class PipInstaller:
             pass
 
         # 构建命令
-        req_file = os.path.join(self.proj_dir, req_file_name)
+        req_file = os.path.join(get_requirements_dir(), req_file_name)
         if not os.path.exists(req_file):
             self._log(f"!!! {req_file_name} 不存在: {req_file}", "error")
             self._write_log(f"ERROR: {req_file_name} not found: {req_file}")
