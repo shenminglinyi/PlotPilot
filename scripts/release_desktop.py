@@ -80,9 +80,11 @@ def run(
     return result
 
 
-def require_tool(name: str) -> None:
-    if shutil.which(name) is None:
+def require_tool(name: str) -> str:
+    path = shutil.which(name)
+    if path is None:
         fail(f"required command is not available: {name}")
+    return path
 
 
 def assert_version_manifests_clean() -> None:
@@ -116,8 +118,10 @@ def assert_signing_secrets() -> None:
 
 
 def prepare(version: str, *, skip_build: bool) -> None:
-    for tool in ("git", "gh", "npm", "cargo"):
+    for tool in ("git", "gh", "cargo"):
         require_tool(tool)
+    # On Windows CreateProcess needs the resolved npm.cmd launcher.
+    npm = require_tool("npm")
     assert_version_manifests_clean()
     assert_remote_tag_absent(f"v{version}")
     assert_signing_secrets()
@@ -127,7 +131,7 @@ def prepare(version: str, *, skip_build: bool) -> None:
     run([sys.executable, "scripts/sync_release_version.py", "--check"])
     run([sys.executable, "-m", "pytest", "tests/unit/scripts", "-q"])
     if not skip_build:
-        run(["npm", "run", "build"], cwd=ROOT / "frontend")
+        run([npm, "run", "build"], cwd=ROOT / "frontend")
         run(
             [
                 "cargo",

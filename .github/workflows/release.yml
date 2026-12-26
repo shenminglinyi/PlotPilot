@@ -165,6 +165,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prepare release page and in-app summary
+        run: |
+          version="$(tr -d '\r\n' < VERSION)"
+          source_file="docs/releases/$version.md"
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          if [[ -f "$source_file" ]]; then
+            title="$(sed -n '1s/^# //p' "$source_file")"
+            tail -n +3 "$source_file" > "$notes_file"
+          else
+            title="PlotPilot v$version"
+            cat > "$notes_file" <<EOF
+          PlotPilot $version 已发布，支持 Windows x64、macOS Apple 芯片和 Intel 处理器。
+
+          三个平台均支持签名自动更新。macOS 安装包采用临时签名（ad hoc），首次打开时可能出现系统提示。
+          EOF
+          fi
+          test -n "$title" && test -n "$(head -n 1 "$notes_file")" || {
+            echo "Expected a Markdown title, a blank line and a summary in $source_file"
+            exit 1
+          }
+          printf '%s\n' "$title" > "$RUNNER_TEMP/release-title.txt"
+
       - name: Download and verify every release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -180,7 +202,7 @@ jobs:
             --repository "${{ github.repository }}" \
             --tag "${{ github.ref_name }}" \
             --version "$version" \
-            --notes "PlotPilot $version：Windows 与 macOS 双平台发布。"
+            --notes "$(head -n 1 "$RUNNER_TEMP/release-notes.md")"
           python scripts/validate_updater_manifest.py \
             --manifest "$release_dir/latest.json" \
             --version "$version" \
@@ -193,18 +215,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="$(tr -d '\r\n' < VERSION)"
-          notes_file="$RUNNER_TEMP/release-notes.md"
-          cat > "$notes_file" <<EOF
-          ## PlotPilot $version
-
-          - Windows x64 安装包
-          - macOS Apple Silicon 安装包
-          - macOS Intel 安装包
-          - 三个平台均支持签名自动更新
-
-          macOS 版本使用 ad-hoc 代码签名，首次打开时可能需要在“系统设置 → 隐私与安全性”中允许。
-          EOF
           gh release edit "${{ github.ref_name }}" \
-            --notes-file "$notes_file" \
+            --title "$(cat "$RUNNER_TEMP/release-title.txt")" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
             --draft=false --latest
