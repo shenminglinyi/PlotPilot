@@ -553,18 +553,17 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
             getattr(anti_report, "metrics", None), "overall_assessment", None
         )
     anti_ai_severe = anti_assessment == "严重"
+    from application.engine.services.audit_snapshot import audit_snapshot, chapter_warnings, requires_style_review
 
-    pause_gate = (not auto) and (
-        bool(getattr(prefs, "pause_after_each_chapter_audit", False))
-        or (
-            bool(getattr(prefs, "audit_pause_on_hard_fail", False))
-            and hard_fail
-        )
-        or (
-            bool(getattr(prefs, "audit_pause_on_anti_ai_severe", False))
-            and anti_ai_severe
-        )
+    novel.last_audit_issues = chapter_warnings(
+        getattr(novel, "last_audit_issues", []), drift_result, anti_assessment, voice_alert=hard_voice,
     )
+
+    style_hold = requires_style_review(prefs, novel.last_audit_issues)
+    pause_gate = style_hold or (not auto and (
+        bool(getattr(prefs, "pause_after_each_chapter_audit", False))
+        or (bool(getattr(prefs, "audit_pause_on_hard_fail", False)) and hard_fail)
+    ))
 
     novel.audit_progress = None  # 审计完成，清除进度标记
     novel.current_beat_index = 0  # 🔥 重置节拍索引，下一章从节拍 0 开始
@@ -633,6 +632,9 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
         audit_progress=None,
         current_beat_index=0,  # 🔥 同步重置节拍索引到共享内存
         current_auto_chapters=novel.current_auto_chapters,  # 🔥 同步已完成章节数
+        last_chapter_audit=audit_snapshot(vars(novel)),
+        **({"writing_substep": "audit_review"} if pause_gate else {}),
+        last_audit_issues=novel.last_audit_issues,
         last_audit_chapter_number=novel.last_audit_chapter_number,
         last_audit_similarity=novel.last_audit_similarity,
         last_audit_drift_alert=novel.last_audit_drift_alert,

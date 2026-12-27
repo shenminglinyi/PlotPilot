@@ -131,6 +131,10 @@ async def _process_novel(host: Any, novel: Novel) -> None:
             logger.info("[%s] 开始审计", novel.novel_id)
             await run_chapter_audit(host, novel)
         elif novel.current_stage == NovelStage.PAUSED_FOR_REVIEW:
+            from application.engine.services.audit_snapshot import requires_style_review
+
+            if requires_style_review(getattr(novel, "generation_prefs", None), getattr(novel, "last_audit_issues", [])):
+                return
             if getattr(novel, "auto_approve_mode", False):
                 shared = _active_invocation_state(novel.novel_id.value)
                 if shared.get("has_active_invocation"):

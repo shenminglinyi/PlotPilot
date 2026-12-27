@@ -70,6 +70,8 @@ export function buildAutopilotReactiveFingerprint(status: AutopilotStatusLike): 
         audit.narrative_sync_ok === true ? '1' : '0',
         audit.similarity_score ?? '',
         audit.at ?? '',
+        audit.vector_stored ?? '',
+        JSON.stringify(audit.issues ?? []),
         audit.drift_alert === true ? '1' : '0',
       ].join(':')
     : ''

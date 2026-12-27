@@ -11,6 +11,7 @@
 - 支持增量加载（只加载活跃小说）
 """
 import logging
+from application.engine.services.audit_snapshot import audit_snapshot
 import time
 from typing import Any, Dict, List, Optional
 
@@ -177,7 +178,10 @@ class StateBootstrap:
                 """SELECT id, title, autopilot_status, autopilot_run_epoch, current_stage,
                           current_act, current_chapter_in_act, current_beat_index,
                           current_auto_chapters, target_chapters, target_words_per_chapter,
-                          consecutive_error_count, last_chapter_tension, auto_approve_mode, last_audit_issues
+                          consecutive_error_count, last_chapter_tension, auto_approve_mode, last_audit_issues,
+                          last_audit_chapter_number, last_audit_at, last_audit_similarity, last_audit_drift_alert,
+                          last_audit_narrative_ok, last_audit_vector_stored, last_audit_foreshadow_stored,
+                          last_audit_triples_extracted
                    FROM novels"""
             )
 
@@ -205,7 +209,10 @@ class StateBootstrap:
                 """SELECT id, title, autopilot_status, autopilot_run_epoch, current_stage,
                           current_act, current_chapter_in_act, current_beat_index,
                           current_auto_chapters, target_chapters, target_words_per_chapter,
-                          consecutive_error_count, last_chapter_tension, auto_approve_mode, last_audit_issues
+                          consecutive_error_count, last_chapter_tension, auto_approve_mode, last_audit_issues,
+                          last_audit_chapter_number, last_audit_at, last_audit_similarity, last_audit_drift_alert,
+                          last_audit_narrative_ok, last_audit_vector_stored, last_audit_foreshadow_stored,
+                          last_audit_triples_extracted
                    FROM novels WHERE id = ?""",
                 (novel_id,),
             )
@@ -249,6 +256,8 @@ class StateBootstrap:
         if not narrative_reason and macro_structure_ready and novel.get("current_stage") in ("paused_for_review", "reviewing"):
             extra["writing_substep"] = "macro_planning"
             extra["writing_substep_label"] = "宏观规划 · 结构已生成"
+        if audit := audit_snapshot(novel):
+            extra["last_chapter_audit"] = audit
         self._shared.set_novel_state(novel["id"], state, **extra)
 
     def _macro_structure_ready(self, novel_id: str) -> bool:

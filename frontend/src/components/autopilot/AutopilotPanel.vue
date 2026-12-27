@@ -11,6 +11,10 @@
     </div>
     <n-alert v-if="statusPollDisabled" type="warning">未找到这本作品的托管状态，请返回书架重新打开。</n-alert>
     <n-spin v-else-if="!status && !statusConnectivityFailures" size="small" />
+    <n-alert v-if="auditWarnings.length" :type="auditWarnings.some(item => item.severity === 'high') ? 'error' : 'warning'"
+      :title="'第 ' + status.last_chapter_audit.chapter_number + ' 章 · 需要关注'" role="status">
+      <div v-for="item in auditWarnings" :key="item.code">{{ item.message }}</div>
+    </n-alert>
     <section v-if="status" class="ap-hero" aria-label="运行状态">
       <div class="ap-hero__top">
         <div class="ap-hero__status">
@@ -295,14 +299,14 @@
                 <template #unchecked>关闭</template>
               </n-switch>
               <n-text depth="3" class="pp-text-caption">
-                跳过所有人工审阅
+                跳过常规人工审阅
               </n-text>
             </n-space>
           </n-form-item>
 
           <n-alert type="info" :show-icon="false" style="font-size: var(--font-size-caption); margin-top: -8px">
             <template v-if="startConfig.auto_approve_mode">
-              <strong>全自动模式已开启</strong>：系统将跳过所有审阅环节，自动运行直到写完。
+              <strong>全自动模式已开启</strong>：系统会跳过常规审阅。若单独开启了严重文风告警暂停，仍需手动确认。
             </template>
             <template v-else>
               达到 <strong>{{ startConfig.target_chapters }} 章</strong> 目标时自动完成全书。
@@ -356,6 +360,10 @@ const aiInvocationStore = useAIInvocationStore()
 const panelPerformance = runtimePerformance.autopilotPanel
 
 const status = ref(null)
+const auditWarnings = computed(() => {
+  const issues = status.value?.last_chapter_audit?.issues
+  return Array.isArray(issues) ? issues.filter(item => String(item?.code).startsWith('chapter_audit.')) : []
+})
 const toggling = ref(false)
 const aiPanelOpening = ref(false)
 const planExpanded = ref(false)

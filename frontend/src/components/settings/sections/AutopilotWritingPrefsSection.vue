@@ -28,7 +28,7 @@
             <div class="card-head">
               <span class="card-title">章末审阅闸门</span>
               <n-text depth="3" class="card-caption">
-                与小说家「一章一停 / 硬伤打回」对齐。开启后全托管在每章审计结束进入<n-text strong>待审阅</n-text>，须在工作台点「恢复」才继续；开启「全自动审阅跳过」的书目仍会跳过。
+                与小说家「一章一停 / 硬伤打回」对齐。开启后全托管在每章审计结束进入<n-text strong>待审阅</n-text>，须在工作台点「恢复」才继续；全自动模式会跳过常规审阅，单独开启的严重文风告警仍会暂停。
               </n-text>
             </div>
             <n-divider class="card-divider" />
@@ -77,7 +77,7 @@
               <div class="row-label">
                 <span class="row-title">Anti-AI「严重」时暂停</span>
                 <n-text depth="3" class="row-hint">
-                  仅当本章 Anti-AI 综合判定为「严重」时进入待审阅（「中等」仍只告警）。
+                  开启后即使全自动运行也会在「严重」时暂停，等待作者确认。「中等」只提醒，系统不会自动改写正文。
                 </n-text>
               </div>
               <n-switch

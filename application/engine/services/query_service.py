@@ -12,6 +12,7 @@
 """
 import json
 import logging
+from application.engine.services.audit_snapshot import audit_snapshot
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional
@@ -211,6 +212,8 @@ def _merge_runtime_fields_from_raw(
             pass
     if raw.get("last_chapter_audit") is not None:
         payload["last_chapter_audit"] = raw.get("last_chapter_audit")
+    elif audit := audit_snapshot(raw):
+        payload["last_chapter_audit"] = audit
     return _augment_review_fields(payload)
 
 
@@ -474,6 +477,9 @@ class QueryService:
                           current_act, current_chapter_in_act, current_beat_index,
                           current_auto_chapters, target_chapters, target_words_per_chapter,
                           consecutive_error_count, last_chapter_tension, auto_approve_mode, last_audit_issues,
+                          last_audit_chapter_number, last_audit_at, last_audit_similarity, last_audit_drift_alert,
+                          last_audit_narrative_ok, last_audit_vector_stored, last_audit_foreshadow_stored,
+                          last_audit_triples_extracted,
                           EXISTS (SELECT 1 FROM story_nodes
                                   WHERE novel_id = novels.id AND lower(node_type) = 'volume') AS macro_ready
                    FROM novels WHERE id = ?""",
@@ -560,7 +566,7 @@ class QueryService:
                     in ("paused_for_review", "reviewing")
                 ),
                 auto_approve_mode=bool(novel_row['auto_approve_mode']),
-                last_chapter_audit=None,
+                last_chapter_audit=audit_snapshot(novel_row),
                 audit_progress=None,
                 daemon_alive=self._shared.is_daemon_alive(),
                 daemon_heartbeat_at=self._shared.get_daemon_heartbeat(),
