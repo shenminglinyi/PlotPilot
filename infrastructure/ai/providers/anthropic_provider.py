@@ -6,6 +6,7 @@ from typing import Any, AsyncIterator
 import httpx
 from anthropic import Anthropic, AsyncAnthropic
 
+from infrastructure.ai.url_utils import uses_minimax_bearer
 from domain.ai.services.llm_service import GenerationConfig, GenerationResult
 from domain.ai.value_objects.prompt import Prompt
 from domain.ai.value_objects.token_usage import TokenUsage
@@ -102,7 +103,7 @@ class AnthropicProvider(BaseProvider):
             base = base[:-3]
 
         official_client_kw = {
-            "api_key": settings.api_key,
+            ("auth_token" if uses_minimax_bearer(base) else "api_key"): settings.api_key,
             "timeout": settings.timeout_seconds,
             "max_retries": 2,
             "default_headers": {
@@ -120,6 +121,12 @@ class AnthropicProvider(BaseProvider):
         self._http_client_async = httpx.AsyncClient(timeout=_sdk_timeout, trust_env=False, verify=gateway_ssl_context())
         self.client = Anthropic(**official_client_kw, http_client=self._http_client_sync)
         self.async_client = AsyncAnthropic(**official_client_kw, http_client=self._http_client_async)
+        # The SDK reads both credentials from the environment independently.
+        for client in (self.client, self.async_client):
+            if uses_minimax_bearer(base):
+                client.api_key = None
+            else:
+                client.auth_token = None
 
         # 流式端点专用 httpx client（长生命周期，跨请求复用连接池）
         self._stream_http_client = httpx.AsyncClient(
@@ -226,7 +233,8 @@ class AnthropicProvider(BaseProvider):
         logger.debug("[Stream] Using httpx endpoint: %s", url)
 
         headers = {
-            "x-api-key": self.settings.api_key,
+            **({"Authorization": f"Bearer {self.settings.api_key}"} if uses_minimax_bearer(base_url)
+               else {"x-api-key": self.settings.api_key}),
             "anthropic-version": "2023-06-01",
             "Content-Type": "application/json",
             "Accept": "text/event-stream",

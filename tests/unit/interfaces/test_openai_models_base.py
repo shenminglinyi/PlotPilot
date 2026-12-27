@@ -37,3 +37,17 @@ async def test_openai_model_list_url(monkeypatch, base_url, expected):
     monkeypatch.setattr(httpx.AsyncClient, "get", get)
     result = await list_models(ModelListRequest(protocol="openai", base_url=base_url, api_key="test"))
     assert [item.id for item in result.items] == ["demo"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host,bearer", [
+    ("api.minimaxi.com", True), ("api.minimax.cn", True), ("api.minimax.cn.example.org", False),
+])
+async def test_anthropic_model_auth(monkeypatch, host, bearer):
+    async def get(self, url, headers):
+        assert ("Authorization" in headers) is bearer
+        assert ("x-api-key" in headers) is not bearer
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"data": []})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    await list_models(ModelListRequest(protocol="anthropic", base_url=f"https://{host}/anthropic", api_key="test"))

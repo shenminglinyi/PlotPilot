@@ -22,6 +22,9 @@ LLM_ENV_NAMES = (
     "ATLASCLOUD_API_KEY",
     "ATLASCLOUD_BASE_URL",
     "ATLASCLOUD_MODEL",
+    "MINIMAX_API_KEY",
+    "MINIMAX_BASE_URL",
+    "MINIMAX_MODEL",
     "ARK_API_KEY",
     "ARK_BASE_URL",
     "ARK_MODEL",
@@ -295,3 +298,19 @@ def test_resolve_atlascloud_profile_uses_chat_completions():
     assert resolved.base_url == ATLAS_CLOUD_DEFAULT_BASE_URL
     assert resolved.model == ATLAS_CLOUD_DEFAULT_MODEL
     assert LLMControlService.effective_api_id(resolved) == "openai_chat"
+
+
+def test_minimax_explicit_selection_and_preset_routing(monkeypatch):
+    _clear_llm_env(monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "primary")
+    monkeypatch.setenv("MINIMAX_API_KEY", "alternate")
+    svc = LLMControlService()
+    assert svc._build_initial_config().profiles[0].api_key == "primary"
+    monkeypatch.setenv("LLM_PROVIDER", "minimax")
+    cfg = svc._build_initial_config()
+    assert cfg.active_profile_id == cfg.profiles[1].id
+    assert cfg.profiles[1].model == "MiniMax-M2.7"
+    assert cfg.profiles[1].api_key == "alternate"
+    presets = svc.get_preset_map()
+    assert presets["minimax-openai"].default_base_url == "https://api.minimax.cn/v1"
+    assert presets["xiaomi-mimo"].default_base_url == "https://api.xiaomimimo.com/v1"

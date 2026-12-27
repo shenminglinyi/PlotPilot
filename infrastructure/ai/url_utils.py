@@ -95,3 +95,7 @@ def normalize_gemini_base_url(url: Optional[str]) -> Optional[str]:
             '/v1/models',
         ),
     )
+
+
+def uses_minimax_bearer(base_url: Optional[str]) -> bool:
+    return urlsplit(base_url or "").hostname in {"api.minimaxi.com", "api.minimax.cn"}

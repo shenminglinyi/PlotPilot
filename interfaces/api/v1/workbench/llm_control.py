@@ -16,6 +16,7 @@ from application.ai.llm_control_service import (
     LLMTestResult,
     LLMControlService,
 )
+from infrastructure.ai.url_utils import uses_minimax_bearer
 from infrastructure.ai.http_timeout import gateway_ssl_context
 from infrastructure.ai.provider_factory import LLMProviderFactory
 from infrastructure.ai.prompt_manager import get_prompt_manager, BUILTIN_CATEGORIES
@@ -87,7 +88,8 @@ async def list_models(payload: ModelListRequest) -> ModelListResponse:
 
     if profile.protocol == 'anthropic':
         url = f"{base_url or 'https://api.anthropic.com'}/v1/models"
-        headers = {'x-api-key': api_key, 'anthropic-version': '2023-06-01'}
+        auth = {'Authorization': f'Bearer {api_key}'} if uses_minimax_bearer(base_url) else {'x-api-key': api_key}
+        headers = {**auth, 'anthropic-version': '2023-06-01'}
     elif profile.protocol == 'gemini':
         url = f"{base_url or 'https://generativelanguage.googleapis.com/v1beta'}/models"
         headers = {'x-goog-api-key': api_key}

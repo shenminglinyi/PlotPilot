@@ -34,6 +34,9 @@ class LLMEnvironmentSettings:
     atlascloud_api_key: str = ""
     atlascloud_base_url: str = ""
     atlascloud_model: str = ""
+    minimax_api_key: str = ""
+    minimax_base_url: str = ""
+    minimax_model: str = ""
     ark_api_key: str = ""
     ark_base_url: str = ""
     ark_model: str = ""
@@ -57,6 +60,9 @@ class LLMEnvironmentSettings:
             atlascloud_api_key=_env_text("ATLASCLOUD_API_KEY"),
             atlascloud_base_url=_env_text("ATLASCLOUD_BASE_URL"),
             atlascloud_model=_env_text("ATLASCLOUD_MODEL"),
+            minimax_api_key=_env_text("MINIMAX_API_KEY"),
+            minimax_base_url=_env_text("MINIMAX_BASE_URL"),
+            minimax_model=_env_text("MINIMAX_MODEL"),
             ark_api_key=_env_text("ARK_API_KEY"),
             ark_base_url=_env_text("ARK_BASE_URL"),
             ark_model=_env_text("ARK_MODEL"),

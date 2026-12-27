@@ -226,6 +226,42 @@ class LLMControlService:
                 tags=['official'],
             ),
             LLMPreset(
+                key='minimax-openai',
+                label='MiniMax（OpenAI 兼容）',
+                protocol='openai',
+                default_base_url='https://api.minimax.cn/v1',
+                default_model='',
+                description='MiniMax 官方 OpenAI-compatible 接口；模型名以官方文档为准（MiniMax-M3 / M2 系列）。',
+                tags=['domestic', 'preset'],
+            ),
+            LLMPreset(
+                key='minimax-anthropic-cn',
+                label='MiniMax（Claude 兼容 · .cn）',
+                protocol='anthropic',
+                default_base_url='https://api.minimax.cn/anthropic',
+                default_model='',
+                description='MiniMax Anthropic-compatible 接口；模型名以官方文档为准（MiniMax-M3 / M2 系列）。',
+                tags=['domestic', 'preset'],
+            ),
+            LLMPreset(
+                key='xiaomi-mimo',
+                label='Xiaomi MiMo',
+                protocol='openai',
+                default_base_url='https://api.xiaomimimo.com/v1',
+                default_model='',
+                description='小米 MiMo OpenAI-compatible 接口；模型名以官方文档为准（mimo-v2.6 系列）。',
+                tags=['domestic', 'preset'],
+            ),
+            LLMPreset(
+                key='minimax-anthropic',
+                label='MiniMax（Claude 兼容 · .com）',
+                protocol='anthropic',
+                default_base_url='https://api.minimaxi.com/anthropic',
+                default_model='MiniMax-M2.7',
+                description='支持自定义模型 ID，使用 Bearer 认证。',
+                tags=['domestic', 'preset'],
+            ),
+            LLMPreset(
                 key='atlascloud',
                 label='Atlas Cloud',
                 protocol='openai',
@@ -711,7 +747,22 @@ class LLMControlService:
 
         atlascloud_key = env.atlascloud_api_key
 
-        if atlascloud_key and (
+        if env.minimax_api_key and (
+            env.provider == 'minimax' or (
+                not env.provider and not any((anthropic_key, openai_key, gemini_key, ark_key, atlascloud_key))
+            )
+        ):
+            preset = self.get_preset_map()['minimax-anthropic']
+            profiles[1] = profiles[1].model_copy(update={
+                'name': 'MiniMax / Anthropic',
+                'preset_key': preset.key,
+                'api_key': env.minimax_api_key,
+                'base_url': env.minimax_base_url or preset.default_base_url,
+                'model': env.minimax_model or preset.default_model,
+                'temperature': 1.0,
+            })
+            active_profile_id = profiles[1].id
+        elif atlascloud_key and (
             env.provider == 'atlascloud'
             or (
                 not env.provider
