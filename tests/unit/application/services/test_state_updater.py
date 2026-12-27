@@ -262,3 +262,29 @@ class TestStateUpdater:
         saved_registry = self.foreshadowing_repository.save.call_args[0][0]
         assert len(saved_registry.foreshadowings) == 1
         assert saved_registry.foreshadowings[0].description == "神秘的预言"
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_storyline_fallback_requires_unique_match_inside_novel(duplicate):
+    repo = Mock()
+    local = Mock(id="local-id")
+    local.name = "盲眼老人的阵盘"
+    repo.get_by_novel_id.return_value = [local, local] if duplicate else [local]
+    updater = StateUpdater(bible_repository=Mock(), foreshadowing_repository=Mock(), storyline_repository=repo)
+    state = ChapterState(
+        new_characters=[], character_actions=[], relationship_changes=[], events=[],
+        foreshadowing_planted=[], foreshadowing_resolved=[],
+        advanced_storylines=[
+            {"storyline_id": "《盲眼老人 的阵盘》", "progress_summary": "发现阵盘"},
+            {"storyline_id": "foreign-id", "storyline_name": "阵盘"},
+        ],
+        new_storylines=[{"name": "盲眼老人的阵盘"}],
+    )
+    updater.update_from_chapter(novel_id="one", chapter_number=3, chapter_state=state)
+    repo.get_by_novel_id.assert_called_once_with(NovelId("one"))
+    repo.get_by_id.assert_not_called()
+    if duplicate:
+        repo.save.assert_not_called()
+    else:
+        repo.save.assert_called_once_with(local)
+        local.update_progress.assert_called_once_with(3, "发现阵盘")
