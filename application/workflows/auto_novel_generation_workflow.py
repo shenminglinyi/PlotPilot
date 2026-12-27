@@ -35,6 +35,16 @@ from application.core.chapter_target_limits import clamp_chapter_target_words
 logger = logging.getLogger(__name__)
 
 
+def _prose_prompt(prompt: Prompt) -> Prompt:
+    """Keep layout guidance consistent across beat, script and streaming workflows."""
+    rhythm = (
+        "【自然分段】优先遵循作者的文风公约。场景、视角和动作连续时，"
+        "将动作、感受和因果写成完整的叙述段，允许较长的段落。"
+        "说话人变化、转场或刻意停顿时另起一段。长短随内容变化，避免机械地一句一行。"
+    )
+    return Prompt(system=prompt.system, user=prompt.user + "\n\n" + rhythm)
+
+
 def _with_revision_instructions(prompt: Prompt, instructions: tuple[str, ...]) -> Prompt:
     missing = [part for part in instructions if part and part not in prompt.user]
     if not missing:
@@ -1364,7 +1374,7 @@ class AutoNovelGenerationWorkflow:
 
         user_message += "\n\n开始撰写："
 
-        return Prompt(system=system_message, user=user_message)
+        return _prose_prompt(Prompt(system=system_message, user=user_message))
 
     # ─── CPMS 模板获取辅助方法 ───
 
@@ -1445,7 +1455,7 @@ class AutoNovelGenerationWorkflow:
             },
         ).prompt
         config = GenerationConfig()
-        prompt = _with_revision_instructions(prompt, (context,))
+        prompt = _prose_prompt(_with_revision_instructions(prompt, (context,)))
         logger.info("  → 根据剧本生成正文 (node_key=%s)", _PROSE_FROM_SCRIPT_NODE_KEY)
         result = await self.llm_service.generate(prompt, config)
         prose = (result.content or "").strip()
@@ -1536,7 +1546,7 @@ class AutoNovelGenerationWorkflow:
             ).prompt
             logger.info("  → 流式生成正文 (node_key=%s)", _PROSE_FROM_SCRIPT_NODE_KEY)
         config = GenerationConfig()
-        prompt = _with_revision_instructions(prompt, revision)
+        prompt = _prose_prompt(_with_revision_instructions(prompt, revision))
         async for piece in service.stream_generate(prompt, config):
             yield piece
 

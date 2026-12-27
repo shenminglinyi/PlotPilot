@@ -764,6 +764,8 @@ async def test_rewrite_keeps_both_neighbours_and_guidance_in_both_stages(workflo
     )]
     assert events[-1]["type"] == "done", events[-1]
     assert len(prompts) == 2
+    assert "【自然分段】" not in prompts[0]
+    assert "【自然分段】" in prompts[1]
     for prompt in prompts:
         assert "落锁" in prompt and "门已开" in prompt and "保留钥匙" in prompt
         assert "丢弃" not in prompt
