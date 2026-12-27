@@ -706,6 +706,7 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
         converge_threshold=novel.generation_prefs.conductor_converge_threshold,
         land_threshold=novel.generation_prefs.conductor_land_threshold,
     )
+    conductor.current_index = start_beat
     # 如果有已存在内容，先同步
     if existing_content:
         conductor.used = len(existing_content)
@@ -785,7 +786,10 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
 
             # 🧠 V3 CoT 桥接：从预计算字典取桥接对象（由上一节拍完成后异步计算）
             _cot_bridge = _beat_cot_bridges.get(i)
-            beat_prompt = host.context_builder.build_beat_prompt(beat, i, len(beats), beat_bridge=_cot_bridge)
+            from copy import copy
+            budgeted_beat = copy(beat)
+            budgeted_beat.target_words = adjusted_target
+            beat_prompt = host.context_builder.build_beat_prompt(budgeted_beat, i, len(beats), beat_bridge=_cot_bridge)
 
             # 🔗 V2：注入上一节拍的衔接诊断提示（如果有且无 CoT 桥接时）
             if not _cot_bridge and hasattr(novel, '_beat_continuity_hint') and novel._beat_continuity_hint:
@@ -794,7 +798,7 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
 
             # ★ Phase 0: 中间件 pre_beat 钩子（连贯性/过渡/能量免疫）
             mw_ctx.beat_index = i
-            mw_ctx.beat = beat
+            mw_ctx.beat = budgeted_beat
             mw_ctx.original_adjusted_target = adjusted_target
             mw_ctx.phase = signal.phase.value
             mw_ctx.accumulated_content = accumulated_content

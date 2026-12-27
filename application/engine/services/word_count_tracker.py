@@ -90,7 +90,7 @@ class ChapterConductor:
     4. 不做截断后补写；宁可不放行，也不制造胶水段
     5. 收束是渐进的——不是突然刹车，而是逐步减速
     6. Phase 2: 高能节拍免疫压缩——爽点不容妥协
-    7. 爽文引擎: 高能节拍锁定 UNFURL，绝对不在打脸高潮处触发 CONVERGE
+    7. 高能节拍仅在剩余预算允许时保留原目标
     8. 爽文引擎: 高能节拍超支的字数缺口，转嫁到后续 sensory/dialogue 节拍中压缩
     """
 
@@ -180,19 +180,10 @@ class ChapterConductor:
 
     @property
     def phase(self) -> ConductorPhase:
-        """当前所处的指挥阶段
-
-        爽文引擎增强：
-        如果当前最近一个节拍是高能 focus，强制锁定 UNFURL，
-        无视 60% 或 85% 的预算消耗比——绝不在打脸高潮处触发收束。
-        """
+        """按实际消耗切换阶段，上一拍的类型不应推迟整章收束。"""
         if self.total_budget <= 0:
             return ConductorPhase.LAND
         ratio = self.used / self.total_budget
-
-        # 爽文引擎: 高能节拍锁定 UNFURL
-        if self._is_in_high_energy():
-            return ConductorPhase.UNFURL
 
         if ratio < self.converge_threshold:
             return ConductorPhase.UNFURL
@@ -211,7 +202,7 @@ class ChapterConductor:
             ConductorSignal 对象，包含阶段、指令、字数约束等
         """
         current_phase = self.phase
-        remaining_budget = self.total_budget - self.used
+        remaining_budget = max(0, self.total_budget - self.used)
         beats_remaining = max(0, self.total_beats - beat_index) if self.total_beats > 0 else self._estimate_remaining_beats()
         is_final_beat = (beat_index == self.total_beats - 1) if self.total_beats > 0 else (beats_remaining <= 1)
 
@@ -328,7 +319,13 @@ class ChapterConductor:
                 beat_minimum = max(self.MIN_BEAT_WORDS, original_target // 2)
                 adjusted = max(beat_minimum, int(min(original_target * 0.7, avg_per_beat * 1.05)))
 
-        # 记录
+        # Preserve a share for every remaining beat. A tiny overrun gets a short
+        # closing instruction, never a cut through a generated sentence.
+        fair_share = max(1, remaining_budget // max(1, remaining_beats))
+        if remaining_budget < original_target * remaining_beats:
+            adjusted = min(adjusted, max(60, fair_share))
+        adjusted = max(1, adjusted)
+
         record = BeatRecord(
             index=self.current_index,
             original_target=original_target,
@@ -390,7 +387,7 @@ class ChapterConductor:
 
         current_phase = self.phase
         if current_phase == ConductorPhase.LAND:
-            remaining_budget = self.total_budget - self.used
+            remaining_budget = max(0, self.total_budget - self.used)
             return (
                 f"【着陆指令】：本章即将结束！剩余预算仅 {remaining_budget} 字。"
                 f"必须立即收束场景，用一个完整的句子结束本节拍，绝不开启新场景！"
