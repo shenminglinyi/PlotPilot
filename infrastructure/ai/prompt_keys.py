@@ -83,6 +83,7 @@ STYLE_ANALYSIS = "style-analysis"
 VOICE_STYLE_ANALYSIS = "voice-style-analysis"
 VOICE_BASELINE_ANALYSIS = "voice-baseline-analysis"
 VOICE_REWRITE = "voice-rewrite"
+STYLE_PARAGRAPH_REVISION = "style-paragraph-revision"
 VOICE_DRIFT = "voice-drift"
 
 # ── Tension ──────────────────────────────────────────────────────────────
@@ -168,7 +169,7 @@ ALL_KEYS: frozenset[str] = frozenset({
     OUTLINE_BEAT_PARTITION, BEAT_COT_BRIDGE,
     # Style
     STYLE_ANALYSIS, VOICE_STYLE_ANALYSIS, VOICE_BASELINE_ANALYSIS,
-    VOICE_REWRITE, VOICE_DRIFT,
+    VOICE_REWRITE, VOICE_DRIFT, STYLE_PARAGRAPH_REVISION,
     # Tension
     TENSION_SCORING, TENSION_ANALYSIS_DIAGNOSIS,
     # Summary

@@ -26,7 +26,7 @@ def audit_snapshot(row):
     }
 
 
-def chapter_warnings(previous, result, assessment, *, voice_alert=False):
+def chapter_warnings(previous, result, assessment, *, voice_alert=False, style_hold=None, custom_threshold=False):
     # Keep independent review decisions. Replace transient warnings on each audit.
     issues = [item for item in previous or [] if isinstance(item, dict)
               and not str(item.get("code", "")).startswith("chapter_audit.")]
@@ -34,8 +34,11 @@ def chapter_warnings(previous, result, assessment, *, voice_alert=False):
         issues.append({"code": "chapter_audit." + code, "severity": "high" if severe else "warning",
                        "message": message})
 
-    if assessment in ("中等", "严重"):
-        warn("style", f"AI 文风检测为「{assessment}」，请核对原文和重复表达。检测结果仅供参考。", assessment == "严重")
+    if style_hold:
+        issues.append(style_hold)
+    elif assessment in ("中等", "严重"):
+        warn("style", f"AI 文风检测为「{assessment}」，请核对原文和重复表达。检测结果仅供参考。",
+             assessment == "严重" and not custom_threshold)
     if not result.get("narrative_sync_ok", True):
         warn("sync", "章后叙事同步失败，请核对本章摘要、人物与故事线。", True)
     if result.get("vector_stored") is False:

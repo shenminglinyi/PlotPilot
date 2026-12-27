@@ -552,11 +552,16 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
         anti_assessment = getattr(
             getattr(anti_report, "metrics", None), "overall_assessment", None
         )
-    anti_ai_severe = anti_assessment == "严重"
     from application.engine.services.audit_snapshot import audit_snapshot, chapter_warnings, requires_style_review
+    from application.engine.services.style_review import style_review
 
+    previous = getattr(novel, "last_audit_issues", [])
+    hold = await style_review(
+        prefs, anti_report, content, chapter_num, previous, getattr(host, "llm_service", None),
+    )
     novel.last_audit_issues = chapter_warnings(
-        getattr(novel, "last_audit_issues", []), drift_result, anti_assessment, voice_alert=hard_voice,
+        previous, drift_result, anti_assessment, voice_alert=hard_voice, style_hold=hold,
+        custom_threshold=prefs.audit_pause_on_anti_ai_severe and prefs.audit_style_threshold is not None,
     )
 
     style_hold = requires_style_review(prefs, novel.last_audit_issues)
@@ -576,13 +581,12 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
     if pause_gate:
         novel.current_stage = NovelStage.PAUSED_FOR_REVIEW
         logger.info(
-            "[%s] 章末审阅闸门：进入 paused_for_review（每章一停=%s，硬伤停机=%s，Anti-AI严重=%s；"
+            "[%s] 章末审阅闸门：进入 paused_for_review（每章一停=%s，硬伤停机=%s，文风复核=%s；"
             "narrative_ok=%s hard_voice=%s tension_evaluated=%s assessment=%s）",
             novel.novel_id.value,
             getattr(prefs, "pause_after_each_chapter_audit", False),
             bool(getattr(prefs, "audit_pause_on_hard_fail", False)) and hard_fail,
-            bool(getattr(prefs, "audit_pause_on_anti_ai_severe", False))
-            and anti_ai_severe,
+            style_hold,
             drift_result.get("narrative_sync_ok", True),
             hard_voice,
             drift_result.get("tension_evaluated", False),
@@ -673,7 +677,7 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
     host._sync_chronicles_to_shared_memory(novel.novel_id.value)
     host._sync_storylines_to_shared_memory(novel.novel_id.value)
 
-    if novel.autopilot_status == AutopilotStatus.STOPPED:
+    if style_hold or novel.autopilot_status == AutopilotStatus.STOPPED:
         return
 
     # 🔗 衔接引擎：审计完成后提取章节桥段（供下一章首段衔接使用）

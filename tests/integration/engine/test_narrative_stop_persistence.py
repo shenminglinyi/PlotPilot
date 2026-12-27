@@ -172,7 +172,8 @@ def test_old_tick_cannot_replace_new_run_in_process_shared_status(daemon_db, mon
 
 
 @pytest.mark.asyncio
-async def test_last_chapter_audit_publishes_review_and_skips_post_stop_generation(daemon_db, monkeypatch):
+@pytest.mark.parametrize("style_hold", [False, True])
+async def test_last_chapter_audit_publishes_review_and_skips_post_stop_generation(daemon_db, monkeypatch, style_hold):
     host, novel, db, drain = daemon_db
     host.chapter_repository = SqliteChapterRepository(db)
     host.story_node_repo = StoryNodeRepository(db)
@@ -186,7 +187,12 @@ async def test_last_chapter_audit_publishes_review_and_skips_post_stop_generatio
     host._score_voice_only = AsyncMock(return_value={})
     host._apply_voice_rewrite_loop = AsyncMock(return_value=(content, {}))
     host._legacy_auditing_tasks_and_voice = AsyncMock(return_value={})
-    host._run_anti_ai_audit = AsyncMock(return_value=None)
+    report = None
+    if style_hold:
+        from domain.novel.value_objects.generation_preferences import GenerationPreferences
+        novel.generation_prefs = GenerationPreferences(audit_pause_on_anti_ai_severe=True, audit_style_threshold=90)
+        report = SimpleNamespace(metrics=SimpleNamespace(overall_assessment="严重", severity_score=91.9))
+    host._run_anti_ai_audit = AsyncMock(return_value=report)
     host._publish_audit_event = Mock()
     host._extract_chapter_bridge = AsyncMock()
     host._sync_chronicles_to_shared_memory = Mock()
@@ -201,5 +207,11 @@ async def test_last_chapter_audit_publishes_review_and_skips_post_stop_generatio
     assert len(events) == 1
     assert events[0]["is_completed"] is False and events[0]["paused_for_review"] is True
     cold = host.novel_repository.get_by_id(novel.novel_id)
-    assert (cold.current_stage, cold.autopilot_status) == (NovelStage.PAUSED_FOR_REVIEW, AutopilotStatus.STOPPED)
+    assert cold.current_stage == NovelStage.PAUSED_FOR_REVIEW
+    if style_hold:
+        warning = next(i for i in cold.last_audit_issues if i["code"] == "chapter_audit.style")
+        assert "91.9" in warning["message"] and warning["severity"] == "high"
+        assert host.chapter_repository.get_by_novel_and_number(novel.novel_id, 1).content == content
+    else:
+        assert cold.autopilot_status == AutopilotStatus.STOPPED
     host._extract_chapter_bridge.assert_not_awaited()

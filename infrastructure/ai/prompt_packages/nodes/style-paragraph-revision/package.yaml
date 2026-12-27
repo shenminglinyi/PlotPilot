@@ -1,0 +1,16 @@
+id: style-paragraph-revision
+name: 局部修订建议
+category: generation
+description: 章末文风检测达到作者设定的阈值时，针对一个段落起草备选写法
+builtin: true
+tags: [文风, 修订]
+sort_order: 22
+variables:
+- name: paragraph
+  desc: 原段落
+  type: string
+  required: true
+- name: patterns
+  desc: 值得复核的表达
+  type: string
+  required: true

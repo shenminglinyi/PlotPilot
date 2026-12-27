@@ -36,6 +36,8 @@ class GenerationPreferences:
     audit_pause_on_hard_fail: bool = False
     # Anti-AI 审计综合判定为「严重」时停机待人（仅当章节闸门开启相关项时与其它条件并列生效）
     audit_pause_on_anti_ai_severe: bool = False
+    audit_style_threshold: Optional[float] = None
+    audit_suggest_style_rewrite: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -88,6 +90,12 @@ class GenerationPreferences:
         pause_after_each_chapter_audit = bool(raw.get("pause_after_each_chapter_audit", False))
         audit_pause_on_hard_fail = bool(raw.get("audit_pause_on_hard_fail", False))
         audit_pause_on_anti_ai_severe = bool(raw.get("audit_pause_on_anti_ai_severe", False))
+        try:
+            threshold = float(raw.get("audit_style_threshold"))
+        except (TypeError, ValueError, OverflowError):
+            threshold = None
+        if threshold is not None and not 0 < threshold <= 100:
+            threshold = None
         return cls(
             locked_genre=str(raw.get("locked_genre", "") or ""),
             locked_world_preset=str(raw.get("locked_world_preset", "") or ""),
@@ -104,6 +112,8 @@ class GenerationPreferences:
             pause_after_each_chapter_audit=pause_after_each_chapter_audit,
             audit_pause_on_hard_fail=audit_pause_on_hard_fail,
             audit_pause_on_anti_ai_severe=audit_pause_on_anti_ai_severe,
+            audit_style_threshold=threshold,
+            audit_suggest_style_rewrite=raw.get("audit_suggest_style_rewrite") is True,
         )
 
     @classmethod

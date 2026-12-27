@@ -75,9 +75,9 @@
 
             <div class="row">
               <div class="row-label">
-                <span class="row-title">Anti-AI「严重」时暂停</span>
+                <span class="row-title">文风检测达到阈值时暂停</span>
                 <n-text depth="3" class="row-hint">
-                  开启后即使全自动运行也会在「严重」时暂停，等待作者确认。「中等」只提醒，系统不会自动改写正文。
+                  默认在判定为「严重」时暂停。全自动托管也会等待你确认。
                 </n-text>
               </div>
               <n-switch
@@ -90,6 +90,31 @@
                 <template #unchecked>已关闭</template>
               </n-switch>
             </div>
+            <template v-if="auditPauseOnAntiAiSevere">
+              <n-divider class="inner-divider" />
+              <div class="row">
+                <div class="row-label">
+                  <span class="row-title">自定义暂停分数</span>
+                  <n-text depth="3" class="row-hint">达到设定分数即暂停。可填 0.1 至 100，留空使用「严重」判定。</n-text>
+                </div>
+                <n-input-number v-model:value="styleThreshold" placeholder="默认"
+                  :min="0.1" :max="100" :precision="1" clearable :show-button="false" aria-label="自定义暂停分数"
+                  style="width: 110px; flex: none" :disabled="!!patching"
+                  @update:value="saveStyleThreshold" />
+              </div>
+              <n-divider class="inner-divider" />
+              <div class="row">
+                <div class="row-label">
+                  <span class="row-title">自动起草局部改写</span>
+                  <n-text depth="3" class="row-hint">
+                    暂停时选一个命中较多的段落，额外调用一次模型，可能产生费用。草稿显示在托管面板，原文保留。
+                  </n-text>
+                </div>
+                <n-switch :value="suggestStyleRewrite" :disabled="!!patching"
+                  :loading="patching === 'audit_suggest_style_rewrite'"
+                  @update:value="(v: boolean) => onAuditGatePref('audit_suggest_style_rewrite', v)" />
+              </div>
+            </template>
           </n-card>
 
           <!-- 指挥器相位 -->
@@ -180,6 +205,8 @@ const savingConductor = ref(false)
 const pauseAfterEachAudit = ref(false)
 const auditPauseOnHardFail = ref(false)
 const auditPauseOnAntiAiSevere = ref(false)
+const styleThreshold = ref<number | null>(null)
+const suggestStyleRewrite = ref(false)
 
 const convergeInput = ref<number | null>(null)
 const landInput = ref<number | null>(null)
@@ -191,6 +218,8 @@ function applyPrefs(p?: GenerationPrefsDTO | null) {
   pauseAfterEachAudit.value = Boolean(p2.pause_after_each_chapter_audit)
   auditPauseOnHardFail.value = Boolean(p2.audit_pause_on_hard_fail)
   auditPauseOnAntiAiSevere.value = Boolean(p2.audit_pause_on_anti_ai_severe)
+  styleThreshold.value = p2.audit_style_threshold ?? null
+  suggestStyleRewrite.value = Boolean(p2.audit_suggest_style_rewrite)
 
   convergeInput.value =
     typeof p2.conductor_converge_threshold === 'number' && Number.isFinite(p2.conductor_converge_threshold)
@@ -259,13 +288,17 @@ async function mergePrefs(patch: Partial<GenerationPrefsDTO>) {
   window.dispatchEvent(new CustomEvent(WORKBENCH_GENERATION_PREFS_UPDATED_EVENT))
 }
 
-async function onAuditGatePref(
-  key:
-    | 'pause_after_each_chapter_audit'
-    | 'audit_pause_on_hard_fail'
-    | 'audit_pause_on_anti_ai_severe',
-  value: boolean
-) {
+function saveStyleThreshold(value: number | null) {
+  return onAuditGatePref('audit_style_threshold', value)
+}
+
+async function onAuditGatePref<K extends
+  | 'pause_after_each_chapter_audit'
+  | 'audit_pause_on_hard_fail'
+  | 'audit_pause_on_anti_ai_severe'
+  | 'audit_suggest_style_rewrite'
+  | 'audit_style_threshold'
+>(key: K, value: GenerationPrefsDTO[K]) {
   const slug = novelSlug.value
   if (!slug) return
   patching.value = key

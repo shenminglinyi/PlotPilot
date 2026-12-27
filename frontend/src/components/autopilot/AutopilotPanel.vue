@@ -13,7 +13,17 @@
     <n-spin v-else-if="!status && !statusConnectivityFailures" size="small" />
     <n-alert v-if="auditWarnings.length" :type="auditWarnings.some(item => item.severity === 'high') ? 'error' : 'warning'"
       :title="'第 ' + status.last_chapter_audit.chapter_number + ' 章 · 需要关注'" role="status">
-      <div v-for="item in auditWarnings" :key="item.code">{{ item.message }}</div>
+      <div v-for="item in auditWarnings" :key="item.code">
+        {{ item.message }}
+        <details v-if="item.draft && item.original" class="style-revision">
+          <summary>查看第 {{ item.paragraph }} 段的改写建议</summary>
+          <strong>审阅时的原文</strong>
+          <p>{{ item.original }}</p>
+          <strong>建议稿</strong>
+          <p>{{ item.draft }}</p>
+          <n-button size="small" @click="copyStyleDraft(item.draft)">复制建议稿</n-button>
+        </details>
+      </div>
     </n-alert>
     <section v-if="status" class="ap-hero" aria-label="运行状态">
       <div class="ap-hero__top">
@@ -364,6 +374,15 @@ const auditWarnings = computed(() => {
   const issues = status.value?.last_chapter_audit?.issues
   return Array.isArray(issues) ? issues.filter(item => String(item?.code).startsWith('chapter_audit.')) : []
 })
+async function copyStyleDraft(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('已复制建议稿')
+  } catch {
+    message.warning('无法访问剪贴板，请选中建议稿手动复制')
+  }
+}
+
 const toggling = ref(false)
 const aiPanelOpening = ref(false)
 const planExpanded = ref(false)
@@ -1399,6 +1418,19 @@ defineExpose({ stop, isRunning, toggling })
 </script>
 
 <style scoped>
+.style-revision {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
+.style-revision summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.style-revision p {
+  margin: 4px 0 12px;
+  user-select: text;
+}
+
 .ap-launch {
   display: flex;
   align-items: center;
