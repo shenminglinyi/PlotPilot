@@ -30,7 +30,8 @@ def test_app_runtime_missing_state_returns_empty_dict():
 
 def test_shared_state_stops_only_the_manager_it_started(monkeypatch):
     events = []
-    manager = SimpleNamespace(dict=dict, shutdown=lambda: events.append("shutdown"))
+    from threading import RLock
+    manager = SimpleNamespace(dict=dict, RLock=RLock, shutdown=lambda: events.append("shutdown"))
 
     def create_manager():
         events.append("start")

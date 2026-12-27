@@ -31,6 +31,7 @@
 
     <!-- ── Body ───────────────────────────────────────────── -->
     <div class="pp-panel-content ndp-body">
+      <NarrativeEvidencePanel :slug="slug" />
       <n-spin :show="loading" size="small" style="min-height: 100px">
 
         <!-- ① 叙事时刻 ─────────────────────────────────────── -->
@@ -255,6 +256,7 @@ import {
 } from '@/components/icons'
 import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
 import type { ForeshadowEntry } from '@/api/foreshadow'
+import NarrativeEvidencePanel from './NarrativeEvidencePanel.vue'
 import { characterPsycheApi, type CharacterPsycheDTO } from '@/api/engineCore'
 import { bibleApi, type CharacterDTO } from '@/api/bible'
 import type { StorylineDTO } from '@/api/workflow'
