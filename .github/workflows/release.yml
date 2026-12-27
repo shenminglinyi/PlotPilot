@@ -38,6 +38,7 @@ jobs:
           python scripts/sync_release_version.py --check
           version="$(tr -d '\r\n' < VERSION)"
           test "v$version" = "${{ github.ref_name }}"
+          test -s "docs/releases/$version.md"
 
       - name: Create or reuse draft release
         id: release
@@ -113,6 +114,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pyinstaller
           python -m pip install -r requirements-nsis.txt
+          python -m pip check
+          python scripts/tauri_backend_launcher.py --check-providers
           python scripts/build_backend_pyinstaller.py --force
 
       - name: Build and upload signed desktop bundles
@@ -129,7 +132,8 @@ jobs:
           releaseDraft: true
           uploadUpdaterJson: false
           uploadUpdaterSignatures: true
-          releaseAssetNamePattern: PlotPilot_[version]_[arch][setup].[ext]
+          # Tauri includes the leading dot in [ext].
+          releaseAssetNamePattern: PlotPilot_[version]_[arch][setup][ext]
           retryAttempts: 2
           args: ${{ matrix.args }}
 
@@ -208,13 +212,16 @@ jobs:
             --version "$version" \
             --tag "${{ github.ref_name }}" \
             --repository "${{ github.repository }}" \
-            --assets-dir "$release_dir"
+            --assets-dir "$release_dir" \
+            --verify-signatures
           gh release upload "${{ github.ref_name }}" "$release_dir/latest.json" --clobber
 
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          version="$(tr -d '\r\n' < VERSION)"
+          gh release view "${{ github.ref_name }}" --json assets | python scripts/release_names.py "$version"
           gh release edit "${{ github.ref_name }}" \
             --title "$(cat "$RUNNER_TEMP/release-title.txt")" \
             --notes-file "$RUNNER_TEMP/release-notes.md" \

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 REQUIRED_PLATFORMS = {
@@ -29,6 +32,7 @@ def main() -> None:
     parser.add_argument("--repository", required=True)
     parser.add_argument("--version", required=True)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--verify-signatures", action="store_true", help="verify all three payloads with the Tauri public key")
     args = parser.parse_args()
 
     try:
@@ -65,6 +69,13 @@ def main() -> None:
         if not path.startswith(expected_prefix):
             fail(f"{platform}.url does not point to {args.tag}")
         asset_name = Path(path).name
+        if platform.startswith("windows-"):
+            suffix = "x64-setup.exe"
+        else:
+            suffix = "aarch64.app.tar.gz" if platform.startswith("darwin-aarch64") else "x64.app.tar.gz"
+        expected = f"PlotPilot_{args.version}_{suffix}"
+        if path != expected_prefix + expected or parsed.query or parsed.fragment:
+            fail(f"{platform} must use {expected}")
         asset = args.assets_dir / asset_name
         signature_file = args.assets_dir / f"{asset_name}.sig"
         if not asset.is_file():
@@ -85,6 +96,19 @@ def main() -> None:
         if len({resolved[name] for name in aliases}) != 1:
             fail(f"platform aliases do not reference the same artifact: {aliases}")
 
+    if args.verify_signatures:
+        config = json.loads((ROOT / "frontend/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
+        payloads = sorted({name for name, _ in resolved.values()})
+        subprocess.run(
+            [
+                "cargo", "run", "--quiet", "--locked", "--release",
+                "--manifest-path", str(ROOT / "scripts/verify_updater_signatures/Cargo.toml"),
+                "--target-dir", str(ROOT / "build/updater-signatures"),
+                "--", config["plugins"]["updater"]["pubkey"],
+                *(str(args.assets_dir / name) for name in payloads),
+            ],
+            check=True,
+        )
     print(f"updater manifest {args.version} is valid for {', '.join(sorted(REQUIRED_PLATFORMS))}")
 
 
