@@ -1,10 +1,10 @@
 /**
- * PromptPlazaBridge — DAG ↔ 提示词广场联动桥
+ * PromptPlazaBridge — DAG ↔ 我的工具 · 提示词库联动桥
  *
  * 职责：
  * 1. DAG 节点类型 → CPMS node_key：来自后端 ``NodeMeta.cpms_node_key`` 与 ``GET /dag/registry/linkage``
  * 2. 提供 openPromptInPlaza() 方法，供 DAG 节点调用
- * 3. 通过事件通知 PromptPlazaFAB 打开并选中指定提示词
+ * 3. 通过事件通知 PromptPlazaEntryButton 打开并选中指定提示词
  * 4. 提示词保存后回调通知 DAG 刷新
  *
  * 修改 CPMS 映射：只改后端节点 meta.cpms_node_key；前端不维护影子映射。
@@ -52,7 +52,7 @@ export const usePromptPlazaBridge = defineStore('promptPlazaBridge', () => {
   }
 
   /**
-   * 打开提示词广场并选中指定节点
+   * 打开我的工具 · 提示词库并选中指定节点
    * @param nodeKey CPMS node_key 或 DAG 节点类型
    * @param isDagType 如果传入的是 DAG 节点类型而非 CPMS key，设为 true
    */
@@ -68,7 +68,7 @@ export const usePromptPlazaBridge = defineStore('promptPlazaBridge', () => {
   }
 
   /**
-   * 消费打开请求（由 PromptPlazaFAB 调用）
+   * 消费打开请求（由 PromptPlazaEntryButton 调用）
    */
   function consumeOpenRequest() {
     const key = pendingNodeKey.value
@@ -85,7 +85,7 @@ export const usePromptPlazaBridge = defineStore('promptPlazaBridge', () => {
   }
 
   /**
-   * ★ 提示词广场保存后通知 DAG（由 PromptDetailPanel 调用）
+   * ★ 我的工具 · 提示词库保存后通知 DAG（由 PromptDetailPanel 调用）
    */
   function notifyPromptSaved(nodeKey: string) {
     if (onPlazaSaved.value) {

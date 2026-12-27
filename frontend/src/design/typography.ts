@@ -24,8 +24,10 @@ export function normalizeManuscript(value: Partial<ManuscriptStyle> | null): Man
 export function readTypography(style: Pick<CSSStyleDeclaration, 'getPropertyValue'>) {
   const token = (name: string) => style.getPropertyValue('--' + name).trim()
   const size = (role: string) => token('font-size-' + role)
+  const scale = Number(token('app-font-scale'))
   return {
-    scale: Number(token('app-font-scale')),
+    // Missing or malformed stylesheet tokens must not collapse application controls.
+    scale: Number.isFinite(scale) && scale > 0 ? scale : 1,
     sans: token('font-sans'),
     mono: token('font-mono'),
     regular: token('font-weight-body'),

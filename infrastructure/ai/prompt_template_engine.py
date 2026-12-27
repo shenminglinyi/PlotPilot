@@ -266,7 +266,8 @@ class PromptTemplateEngine:
 
         if use_jinja2:
             try:
-                from jinja2 import BaseLoader, Environment, StrictUndefined, Undefined
+                from jinja2 import BaseLoader, StrictUndefined, Undefined
+                from jinja2.sandbox import ImmutableSandboxedEnvironment
                 # 使用宽容的 Undefined：未定义变量不抛异常，保留原始文本
                 class SafeUndefined(Undefined):
                     """未定义变量时返回 {{ name }} 形式而非抛异常。"""
@@ -279,7 +280,7 @@ class PromptTemplateEngine:
                     def __bool__(self):
                         return False
 
-                self._jinja2_env = Environment(
+                self._jinja2_env = ImmutableSandboxedEnvironment(
                     loader=BaseLoader(),
                     undefined=SafeUndefined,
                     keep_trailing_newline=True,

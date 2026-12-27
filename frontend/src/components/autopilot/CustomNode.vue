@@ -12,7 +12,7 @@
         <template #trigger>
           <span class="reg-miss" aria-label="类型未注册"><PpWarning /></span>
         </template>
-        该节点类型未在已加载的注册表中找到，元数据与提示词广场可能不可用。
+        当前工作流未注册此节点，暂时无法读取节点信息和关联提示词。
       </n-tooltip>
       <n-tag size="tiny" :type="statusTagType" round>{{ statusLabel }}</n-tag>
       <n-tag v-if="!data.enabled" size="tiny" type="default" round>禁用</n-tag>

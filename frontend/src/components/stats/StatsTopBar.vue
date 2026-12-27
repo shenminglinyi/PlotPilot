@@ -21,7 +21,7 @@
       </template>
     </div>
     <div class="top-bar-actions">
-      <router-link v-if="!focus" class="pp-link" :to="{ path: '/plugins/character-candidates', query: { project: slug } }"
+      <router-link v-if="!focus" class="pp-link" :to="{ path: '/plugins/character-candidates', query: { project: slug, chapter: chapterNumber || undefined } }"
         title="人物候选（实验）" aria-label="人物候选（实验）"><People /></router-link>
       <button class="pp-button focus" :aria-pressed="focus" :title="focus ? '退出专注写作' : '专注写作'" @click="$emit('focus')">
         <Focus />{{ focus ? '退出专注' : '专注写作' }}
@@ -47,6 +47,7 @@ import BrandMark from '@/components/brand/BrandMark.vue'
 
 const props = defineProps<{
   focus: boolean
+  chapterNumber?: number | null
   bookTitle?: string
   slug: string
 }>()
@@ -62,7 +63,7 @@ const llmRef = ref<InstanceType<typeof GlobalLLMEntryButton> | null>(null)
 const plazaRef = ref<InstanceType<typeof PromptPlazaEntryButton> | null>(null)
 const aiToolsOptions = [
   { label: 'AI 控制台', key: 'llm', icon: () => h(Pilot) },
-  { label: '提示词广场', key: 'plaza', icon: () => h(Prompt) },
+  { label: '我的工具 · 提示词库', key: 'plaza', icon: () => h(Prompt) },
 ]
 
 function handleAiToolSelect(key: string) {

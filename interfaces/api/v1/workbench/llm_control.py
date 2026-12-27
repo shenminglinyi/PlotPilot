@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from application.ai.prompt_library import PromptEditError, edit_library
 from application.ai.llm_control_service import (
     LLMControlConfig,
     LLMControlPanelData,
@@ -194,11 +196,26 @@ class PromptUpdateRequest(BaseModel):
     description: Optional[str] = None
     tags: Optional[List[str]] = None
     change_summary: str = ""
+    expected_version_id: Optional[str] = None
 
 
 class PromptRenderRequest(BaseModel):
     """请求体：渲染提示词模板。"""
     variables: Dict[str, Any] = Field(default_factory=dict)
+
+
+class PromptField(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    name: str = Field(min_length=1)
+    desc: str = ""
+    type: str = "string"
+
+
+def _validate_prompt_key(key: str) -> str:
+    reserved = {"plaza-init", "stats", "categories-info", "templates", "by-category", "export", "import", "variables"}
+    if not re.fullmatch(r"[\w-][\w.:-]*", key) or key in reserved:
+        raise ValueError("模板标识为空、含非法字符或与系统路径重复")
+    return key
 
 
 class CreateNodeRequest(BaseModel):
@@ -210,6 +227,9 @@ class CreateNodeRequest(BaseModel):
     category: str = "generation"
     system: str = ""
     user_template: str = ""
+    variables: List[PromptField] = Field(default_factory=list)
+    tags: List[str] = Field(default_factory=list)
+    output_format: Literal["text", "json"] = "text"
 
 
 class CreateTemplateRequest(BaseModel):
@@ -238,6 +258,22 @@ def _invalidate_plaza_cache() -> None:
     global _plaza_cache, _plaza_cache_ts
     _plaza_cache = {}
     _plaza_cache_ts = 0.0
+    from infrastructure.ai.prompt_registry import get_prompt_registry
+
+    get_prompt_registry().invalidate_cache()
+
+
+async def _edit_library(action: str, **params: Any) -> dict:
+    try:
+        return await edit_library(action, **params)
+    except PromptEditError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    except TimeoutError as exc:
+        raise HTTPException(504, "写入结果待确认，请刷新模板库后再操作") from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, "本地写入服务繁忙，请稍后重试") from exc
+    finally:
+        _invalidate_plaza_cache()
 
 
 @router.get('/prompts/plaza-init')
@@ -313,15 +349,9 @@ async def list_templates() -> List[Dict[str, Any]]:
 
 @router.post('/prompts/templates')
 async def create_template(payload: CreateTemplateRequest) -> Dict[str, Any]:
-    """创建自定义模板包。"""
-    mgr = get_prompt_manager()
-    tmpl = mgr.create_template(
-        name=payload.name or "未命名模板",
-        description=payload.description,
-        category=payload.category,
-    )
-    _invalidate_plaza_cache()
-    return {"status": "ok", "template": tmpl.to_dict()}
+    data = payload.model_dump()
+    data["name"] = payload.name or "未命名模板"
+    return {"status": "ok", **await _edit_library("template", data=data)}
 
 
 # ------------------------------------------------------------------
@@ -373,6 +403,10 @@ class ImportPayload(BaseModel):
     meta: Optional[Dict[str, Any]] = Field(default=None, validation_alias="_meta")
     categories: Optional[List[Dict[str, Any]]] = None
     prompts: List[Dict[str, Any]] = Field(default_factory=list)
+    # 未指定时保留旧版客户端行为。新客户端必须显式选择冲突策略。
+    on_conflict: Literal["skip", "copy", "update"] = "update"
+    # 空映射表示预览时所有条目都是新增。省略此字段兼容旧客户端。
+    expected_versions: Optional[Dict[str, str]] = None
 
 
 @router.get("/prompts/export")
@@ -429,105 +463,50 @@ async def export_prompts() -> Dict[str, Any]:
 
 @router.post("/prompts/import")
 async def import_prompts(payload: ImportPayload) -> Dict[str, Any]:
-    """导入提示词 JSON（覆盖或新增节点）。"""
-    from datetime import datetime
-
-    mgr = get_prompt_manager()
-    mgr.ensure_seeded()
-
-    raw_prompts = payload.prompts
-    if not raw_prompts:
+    """先校验文件，再由单写者按当前库状态决定新增或更新。"""
+    if not payload.prompts:
         raise HTTPException(status_code=400, detail="导入数据为空：缺少 prompts 数组")
 
-    now = datetime.now().isoformat()
-    created_count = 0
-    updated_count = 0
-    skipped_count = 0
     errors: List[str] = []
-
-    templates = mgr.list_templates()
-    builtin_tmpl = next((t for t in templates if t.is_builtin), None)
-    target_template_id = (
-        builtin_tmpl.id if builtin_tmpl else (templates[0].id if templates else "")
-    )
-    if not target_template_id:
-        tmpl = mgr.create_template(name="导入模板", description="从 JSON 导入")
-        target_template_id = tmpl.id
-
-    for idx, p in enumerate(raw_prompts):
+    items: List[dict] = []
+    seen: set[str] = set()
+    for idx, raw in enumerate(payload.prompts, 1):
         try:
-            node_key = p.get("id", "") or p.get("node_key", "")
-            name = p.get("name", f"导入提示词-{idx + 1}")
-            system_content = p.get("system", "")
-            user_content = p.get("user_template", "")
+            key = raw.get("node_key") or raw.get("id")
+            if not isinstance(key, str):
+                raise ValueError("缺少模板标识")
+            _validate_prompt_key(key)
+            if key in seen:
+                raise ValueError("文件内模板标识重复")
+            seen.add(key)
+            item = CreateNodeRequest.model_validate(raw)
+            if not (item.system.strip() or item.user_template.strip()):
+                raise ValueError("缺少提示词正文")
+            # 白名单由请求模型定义，不导入运行时绑定、契约或内置标志。
+            data = item.model_dump(exclude_unset=True, exclude={"template_id"})
+            data["node_key"] = key
+            if "system" in data:
+                data["system_prompt"] = data.pop("system")
+            items.append({"index": idx, "data": data})
+        except ValidationError as exc:
+            field = ".".join(map(str, exc.errors()[0]["loc"]))
+            errors.append(f"第 {idx} 项的 {field} 格式不正确")
+        except ValueError as exc:
+            errors.append(f"第 {idx} 项：{exc}")
 
-            if not node_key:
-                skipped_count += 1
-                continue
-
-            existing = mgr.get_node(node_key, by_key=True)
-
-            meta: Dict[str, Any] = {}
-            for k in (
-                "description",
-                "tags",
-                "variables",
-                "output_format",
-                "contract_module",
-                "contract_model",
-                "source",
-                "category",
-            ):
-                if k in p:
-                    meta[k] = p.get(k)
-
-            if existing:
-                mgr.update_node(
-                    existing.id,
-                    system_prompt=system_content or None,
-                    user_template=user_content or None,
-                    change_summary=f"导入更新 ({now})",
-                    name=name or None,
-                    **meta,
-                )
-                updated_count += 1
-            else:
-                mgr.create_node(
-                    template_id=target_template_id,
-                    node_key=node_key,
-                    name=name,
-                    system_prompt=system_content,
-                    user_template=user_content,
-                    description=p.get("description", ""),
-                    category=p.get("category", "generation"),
-                    tags=p.get("tags", []),
-                    variables=p.get("variables", []),
-                    output_format=p.get("output_format", "text"),
-                    source=p.get("source", ""),
-                    contract_module=p.get("contract_module"),
-                    contract_model=p.get("contract_model"),
-                )
-                created_count += 1
-
-        except Exception as exc:
-            key_hint = p.get("id", "") or p.get("name", f"index-{idx}")
-            errors.append(f"{key_hint}: {exc}")
-            skipped_count += 1
-
-    _invalidate_plaza_cache()
+    result = await _edit_library(
+        "import", items=items, on_conflict=payload.on_conflict,
+        expected_versions=payload.expected_versions,
+    )
+    created, updated = result["created"], result["updated"]
+    total = len(payload.prompts)
+    skipped = total - created - updated
     return {
         "status": "ok",
-        "summary": {
-            "created": created_count,
-            "updated": updated_count,
-            "skipped": skipped_count,
-            "total": len(raw_prompts),
-        },
-        "errors": errors[:20],
-        "message": (
-            f"导入完成：新建 {created_count}，更新 {updated_count}"
-            + (f"，跳过 {skipped_count}" if skipped_count else "")
-        ),
+        "summary": {"created": created, "updated": updated, "skipped": skipped, "total": total},
+        "changed_keys": result["changed_keys"],
+        "errors": (errors + result["errors"])[:20],
+        "message": f"导入完成：新建 {created}，更新 {updated}，跳过 {skipped}",
     }
 
 
@@ -568,43 +547,22 @@ async def get_node_detail(node_key: str) -> Dict[str, Any]:
 
 @router.post('/prompts/nodes')
 async def create_node(payload: CreateNodeRequest) -> Dict[str, Any]:
-    """创建自定义提示词节点。"""
-    mgr = get_prompt_manager()
-    mgr.ensure_seeded()
-
-    # 如果没指定 template_id，使用内置模板包
-    templates = mgr.list_templates()
-    tid = payload.template_id or (templates[0].id if templates else "")
-    if not tid:
-        raise HTTPException(status_code=400, detail="No template available")
-
     key = payload.node_key or f"custom-{uuid.uuid4().hex[:8]}"
-    node = mgr.create_node(
-        template_id=tid,
-        node_key=key,
-        name=payload.name or "未命名提示词",
-        system_prompt=payload.system,
-        user_template=payload.user_template,
-        description=payload.description,
-        category=payload.category,
-    )
-    _invalidate_plaza_cache()
-    return {"status": "ok", "node": node.to_dict()}
+    try:
+        _validate_prompt_key(key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    data = payload.model_dump()
+    data["node_key"] = key
+    data["name"] = payload.name or "未命名提示词"
+    data["system_prompt"] = data.pop("system")
+    return {"status": "ok", **await _edit_library("create", data=data)}
 
 
 @router.delete('/prompts/nodes/{node_id}')
-async def delete_node(node_id: str) -> Dict[str, str]:
-    """删除自定义节点（内置节点不允许删除）。"""
-    mgr = get_prompt_manager()
-    mgr.ensure_seeded()
-    node = mgr.get_node(node_id, by_key=False)
-    if node and node.is_builtin:
-        raise HTTPException(status_code=403, detail="Cannot delete built-in prompt")
-    success = mgr.delete_node(node_id)
-    _invalidate_plaza_cache()
-    if not success:
-        raise HTTPException(status_code=404, detail="Node not found")
-    return {"status": "ok", "node_id": node_id}
+async def delete_node(node_id: str, expected_version_id: Optional[str] = None) -> Dict[str, str]:
+    result = await _edit_library("delete", node_id=node_id, expected_version_id=expected_version_id)
+    return {"status": "ok", **result}
 
 
 # ------------------------------------------------------------------
@@ -635,49 +593,22 @@ async def get_version_detail(version_id: str) -> Dict[str, Any]:
 
 @router.put('/prompts/{node_key}')
 async def update_node(node_key: str, payload: PromptUpdateRequest) -> Dict[str, Any]:
-    """更新节点 —— 自动创建新版本（不覆盖历史）。"""
-    mgr = get_prompt_manager()
-    mgr.ensure_seeded()
-    node = mgr.get_node(node_key, by_key=True) or mgr.get_node(node_key, by_key=False)
-    if not node:
-        raise HTTPException(status_code=404, detail=f"Node '{node_key}' not found")
-
-    updated = mgr.update_node(
-        node.id,
-        system_prompt=payload.system,
-        user_template=payload.user_template,
-        change_summary=payload.change_summary,
-        name=payload.name,
-        description=payload.description,
-        tags=payload.tags,
+    data = payload.model_dump(exclude={"expected_version_id"})
+    data["system_prompt"] = data.pop("system")
+    result = await _edit_library(
+        "update", node_key=node_key, data=data, expected_version_id=payload.expected_version_id,
     )
-    _invalidate_plaza_cache()
-    return {
-        "status": "ok",
-        "node": updated.to_dict() if updated else None,
-        "message": "已创建新版本",
-    }
+    return {"status": "ok", **result}
 
 
 @router.post('/prompts/{node_key}/rollback/{version_id}')
-async def rollback_node(node_key: str, version_id: str) -> Dict[str, Any]:
-    """回滚节点到指定历史版本（创建回滚快照）。"""
-    mgr = get_prompt_manager()
-    mgr.ensure_seeded()
-    node = mgr.get_node(node_key, by_key=True) or mgr.get_node(node_key, by_key=False)
-    if not node:
-        raise HTTPException(status_code=404, detail=f"Node '{node_key}' not found")
-
-    rolled_back = mgr.rollback_node(node.id, version_id)
-    if not rolled_back:
-        raise HTTPException(status_code=400, detail="Rollback failed")
-
-    _invalidate_plaza_cache()
-    return {
-        "status": "ok",
-        "node": rolled_back.to_dict(),
-        "message": f"已回滚到版本 {version_id}",
-    }
+async def rollback_node(
+    node_key: str, version_id: str, expected_version_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    result = await _edit_library(
+        "rollback", node_key=node_key, version_id=version_id, expected_version_id=expected_version_id,
+    )
+    return {"status": "ok", **result}
 
 
 @router.get('/prompts/compare/{v1_id}/{v2_id}')

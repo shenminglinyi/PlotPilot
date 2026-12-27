@@ -1,5 +1,5 @@
 <template>
-  <!-- DAG 节点配置抽屉 — 仅用于运行参数调整，提示词编辑走提示词广场 -->
+  <!-- DAG 节点配置抽屉 — 仅用于运行参数调整，提示词编辑走我的工具 · 提示词库 -->
   <n-drawer
     :show="isOpen"
     :width="480"
@@ -7,7 +7,7 @@
     @update:show="handleClose"
   >
     <n-drawer-content :title="drawerTitle">
-      <!-- 提示词关联信息 + 跳转广场 -->
+      <!-- 提示词关联信息 -->
       <div v-if="cpmsNodeKey" class="cpms-section">
         <div class="cpms-header">
           <span class="cpms-icon"><PpPrompt /></span>
@@ -16,11 +16,11 @@
             <code class="cpms-key">{{ cpmsNodeKey }}</code>
           </div>
           <n-button size="small" type="primary" secondary @click="handleOpenPlaza">
-            在广场编辑
+            编辑提示词
           </n-button>
         </div>
         <p class="cpms-hint">
-          点击「在广场编辑」打开提示词广场，支持编辑、版本管理、回滚。
+          在「我的工具」中试填、编辑或恢复此节点的提示词。
         </p>
       </div>
 

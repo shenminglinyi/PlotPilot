@@ -478,9 +478,11 @@ onMounted(() => { void load() })
 }
 
 .ndp-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  /* Keep evidence at its content height and let the panel own vertical scrolling. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 8px;
 }
 
 /* ── ① 叙事时刻 ─────────────────────────────────────────────────── */

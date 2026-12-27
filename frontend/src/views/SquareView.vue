@@ -4,15 +4,16 @@
     <header class="square-topbar">
       <button type="button" class="square-back" aria-label="返回首页" @click="goHome">
         <PpBack />
-        <span>返回</span>
+        <span>书架</span>
       </button>
 
       <div class="square-title-block">
-        <h1 class="square-title">线上提示词广场</h1>
-        <span class="square-origin">plotpilot.xyz · 社区资源</span>
+        <h1 class="square-title">社区工坊</h1>
+        <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : 'plotpilot.xyz · 社区资源' }}</span>
       </div>
 
-      <div class="square-session">
+      <router-link class="pp-button" to="/tools"><Prompt />我的工具</router-link>
+      <div v-if="activeTab !== 'trial'" class="square-session">
         <template v-if="session?.logged_in">
           <span class="session-chip is-on" :title="session.username">
             <span class="session-dot" />
@@ -30,7 +31,7 @@
     </header>
 
     <!-- Tab 切换 -->
-    <nav class="square-tabs" role="tablist">
+    <nav class="square-tabs" role="tablist" aria-label="工坊分类">
       <button
         v-for="tab in TABS"
         :key="tab.key"
@@ -49,9 +50,9 @@
 
     <!-- 主内容区 -->
     <main class="square-body">
-      <!-- 管理端斩断：整页静待态（优先于任何 tab） -->
+      <WorkshopTrial v-show="activeTab === 'trial'" />
       <StateBlock
-        v-if="suspendedError"
+        v-if="activeTab !== 'trial' && suspendedError"
         :error="suspendedError"
         @retry="refreshAll"
       />
@@ -83,7 +84,7 @@
             <input
               v-model="officialQuery"
               type="text"
-              placeholder="搜索书元 / Hook…"
+              placeholder="搜索模板、题材或情节…"
               @keydown.enter="loadOfficial(true)"
             />
           </div>
@@ -92,6 +93,7 @@
         <StateBlock
           v-if="official.error"
           :error="official.error"
+          @login="showLogin = true"
           @retry="loadOfficial(true)"
         />
         <div v-else-if="official.loading && !official.assets.length" class="cards-grid">
@@ -167,14 +169,16 @@
         <StateBlock
           v-if="community.error"
           :error="community.error"
+          @login="showLogin = true"
           @retry="loadCommunity()"
         />
         <div v-else-if="community.loading && !community.assets.length" class="cards-grid">
           <div v-for="n in 4" :key="n" class="card-skeleton" />
         </div>
         <div v-else-if="!community.assets.length" class="empty-block">
-          <p>广场上还没有人分享模板。</p>
-          <p class="empty-sub">登录 plotpilot.xyz 发布第一支，这里会实时同步。</p>
+          <p>{{ submittedCommunityQuery ? '没有找到相关作品' : '目前还没有公开分享的模板。' }}</p>
+          <button v-if="submittedCommunityQuery" class="pp-button" @click="communityQuery = ''; loadCommunity()">清空搜索</button>
+          <button v-else class="pp-button" @click="onTabChange('trial')">用样书做一份自己的模板</button>
         </div>
         <div v-else class="cards-grid">
           <button
@@ -195,17 +199,19 @@
             <h3 class="card-title">{{ item.asset?.title || item.title || '未命名模板' }}</h3>
             <p class="card-summary">{{ item.asset?.summary || item.summary || item.safe_sample }}</p>
             <div class="card-metrics">
-              <span class="metric">妙 {{ item.counters?.like ?? item.counters?.view ?? 0 }}</span>
+              <span class="metric">喜欢 {{ item.counters?.like ?? 0 }}</span>
               <span class="metric">批注 {{ item.counters?.comment ?? 0 }}</span>
               <span class="metric">试用 {{ item.counters?.trial ?? 0 }}</span>
               <span class="metric time">{{ publishTimeLabel(item) }}</span>
             </div>
           </button>
         </div>
+        <button v-if="community.nextCursor && !community.error" class="load-more" :disabled="community.loading"
+          @click="loadCommunity(false)">{{ community.loading ? '加载中…' : '加载更多' }}</button>
       </section>
 
       <!-- 热榜小说 -->
-      <section v-else class="tab-panel">
+      <section v-else-if="activeTab === 'hot'" class="tab-panel">
         <div class="filter-row">
           <div class="genre-chips">
             <button
@@ -287,6 +293,7 @@
             </div>
           </div>
 
+          <WorkshopAsset :key="detail.asset.id" :asset="detail.asset" />
           <div v-if="detail.asset.template_text" class="detail-section">
             <h4>模板</h4>
             <pre class="detail-pre">{{ detail.asset.template_text }}</pre>
@@ -331,6 +338,12 @@
             <span v-if="detail.community.author?.grade_label" class="author-grade">{{ detail.community.author.grade_label }}</span>
           </div>
           <p class="detail-summary">{{ detail.community.asset?.summary || detail.community.summary }}</p>
+          <WorkshopAsset v-if="detail.community.asset" :key="detail.community.id" :asset="detail.community.asset"
+            :author="detail.community.author?.pen_name || detail.community.author?.display_name" />
+          <div v-if="detail.community.asset?.template_text" class="detail-section">
+            <h4>公开模板</h4>
+            <pre class="detail-pre">{{ detail.community.asset.template_text }}</pre>
+          </div>
           <div v-if="detail.community.safe_sample" class="detail-section">
             <h4>安全样例</h4>
             <div class="detail-pre">{{ detail.community.safe_sample }}</div>
@@ -381,8 +394,10 @@
 </template>
 
 <script setup lang="ts">
-import { Back as PpBack, Search as PpSearch } from '@/components/icons'
-import { computed, onMounted, onScopeDispose, reactive, ref } from 'vue'
+import WorkshopTrial from '@/components/square/WorkshopTrial.vue'
+import WorkshopAsset from '@/components/square/WorkshopAsset.vue'
+import { Back as PpBack, Prompt, Search as PpSearch } from '@/components/icons'
+import { computed, onScopeDispose, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDrawer, NDrawerContent, NModal } from 'naive-ui'
 import {
@@ -406,10 +421,11 @@ import {
 } from '@/api/cloudSquare'
 import StateBlock from '@/components/square/SquareStateBlock.vue'
 
-type TabKey = 'official' | 'community' | 'hot'
+type TabKey = 'trial' | 'official' | 'community' | 'hot'
 type SortKey = 'hot' | 'recent' | 'discussed'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
+  { key: 'trial', label: '样书试用' },
   { key: 'official', label: '官方书元' },
   { key: 'community', label: '社区共享' },
   { key: 'hot', label: '热榜小说' },
@@ -422,7 +438,7 @@ const COMMUNITY_SORTS: Array<{ key: SortKey; label: string }> = [
 
 const router = useRouter()
 
-const activeTab = ref<TabKey>('official')
+const activeTab = ref<TabKey>('trial')
 const refreshing = ref(false)
 const loadedTabs = new Set<TabKey>()
 
@@ -562,11 +578,13 @@ function selectGenre(slug: string): void {
 // ── 社区共享 ──
 const community = reactive<{
   assets: SquareCommunityAsset[]
+  nextCursor: string
   loading: boolean
   error: CloudSquareError | null
   sort: SortKey
 }>({
   assets: [],
+  nextCursor: '',
   loading: false,
   error: null,
   sort: 'hot',
@@ -575,11 +593,17 @@ const communityQuery = ref('')
 const requestCommunity = useSquareRequest(community)
 let submittedCommunityQuery = ''
 
-function loadCommunity(): Promise<void> {
-  submittedCommunityQuery = communityQuery.value.trim()
+function loadCommunity(reset = true): Promise<void> {
+  if (reset) submittedCommunityQuery = communityQuery.value.trim()
   return requestCommunity(
-    signal => fetchSquareCommunity({ q: submittedCommunityQuery, sort: community.sort }, signal),
-    data => { community.assets = data.assets ?? [] },
+    signal => fetchSquareCommunity({
+      q: submittedCommunityQuery, sort: community.sort,
+      cursor: reset ? undefined : community.nextCursor || undefined,
+    }, signal),
+    data => {
+      community.assets = reset ? data.assets ?? [] : [...community.assets, ...data.assets]
+      community.nextCursor = data.next_cursor ?? ''
+    },
   )
 }
 
@@ -734,6 +758,7 @@ function authorInitial(item: SquareCommunityAsset): string {
 }
 
 function loadTab(tab: TabKey): Promise<void> {
+  if (tab === 'trial') return Promise.resolve()
   loadedTabs.add(tab)
   if (tab === 'official') return loadOfficial(true)
   if (tab === 'community') return loadCommunity()
@@ -746,10 +771,13 @@ function resetSessionContent(): void {
   official.assets = []
   official.nextCursor = ''
   community.assets = []
+  community.nextCursor = ''
   hot.items = []
   hot.terms = []
   hot.source = ''
   detail.show = false
+  detail.asset = null
+  detail.community = null
   void loadTab(activeTab.value)
 }
 
@@ -766,17 +794,14 @@ function goHome(): void {
   void router.push('/')
 }
 
-/** 切 tab 懒加载：社区/热榜首次进入才拉数据（官方书元挂载即拉） */
+// 本地样书无需账号。首次查看在线资源时再读取会话和分类。
 function onTabChange(tab: TabKey): void {
   activeTab.value = tab
+  if (tab === 'trial') return
+  if (!loadedTabs.size) void loadSession()
+  if (tab === 'official' && !loadedTabs.has(tab)) void loadGenres()
   if (!loadedTabs.has(tab)) void loadTab(tab)
 }
-
-onMounted(() => {
-  void loadSession()
-  void loadGenres()
-  void loadTab(activeTab.value)
-})
 </script>
 
 <style scoped>
@@ -913,7 +938,8 @@ onMounted(() => {
   display: flex;
   gap: 4px;
   padding: 8px var(--pp-gutter) 0;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   white-space: nowrap;
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
@@ -1631,8 +1657,16 @@ onMounted(() => {
   color: var(--color-danger, #dc2626);
 }
 
+@media (max-height: 800px) {
+  .square-topbar { padding-block: 9px }
+  .square-body { padding-top: 14px }
+  .square-tabs { padding-top: 3px }
+}
+
 /* ── 响应式 ── */
 @media (max-width: 900px) {
+  .square-topbar { flex-wrap: wrap; gap: 10px }
+  .square-session { flex-wrap: wrap }
   .square-topbar,
   .square-tabs,
   .square-body {

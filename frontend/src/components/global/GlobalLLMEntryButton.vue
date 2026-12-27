@@ -6,6 +6,7 @@
     <teleport to="body">
       <n-modal
         v-model:show="showPanel"
+        @after-leave="emit('closed')"
         preset="card"
         title=""
         :style="aiConsoleModalStyle"
@@ -196,6 +197,7 @@
 <script setup lang="ts">
 import { Warning as PpWarning } from '@/components/icons'
 import { Pilot } from '@/components/icons'
+const emit = defineEmits<{ closed: [] }>()
 defineExpose({ open: openPanel })
 import { isLocalGateway } from '../workbench/llmProfiles'
 import { computed, ref, watch } from 'vue'

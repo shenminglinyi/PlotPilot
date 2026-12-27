@@ -1,0 +1,12 @@
+{
+  "artifact_type": "character_card_patch@1",
+  "patch": {
+    "personality": "沉着寡言。门外传来异响时，她先护住孩子，再观察走廊。"
+  },
+  "evidence": [
+    {
+      "field": "personality",
+      "quote": "她先把孩子挡在身后，隔着门缝看了一眼走廊。"
+    }
+  ]
+}

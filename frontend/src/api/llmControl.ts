@@ -137,6 +137,7 @@ export interface PromptVariable {
 
 /** 提示词节点（列表项） */
 export interface PromptNode {
+  active_version_id: string
   id: string
   node_key: string
   name: string
@@ -318,6 +319,7 @@ export interface NodeBindingsResult {
 // ---------- 请求类型 ----------
 
 export interface PromptUpdatePayload {
+  expected_version_id?: string
   system?: string
   user_template?: string
   name?: string
@@ -327,6 +329,9 @@ export interface PromptUpdatePayload {
 }
 
 export interface CreateNodePayload {
+  variables?: PromptVariable[]
+  tags?: string[]
+  output_format?: 'text' | 'json'
   template_id?: string
   node_key?: string
   name: string
@@ -391,11 +396,13 @@ export const promptPlazaApi = {
 
   /** 创建自定义节点 */
   createNode: (payload: CreateNodePayload) =>
-    apiClient.post<{ status: string; node: PromptNode }>('/llm-control/prompts/nodes', payload),
+    apiClient.post<{ status: string; node: PromptNode }>('/llm-control/prompts/nodes', payload, { silentGlobalFeedback: true }),
 
   /** 删除自定义节点 */
-  deleteNode: (nodeId: string) =>
-    apiClient.delete<{ status: string; node_id: string }>(`/llm-control/prompts/nodes/${nodeId}`),
+  deleteNode: (nodeId: string, expectedVersionId?: string) =>
+    apiClient.delete<{ status: string; node_id: string }>('/llm-control/prompts/nodes/' + nodeId, {
+      params: { expected_version_id: expectedVersionId }, silentGlobalFeedback: true,
+    }),
 
   // ---- 版本管理 ----
 
@@ -410,13 +417,14 @@ export const promptPlazaApi = {
   /** 更新节点（自动创建新版本） */
   updateNode: (nodeKey: string, payload: PromptUpdatePayload) =>
     apiClient.put<{ status: string; node: PromptNode | null; message: string }>(
-      `/llm-control/prompts/${nodeKey}`, payload,
+      `/llm-control/prompts/${nodeKey}`, payload, { silentGlobalFeedback: true },
     ),
 
   /** 回滚到指定版本 */
-  rollbackNode: (nodeKey: string, versionId: string) =>
+  rollbackNode: (nodeKey: string, versionId: string, expectedVersionId?: string) =>
     apiClient.post<{ status: string; node: PromptNode; message: string }>(
-      `/llm-control/prompts/${nodeKey}/rollback/${versionId}`,
+      `/llm-control/prompts/${nodeKey}/rollback/${versionId}`, undefined,
+      { params: { expected_version_id: expectedVersionId }, silentGlobalFeedback: true },
     ),
 
   /** 对比两个版本 */
@@ -439,8 +447,8 @@ export const promptPlazaApi = {
     apiClient.get<Record<string, unknown>>('/llm-control/prompts/export'),
 
   /** 导入提示词 JSON */
-  importData: (payload: { _meta?: Record<string, unknown>; categories?: Record<string, unknown>[]; prompts: Record<string, unknown>[] }) =>
-    apiClient.post<{ status: string; summary: { created: number; updated: number; skipped: number; total: number }; errors: string[]; message: string }>(
+  importData: (payload: { expected_versions?: Record<string, string>; on_conflict?: 'skip' | 'copy' | 'update'; _meta?: Record<string, unknown>; categories?: Record<string, unknown>[]; prompts: Record<string, unknown>[] }) =>
+    apiClient.post<{ status: string; changed_keys?: string[]; summary: { created: number; updated: number; skipped: number; total: number }; errors: string[]; message: string }>(
       '/llm-control/prompts/import',
       payload,
     ),

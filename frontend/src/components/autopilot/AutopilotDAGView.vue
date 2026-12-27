@@ -12,7 +12,7 @@
     <div v-if="dagStore.registryLinkageFailed" class="dag-banner">
       <n-alert type="warning" show-icon :bordered="false">
         <template #header>联动数据未完全加载</template>
-        无法拉取「注册表联动」接口，已用本地注册表推断节点元数据；提示词广场映射可能不完整。
+        暂时无法加载工作流关联信息。已使用本地配置，部分节点可能找不到对应的提示词。
         <n-button text type="primary" size="tiny" style="margin-left: 8px" @click="retryHydrate">立即重试</n-button>
       </n-alert>
     </div>

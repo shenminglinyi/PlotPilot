@@ -12,6 +12,11 @@ const CharacterSchedulerSimulator = () =>
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, saved) {
+    if (to.path !== from.path && (to.name === 'Square' || to.name === 'PromptTools')) {
+      return saved ?? { top: 0 }
+    }
+  },
   routes: [
     { path: '/', name: 'Home', component: Home },
     { path: '/plugins/character-candidates', name: 'CharacterCandidates', component: () => import('../views/CharacterCandidates.vue') },
@@ -20,6 +25,7 @@ const router = createRouter({
     { path: '/book/:slug/chapter/:id', name: 'Chapter', component: Chapter },
     { path: '/book/:slug/characters', name: 'CharacterGraph', component: CharacterGraph },
     { path: '/book/:slug/location-graph', name: 'LocationGraph', component: LocationGraph },
+    { path: '/tools', name: 'PromptTools', component: () => import('../components/workbench/PromptPlaza.vue') },
     { path: '/square', name: 'Square', component: SquareView },
     {
       path: '/debug/scheduler',

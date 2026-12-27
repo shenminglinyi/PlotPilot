@@ -493,6 +493,13 @@ def register_persistence_handlers() -> None:
 
     pq.register_handler("plugin_pilot", handle_plugin_pilot)
 
+    def handle_prompt_library(payload: Dict):
+        from application.ai.prompt_library import apply_edit
+
+        return apply_edit(payload)
+
+    pq.register_handler("prompt_library", handle_prompt_library)
+
     # ── 通用 SQL 执行器（CQRS 统一写入通道）──
     # 守护进程不再直接写 DB，所有写操作统一推 (sql, params) 到队列，
     # 由 API 进程的消费者线程串行执行，从根本上消除 SQLite 多进程写锁竞争。

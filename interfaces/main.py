@@ -154,6 +154,32 @@ def _sync_daemon_compat_state() -> None:
     _daemon_stop_event = manager.stop_event
 
 
+_FRONTEND_DIRECTORIES = ("assets", "fonts", "images")
+_FRONTEND_FILES = ("boot-theme.js", "favicon.svg", "favicon.png", "icons.svg", "architecture.html")
+
+
+def _register_frontend_resources(created: FastAPI, directory: Path) -> None:
+    """Serve the public build resources without exposing arbitrary files in dist."""
+    for name in _FRONTEND_DIRECTORIES:
+        folder = directory / name
+        if folder.is_dir():
+            created.mount(f"/{name}", StaticFiles(directory=folder), name=f"frontend-{name}")
+
+    def serve(path: Path):
+        async def resource():
+            return FileResponse(path)
+
+        return resource
+
+    for name in _FRONTEND_FILES:
+        file = directory / name
+        if file.is_file():
+            created.add_api_route(
+                f"/{name}", serve(file), methods=["GET", "HEAD"], include_in_schema=False,
+                name=f"frontend-{name}",
+            )
+
+
 def _register_spa_fallback(created: FastAPI) -> None:
     @created.get("/{full_path:path}", include_in_schema=False)
     @created.post("/{full_path:path}", include_in_schema=False)
@@ -161,16 +187,18 @@ def _register_spa_fallback(created: FastAPI) -> None:
     @created.patch("/{full_path:path}", include_in_schema=False)
     @created.delete("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str, req: Request):
-        """SPA fallback — 所有未匹配的路径返回 index.html"""
+        """Keep missing resources out of the SPA navigation fallback."""
+        if full_path in _FRONTEND_FILES or full_path.partition("/")[0] in _FRONTEND_DIRECTORIES:
+            raise HTTPException(status_code=404, detail="Resource not found")
         if (full_path.startswith("api/") or full_path.startswith("stats/")
-                or full_path.startswith("assets/") or full_path.startswith("_")):
+                or full_path.startswith("_")):
             if not full_path.endswith('/'):
                 redirect_url = req.url.path + '/'
                 if req.url.query:
                     redirect_url += '?' + req.url.query
                 return RedirectResponse(url=redirect_url, status_code=307)
             return JSONResponse({"error": "Not Found"}, status_code=404)
-        index_html = globals().get("_INDEX_HTML", _FRONTEND_DIR / "index.html")
+        index_html = created.state.backend_settings.frontend_dir / "index.html"
         return FileResponse(str(index_html), media_type="text/html")
 
 
@@ -195,21 +223,7 @@ def create_app(app_settings: BackendSettings | None = None) -> FastAPI:
     )
     created.state.backend_settings = app_settings
 
-    frontend_dir = app_settings.frontend_dir
-    frontend_assets_dir = frontend_dir / "assets"
-    favicon = frontend_dir / "favicon.svg"
-    if frontend_assets_dir.exists():
-        created.mount(
-            "/assets",
-            StaticFiles(directory=str(frontend_assets_dir)),
-            name="frontend-assets",
-        )
-    if favicon.exists():
-        created.get(
-            "/favicon.svg",
-            include_in_schema=False,
-            response_class=FileResponse,
-        )(lambda: FileResponse(str(favicon), media_type="image/svg+xml"))
+    _register_frontend_resources(created, app_settings.frontend_dir)
 
     created.add_middleware(
         CORSMiddleware,

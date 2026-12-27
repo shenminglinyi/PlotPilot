@@ -1,4 +1,6 @@
 export const storageKeys = {
+  promptFavorites: 'plotpilot.tools.favorites',
+  promptRecent: 'plotpilot.tools.recent',
   libraryMode: 'plotpilot.library.mode',
   lastManuscript: 'plotpilot.lastManuscript',
   themeMode: 'plotpilot-theme-mode',

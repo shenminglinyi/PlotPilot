@@ -129,9 +129,10 @@ class NodeInfo:
             self.contract_module: Optional[str] = row.get("contract_module")
             self.contract_model: Optional[str] = row.get("contract_model")
             self.tags: List[str] = self._parse_json_list(row.get("tags"))
-            self.variables: List[Dict[str, Any]] = self._parse_json(
-                row.get("variables"), []
-            )
+            fields = self._parse_json(row.get("variables"), [])
+            self.variables: List[Dict[str, Any]] = [
+                field for field in fields if isinstance(field, dict) and isinstance(field.get("name"), str)
+            ] if isinstance(fields, list) else []
             self.system_file: Optional[str] = row.get("system_file")
             self.is_builtin: bool = bool(row.get("is_builtin", 0))
             self.sort_order: int = row.get("sort_order", 0)
@@ -178,6 +179,19 @@ class NodeInfo:
 
     def set_active_version(self, version: VersionInfo) -> None:
         self._active_version = version
+        if not self.is_builtin:
+            # Custom edits and rollbacks may add or remove placeholders. Derive the
+            # searchable field list from the active text, retaining labels by name.
+            from infrastructure.ai.prompt_template_engine import get_template_engine
+
+            text = version.system_prompt + "\n" + version.user_template
+            names = get_template_engine().extract_variables(text)
+            known = {field["name"]: field for field in self.variables}
+            self.variables = [
+                field for key, field in known.items() if key in names or "value" in field or key in text
+            ] + [
+                {"name": key, "desc": "", "type": "string"} for key in sorted(names - known.keys())
+            ]
 
     def get_active_system(self) -> str:
         if self._active_version:
@@ -209,9 +223,10 @@ class NodeInfo:
             "sort_order": self.sort_order,
             "template_id": self.template_id,
             "version_count": self.version_count,
+            "active_version_id": self.active_version_id,
             # 当前激活版本的预览
-            "system_preview": av.system_prompt[:200] + "..." if av and len(av.system_prompt) > 200 else (av.system_prompt or ""),
-            "user_template_preview": av.user_template[:200] + "..." if av and len(av.user_template) > 200 else (av.user_template or ""),
+            "system_preview": av.system_prompt[:200] + "..." if av and len(av.system_prompt) > 200 else self.get_active_system(),
+            "user_template_preview": av.user_template[:200] + "..." if av and len(av.user_template) > 200 else self.get_active_user_template(),
             "has_user_edit": av.created_by == "user" if av else False,
         }
 
@@ -840,6 +855,10 @@ class PromptManager:
         self._attach_active_versions(nodes)
         return nodes
 
+    def write_scope(self):
+        """Use the writer's SQLite context to roll back incomplete edits on failure."""
+        return self._get_db().get_connection()
+
     def create_node(self, template_id: str, node_key: str, name: str,
                     system_prompt: str = "", user_template: str = "",
                     **kwargs) -> NodeInfo:
@@ -1000,41 +1019,21 @@ class PromptManager:
         """
         db = self._get_db()
 
-        # 获取目标版本
-        target = self.get_version(target_version_id)
-        if not target:
+        # 历史版本必须属于当前节点。
+        row = db.execute(
+            "SELECT * FROM prompt_versions WHERE id = ? AND node_id = ?",
+            (target_version_id, node_id),
+        ).fetchone()
+        if not row:
             return None
 
-        # 获取当前最新版本号
-        row = db.execute(
-            "SELECT COALESCE(MAX(version_number), 0) AS max_ver "
-            "FROM prompt_versions WHERE node_id = ?",
-            (node_id,),
-        ).fetchone()
-        next_ver = (row["max_ver"] if row else 0) + 1
-        new_ver_id = _uid()
-        now = datetime.now().isoformat()
-
-        # 以目标版本的内容创建新版本（标记为回滚）
-        db.execute("""
-            INSERT INTO prompt_versions
-            (id, node_id, version_number, system_prompt, user_template,
-             change_summary, created_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'user', ?)
-        """, (
-            new_ver_id, node_id, next_ver,
-            target.system_prompt, target.user_template,
-            f"回滚到 v{target.version_number}",
-            now,
-        ))
-
-        db.execute(
-            "UPDATE prompt_nodes SET active_version_id=?, updated_at=? WHERE id=?",
-            (new_ver_id, now, node_id),
+        target = VersionInfo(dict(row))
+        return self.update_node(
+            node_id,
+            system_prompt=target.system_prompt,
+            user_template=target.user_template,
+            change_summary=f"回滚到 v{target.version_number}",
         )
-        db.commit()
-
-        return self.get_node(node_id, by_key=False)
 
     def compare_versions(self, version_id_1: str,
                          version_id_2: str) -> Dict[str, Any]:

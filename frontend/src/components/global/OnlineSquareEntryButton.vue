@@ -1,6 +1,6 @@
 <template>
-  <button type="button" class="pp-nav" title="线上提示词广场" aria-label="线上提示词广场" :disabled="opening" @click="openSquare">
-    <World /><span>线上提示词广场</span>
+  <button type="button" class="pp-nav" title="社区工坊" aria-label="社区工坊" :disabled="opening" @click="openSquare">
+    <World /><span>社区工坊</span>
   </button>
 </template>
 

@@ -1,773 +1,329 @@
 <template>
-  <div class="detail-panel" v-if="!loading">
-    <!-- 节点元信息 -->
-    <div class="meta-section">
-      <div class="meta-row">
-        <n-tag :type="nodeDetail?.is_builtin ? 'info' : 'success'" size="small" :bordered="false">
-          {{ nodeDetail?.is_builtin ? '内置' : '自定义' }}
-        </n-tag>
-        <n-tag v-if="nodeDetail?.output_format === 'json'" type="success" size="small" :bordered="false">JSON</n-tag>
-        <span class="version-info">共 {{ nodeDetail?.version_count || 0 }} 个版本</span>
+  <section v-if="loading || failed" class="notice" role="status">
+    {{ failed ? '无法打开这份模板' : '正在读取模板…' }}
+    <button v-if="failed" class="pp-button" @click="load">重试</button>
+  </section>
+  <section v-else class="editor" @keydown="onShortcut">
+    <header>
+      <div class="meta">
+        <span>{{ node ? node.is_builtin ? '内置模板' : '我的创作' : '新建模板' }}</span>
+        {{ categories.get(draft.category) || draft.category }} · {{ node?.output_format === 'json' ? 'JSON' : '文本' }}
+        <small v-if="node">{{ conflict === 'changed' ? '编辑基于 ' : '' }}v{{ node.version_count }}</small>
+        <span v-if="dirty" class="unsaved" role="status">未保存</span>
       </div>
-      <p class="meta-tip">
-        <span class="meta-tip-icon" aria-hidden="true"><PpPencil /></span>
-        内置与自定义提示词<strong>均可直接修改</strong>；点「保存为新版本」写入数据库，历史保留在「版本历史」中，可随时回滚。
-      </p>
-      <p class="desc-text">{{ nodeDetail?.description || '（无描述）' }}</p>
-      <div class="source-line" v-if="nodeDetail?.source">
-        <span class="source-icon">S</span>
-        <code>{{ nodeDetail.source }}</code>
+      <h2>{{ draft.name || '未命名模板' }}</h2>
+      <p v-if="node?.is_builtin && node.description" :title="node.description">{{ node.description }}</p>
+      <div class="tabs">
+        <button class="pp-button" :aria-pressed="tab === 'edit'" @click="tab = 'edit'"><Pencil />编辑</button>
+        <button class="pp-button" :aria-pressed="tab === 'preview'" @click="tab = 'preview'"><Play />试填预览</button>
+        <button v-if="node" class="pp-button" :aria-pressed="tab === 'history'" @click="tab = 'history'"><History />版本历史 {{ historyCount ?? node.version_count }}</button>
       </div>
-      <div class="dag-linkage" v-if="dagBindingLabels.length">
-        <span class="dag-linkage-label">DAG</span>
-        <n-tag
-          v-for="item in dagBindingLabels"
-          :key="item"
-          size="tiny"
-          type="success"
-          :bordered="false"
-        >
-          {{ item }}
-        </n-tag>
-      </div>
+    </header>
+    <div v-if="conflict" class="conflict" role="alert">
+      <span>{{ conflict === 'deleted' ? '这份模板已被删除。可以将当前内容另存为副本。' : '其他窗口已更新这份模板。当前内容仍保留在编辑器里。' }}</span>
+      <template v-if="conflict === 'changed'">
+        <button v-if="tab !== 'history'" class="pp-button" @click="tab = 'history'">查看差异</button>
+        <button class="pp-button" :disabled="busy" @click="reloadCurrent">载入最新版</button>
+      </template>
     </div>
-
-    <!-- Tabs: 编辑内容（默认） / 版本历史 -->
-    <n-tabs
-      v-model:value="activeTab"
-      type="segment"
-      animated
-      size="medium"
-      class="detail-tabs"
-    >
-
-      <!-- 编辑内容：变量 + 正文编辑（合并原「详情」只读与「编辑」） -->
-      <n-tab-pane name="content" tab="编辑内容">
-        <div class="tab-content edit-tab">
-          <!-- 变量列表 -->
-          <div class="section-block" v-if="variables.length">
-            <h4 class="section-title">模板变量</h4>
-            <div class="var-table">
-              <div class="var-row var-header">
-                <span class="col-name">变量名</span>
-                <span class="col-type">类型</span>
-                <span class="col-desc">说明</span>
-                <span class="col-req">必填</span>
-              </div>
-              <div class="var-row" v-for="v in variables" :key="v.name">
-                <span class="col-name"><code>{{ '{' }}{{ v.name }}{{ '}' }}</code></span>
-                <span class="col-type">{{ v.type }}</span>
-                <span class="col-desc">{{ v.desc || '-' }}</span>
-                <span class="col-req">
-                  <n-tag v-if="v.required" size="tiny" type="error" :bordered="false">必填</n-tag>
-                  <span v-else class="optional-text">可选</span>
-                </span>
-              </div>
-            </div>
+    <div ref="body" class="body">
+      <fieldset v-show="tab === 'edit'" :disabled="busy">
+        <template v-if="!node?.is_builtin">
+          <div class="top-fields">
+            <label>模板名称<input v-model="draft.name" placeholder="例如，人物行动观察" /></label>
+            <label v-if="!node">写作环节
+              <select v-model="draft.category">
+                <option v-for="[key, name] in categories" :key="key" :value="key">{{ name }}</option>
+              </select>
+            </label>
           </div>
-
-          <div class="section-block" v-if="nodeDetail?.tags?.length">
-            <h4 class="section-title">标签</h4>
-            <div class="tags-list">
-              <n-tag v-for="tag in nodeDetail.tags" :key="tag" :bordered="false">{{ tag }}</n-tag>
-            </div>
+          <label>用途说明<input v-model="draft.description" placeholder="这份模板适合什么时候用？" /></label>
+        </template>
+        <label>角色与规则 <small>系统提示词 · {{ draft.system.length }} 字符</small>
+          <textarea v-model="draft.system" :rows="node?.is_builtin ? 7 : 3" placeholder="希望 AI 以什么身份工作？需要遵守哪些限制？" />
+        </label>
+        <label>写作任务 <small>用户提示词 · {{ draft.user_template.length }} 字符</small>
+          <textarea v-model="draft.user_template" :rows="node?.is_builtin ? 8 : 5" placeholder="用 {chapter_text} 等变量标出每次需要替换的内容。" />
+        </label>
+        <label v-if="node">本次修改说明<input v-model="summary" placeholder="选填，方便以后查找版本" /></label>
+        <details>
+          <summary>变量与工作流信息 · {{ fields.length }} 个变量</summary>
+          <label v-if="!node" class="custom-key">模板标识
+            <input v-model="customKey" placeholder="留空自动生成，例如 my-character-tool" />
+          </label>
+          <div v-for="field in fields" :key="field.name" class="field">
+            <code>{{ field.name }}</code> {{ field.desc }} {{ field.required ? ' · 必填' : '' }}
           </div>
-
-          <div class="section-block" v-if="nodeDetail?.contract_module">
-            <h4 class="section-title">Pydantic 合约</h4>
-            <code class="contract-code">{{ nodeDetail.contract_module }}:{{ nodeDetail.contract_model }}</code>
-          </div>
-
-          <n-form label-placement="top" size="small" class="edit-form">
-            <n-form-item label="本次修改说明（选填，便于在历史中辨认）">
-              <n-input
-                v-model:value="editForm.change_summary"
-                placeholder="例如：收紧 JSON 输出约束、调整章节长度说明…"
-                maxlength="100"
-                show-count
-              />
-            </n-form-item>
-            <n-form-item>
-              <template #label>
-                <span class="form-label-with-hint">
-                  System 提示词
-                  <span class="label-hint">角色与规则，一般较长</span>
-                </span>
-              </template>
-              <n-input
-                v-model:value="editForm.system"
-                type="textarea"
-                :autosize="{ minRows: 10, maxRows: 28 }"
-                placeholder="在此直接编辑 System 内容…"
-                class="mono-input"
-              />
-            </n-form-item>
-            <n-form-item>
-              <template #label>
-                <span class="form-label-with-hint">
-                  User 模板
-                  <span class="label-hint">与变量列表一致，半角花括号包裹名称</span>
-                </span>
-              </template>
-              <n-input
-                v-model:value="editForm.user_template"
-                type="textarea"
-                :autosize="{ minRows: 5, maxRows: 20 }"
-                placeholder="在此编辑 User 模板…"
-                class="mono-input"
-              />
-            </n-form-item>
-          </n-form>
-
-          <div class="edit-sticky-bar">
-            <div class="edit-sticky-hint">
-              修改后请点击保存；「恢复当前版本」会丢弃未保存的编辑。
-            </div>
-            <div class="edit-sticky-actions">
-              <n-button secondary @click="resetEditForm">恢复当前版本</n-button>
-              <n-button type="primary" @click="handleSave" :loading="saving">
-                保存为新版本
-              </n-button>
-            </div>
-          </div>
-        </div>
-      </n-tab-pane>
-
-      <!-- 版本时间线 -->
-      <n-tab-pane name="versions" tab="版本历史 ({{ versions.length }})">
-        <div class="tab-content versions-tab">
-          <div class="timeline" v-if="versions.length">
-            <div
-              v-for="(ver, idx) in versions"
-              :key="ver.id"
-              class="timeline-item"
-              :class="{ 'is-current': idx === 0, 'is-user': ver.created_by === 'user' }"
-            >
-              <div class="timeline-dot"></div>
-              <div class="timeline-content">
-                <div class="timeline-header">
-                  <strong>v{{ ver.version_number }}</strong>
-                  <n-tag :type="ver.created_by === 'user' ? 'warning' : 'default'" size="tiny" :bordered="false">
-                    {{ ver.created_by === 'user' ? '用户修改' : '系统' }}
-                  </n-tag>
-                  <span class="timeline-time">{{ formatTime(ver.created_at) }}</span>
-                </div>
-                <p class="timeline-summary">{{ ver.change_summary || '无摘要' }}</p>
-                <div class="timeline-preview">
-                  <div class="preview-item">
-                    <span class="preview-label">System:</span>
-                    <span class="preview-text">{{ ver.system_preview.slice(0, 120) }}{{ ver.system_preview.length > 120 ? '...' : '' }}</span>
-                  </div>
-                </div>
-                <div class="timeline-actions" v-if="idx > 0">
-                  <n-button size="tiny" secondary type="warning" @click="handleRollback(ver)">回滚到此版本</n-button>
-                  <n-button size="tiny" quaternary @click="showVersionDetail(ver)">查看完整内容</n-button>
-                </div>
-              </div>
-            </div>
-          </div>
-          <n-empty v-else description="暂无版本历史" />
-        </div>
-      </n-tab-pane>
-
-    </n-tabs>
-
-    <!-- 版本详情弹窗 -->
-    <n-modal
-      v-model:show="showVerDetailModal"
-      preset="card"
-      :title="`v${selectedVersion?.version_number} 完整内容`"
-      style="max-width: 640px"
-    >
-      <div v-if="selectedVersion" class="version-detail-modal">
-        <div class="vd-section">
-          <h5>System 提示词</h5>
-          <pre class="code-block">{{ selectedVersionFull?.system_prompt || '加载中...' }}</pre>
-        </div>
-        <div class="vd-section">
-          <h5>User 模板</h5>
-          <pre class="code-block">{{ selectedVersionFull?.user_template || '加载中...' }}</pre>
-        </div>
-      </div>
-    </n-modal>
-  </div>
-
-  <!-- 加载状态 -->
-  <div v-else class="loading-wrap">
-    <n-spin size="medium">加载中...</n-spin>
-  </div>
+          <p v-if="node">模板标识 {{ node.node_key }}</p>
+          <p v-if="node?.tags.length">标签 {{ node.tags.join('、') }}</p>
+          <p v-if="bindings.length">关联工作流 {{ bindings.join('、') }}</p>
+          <p v-if="node?.contract_model">输出契约 {{ node.contract_model }}</p>
+          <p v-if="node?.source">来源 {{ node.source }}</p>
+        </details>
+      </fieldset>
+      <KeepAlive>
+        <PromptPreview v-if="tab === 'preview'" :text="text" :fields="fields" />
+      </KeepAlive>
+      <PromptHistory v-if="tab === 'history' && node" :node-key="node.node_key" :base-id="node.active_version_id"
+        :system="draft.system" :user="draft.user_template" :busy="busy || !!conflict"
+        @outdated="outdated" @restore="restore" />
+    </div>
+    <footer>
+      <button v-if="node && !node.is_builtin" class="pp-link danger" aria-label="删除模板" title="删除模板" :disabled="busy || !!conflict" @click="remove"><Trash /></button>
+      <button v-if="node" class="pp-button compact" aria-label="导出单份" :disabled="busy || !valid" title="导出当前编辑内容，不含试填值和历史版本" @click="download"><Download /><span>导出单份</span></button>
+      <button v-else class="pp-button" :disabled="busy" @click="$emit('cancel')">取消</button>
+      <button v-if="dirty" class="pp-button compact reset" title="撤销编辑" aria-label="撤销编辑" :disabled="busy" @click="revert"><Refresh /><span>撤销编辑</span></button>
+      <div class="spacer" />
+      <button v-if="node" class="pp-button" :disabled="busy || !valid" @click="save(true)"><Copy />另存副本</button>
+      <button class="pp-button primary" :disabled="!canSave" title="保存（Ctrl / ⌘ + S）"
+        aria-keyshortcuts="Control+S Meta+S" @click="save(false)">
+        <SaveDraft />{{ node ? '保存新版本' : '创建模板' }}
+      </button>
+    </footer>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { Pencil as PpPencil } from '@/components/icons'
-import { ref, computed, watch, onMounted } from 'vue'
-import {
-  NTag, NTabs, NTabPane, NInput, NForm, NFormItem,
-  NButton, NAlert, NEmpty, NModal, NSpin, useMessage,
-} from 'naive-ui'
-import {
-  promptPlazaApi,
-  type PromptNodeDetail,
-  type PromptVersion,
-  type PromptVariable,
-  type PromptVersionDetail,
-} from '../../../api/llmControl'
-import { usePromptPlazaBridge } from '@/stores/promptPlazaBridge'
-import { formatApiError } from '../../../utils/apiError'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { isAxiosError } from 'axios'
+import { useDialog, useMessage } from 'naive-ui'
+import { Copy, Download, History, Pencil, Play, Refresh, SaveDraft, Trash } from '@/components/icons'
+import { promptPlazaApi as api, type PromptNode, type PromptNodeDetail, type PromptVersionDetail } from '@/api/llmControl'
+import { fieldsIn, portablePrompt, downloadBundle } from './promptTools'
+import PromptHistory from './PromptHistory.vue'
+import PromptPreview from './PromptPreview.vue'
 
-const props = defineProps<{
-  nodeKey: string
-}>()
-
-const emit = defineEmits<{
-  updated: []
-  close: []
-}>()
-
+const props = defineProps<{ nodeKey: string | null; categories: Map<string, string> }>()
+const emit = defineEmits<{ saved: [node: PromptNode]; synced: [node: PromptNode]; deleted: [key: string]; cancel: [] }>()
 const message = useMessage()
-/** 默认打开「编辑内容」，避免用户误以为只读 */
-const activeTab = ref<'content' | 'versions'>('content')
-const loading = ref(true)
-const saving = ref(false)
-const nodeDetail = ref<PromptNodeDetail | null>(null)
-const versions = ref<PromptVersion[]>([])
+const dialog = useDialog()
+const node = shallowRef<PromptNodeDetail>()
+const tab = ref<'edit' | 'preview' | 'history'>('edit')
+const loading = ref(false)
+const failed = ref(false)
+const busy = ref(false)
+const conflict = ref<'changed' | 'deleted'>()
+const historyCount = ref<number>()
+const body = ref<HTMLElement>()
+const summary = ref('')
+const customKey = ref('')
+const original = computed(() => ({
+  name: node.value?.name ?? '', description: node.value?.description ?? '',
+  category: node.value?.category ?? 'generation', system: node.value?.system ?? '',
+  user_template: node.value?.user_template ?? '',
+}))
+const draft = ref({ ...original.value })
+const dirty = computed(() => !!customKey.value || !!summary.value || (Object.keys(original.value) as (keyof typeof draft.value)[])
+  .some(key => original.value[key] !== draft.value[key]))
+const text = computed(() => [draft.value.system, draft.value.user_template].filter(Boolean).join('\n\n'))
+const valid = computed(() => !!(draft.value.name.trim() && text.value.trim()))
+const canSave = computed(() => !busy.value && !conflict.value && valid.value && dirty.value)
+const fields = computed(() => fieldsIn(text.value, node.value?.variables))
+const bindings = computed(() => [...new Set([
+  ...node.value?.dag_bindings ?? [], ...node.value?.dag_registry_bindings ?? [],
+].map(item => item.display_name || item.node_type))])
+defineExpose({ dirty, busy })
+watch(tab, () => body.value?.scrollTo(0, 0))
 
-// 编辑表单
-const editForm = ref({
-  change_summary: '',
-  system: '',
-  user_template: '',
-})
-
-// 版本详情弹窗
-const showVerDetailModal = ref(false)
-const selectedVersion = ref<PromptVersion | null>(null)
-const selectedVersionFull = ref<PromptVersionDetail | null>(null)
-
-// ---- 计算属性 ----
-
-const variables = computed<PromptVariable[]>(() => nodeDetail.value?.variables || [])
-const dagBindingLabels = computed(() => {
-  const canvas = nodeDetail.value?.dag_bindings || []
-  if (canvas.length) {
-    return canvas.map(b => `${b.node_id} · ${b.prompt_mode || 'cpms'}`)
-  }
-  return (nodeDetail.value?.dag_registry_bindings || []).map(b => `${b.node_type} · ${b.prompt_mode || 'cpms'}`)
-})
-
-// ---- 方法 ----
-
-async function loadDetail() {
+function reset() {
+  draft.value = { ...original.value }
+  summary.value = ''
+  customKey.value = ''
+  tab.value = 'edit'
+}
+async function load() {
+  if (!props.nodeKey) return
   loading.value = true
   try {
-    const [detailRes, verRes] = await Promise.all([
-      promptPlazaApi.getNodeDetail(props.nodeKey),
-      promptPlazaApi.getNodeVersions(props.nodeKey),
-    ])
-    nodeDetail.value = detailRes as unknown as PromptNodeDetail
-    versions.value = verRes as unknown as PromptVersion[]
-    resetEditForm()
-  } catch (e) {
-    console.error('加载节点详情失败:', e)
-    message.error('加载失败')
-  } finally {
-    loading.value = false
-  }
+    node.value = await api.getNodeDetail(props.nodeKey)
+    emit('synced', node.value)
+    reset()
+    failed.value = false
+  } catch { failed.value = true }
+  finally { loading.value = false }
+}
+onMounted(load)
+
+function onShortcut(event: KeyboardEvent) {
+  if (event.isComposing || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (canSave.value && !event.repeat) save(false)
 }
 
-function resetEditForm() {
-  if (!nodeDetail.value) return
-  editForm.value = {
-    change_summary: '',
-    system: nodeDetail.value.system || '',
-    user_template: nodeDetail.value.user_template || '',
-  }
+function outdated(count: number) {
+  conflict.value = 'changed'
+  historyCount.value = count
 }
 
-async function handleSave() {
-  if (!props.nodeKey) return
-  saving.value = true
-  try {
-    const res = await promptPlazaApi.updateNode(props.nodeKey, {
-      system: editForm.value.system,
-      user_template: editForm.value.user_template,
-      change_summary: editForm.value.change_summary || undefined,
-    })
-    message.success((res as any).message || '保存成功')
-    emit('updated')
-    await loadDetail()
-  } catch (e: unknown) {
-    message.error(formatApiError(e, '保存失败'))
-  } finally {
-    saving.value = false
-  }
+function reloadCurrent() {
+  const key = props.nodeKey
+  if (!key) return
+  const refresh = () => write(async () => {
+    const latest = await api.getNodeDetail(key)
+    node.value = latest
+    conflict.value = undefined
+    historyCount.value = undefined
+    reset()
+    emit('synced', latest)
+    message.success('已载入 v' + latest.version_count)
+  })
+  if (!dirty.value) return void refresh()
+  dialog.warning({
+    title: '放弃当前草稿并载入最新版？',
+    content: '载入后将替换编辑器中的未保存内容。需要保留时请先另存副本。',
+    positiveText: '载入最新版', negativeText: '保留草稿', onPositiveClick: refresh,
+  })
 }
 
-async function handleRollback(ver: PromptVersion) {
-  if (!props.nodeKey) return
-  try {
-    const res = await promptPlazaApi.rollbackNode(props.nodeKey, ver.id)
-    message.success((res as any).message || `已回滚到 v${ver.version_number}`)
-    emit('updated')
-    await loadDetail()
-  } catch (e: unknown) {
-    message.error(formatApiError(e, '回滚失败'))
+function payload() {
+  return {
+    ...draft.value, name: draft.value.name.trim(),
+    tags: node.value?.tags ?? [], output_format: node.value?.output_format ?? 'text' as const,
+    variables: [...fields.value, ...(node.value?.variables ?? []).filter(field =>
+      field.name.startsWith('_') && 'value' in field)],
   }
 }
-
-async function showVersionDetail(ver: PromptVersion) {
-  selectedVersion.value = ver
-  selectedVersionFull.value = null
-  showVerDetailModal.value = true
-  try {
-    const res = await promptPlazaApi.getVersionDetail(ver.id)
-    selectedVersionFull.value = res as unknown as PromptVersionDetail
-  } catch (e) {
-    console.error('加载版本详情失败:', e)
-  }
+function download() {
+  if (node.value) downloadBundle(draft.value.name, portablePrompt(node.value.node_key, payload()))
 }
 
-function formatTime(timeStr: string): string {
-  if (!timeStr) return ''
-  try {
-    const d = new Date(timeStr)
-    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  } catch {
-    return timeStr.slice(0, 16)
+async function write(action: () => Promise<void>, creating = false) {
+  if (busy.value) return
+  busy.value = true
+  try { await action() }
+  catch (err) {
+    const response = isAxiosError(err) ? err.response : undefined
+    if (!creating && (response?.status === 409 || response?.status === 404)) {
+      conflict.value = response.status === 409 ? 'changed' : 'deleted'
+      return
+    }
+    const detail = response?.data?.detail
+    message.error(typeof detail === 'string' ? detail : '未能保存，请检查本地服务。当前编辑已保留。')
   }
+  finally { busy.value = false }
 }
 
-// 监听 nodeKey 变化重新加载
-watch(() => props.nodeKey, () => {
-  activeTab.value = 'content'
-  loadDetail()
-})
-
-onMounted(() => { loadDetail() })
+function accept(result: PromptNode, system: string, user: string) {
+  node.value = { ...node.value, ...result, system, user_template: user }
+  historyCount.value = undefined
+  reset()
+  emit('saved', result)
+}
+function save(copy: boolean) {
+  if (!valid.value || (!copy && !canSave.value)) return
+  const submit = () => write(async () => {
+    const data = payload()
+    if (copy || !node.value) {
+      if (copy) data.name += ' · 副本'
+      const result = await api.createNode({ ...data, node_key: copy ? undefined : customKey.value.trim() || undefined })
+      emit('saved', result.node)
+      message.success(copy ? '已另存副本，原模板保持不变' : '已创建模板')
+      await nextTick()
+    } else {
+      const { name, description, system, user_template } = data
+      const result = await api.updateNode(node.value.node_key, {
+        name, description, system, user_template, change_summary: summary.value,
+        expected_version_id: node.value.active_version_id,
+      })
+      if (!result.node) throw new Error('未能读取新版本')
+      accept(result.node, system, user_template)
+      message.success('已保存为 v' + result.node.version_count)
+    }
+  }, copy || !node.value)
+  if (!copy && node.value?.is_builtin) {
+    dialog.warning({ title: '更新内置模板？', content: '后续使用此模板的写作任务将采用新内容。只想试验时，可先另存副本。',
+      positiveText: '保存新版本', negativeText: '取消', onPositiveClick: submit })
+  } else void submit()
+}
+function revert() {
+  dialog.warning({ title: '撤销本次编辑？', content: '已保存的版本不会受到影响。', positiveText: '撤销编辑', negativeText: '取消', onPositiveClick: reset })
+}
+function restore(version: PromptVersionDetail) {
+  const current = node.value
+  if (!current) return
+  dialog.warning({
+    title: '恢复 v' + version.version_number + ' 的正文？',
+    content: (dirty.value ? '未保存的编辑将丢失。' : '') + '恢复会创建新版本，已保存的历史仍可查看。',
+    positiveText: '确认恢复', negativeText: '取消',
+    onPositiveClick: () => write(async () => {
+      const result = await api.rollbackNode(current.node_key, version.id, current.active_version_id)
+      accept(result.node, version.system_prompt, version.user_template)
+      message.success('已恢复正文，生成 v' + result.node.version_count)
+    }),
+  })
+}
+function remove() {
+  const current = node.value
+  if (!current || current.is_builtin) return
+  dialog.warning({
+    title: '删除「' + current.name + '」？', content: '此模板和全部历史版本都将永久删除。',
+    positiveText: '永久删除', negativeText: '取消',
+    onPositiveClick: () => write(async () => {
+      await api.deleteNode(current.id, current.active_version_id)
+      emit('deleted', current.node_key)
+      message.success('已删除模板')
+    }),
+  })
+}
 </script>
 
 <style scoped>
-/* ═══════════════════════════════════════════════════
-   详情面板 — 统一主题风格
-   ═══════════════════════════════════════════════════ */
-.detail-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 6px 2px;
+.notice { margin: auto }
+.editor { container-type: inline-size; display: flex; flex-direction: column; flex: 1; min-height: 0; --gutter: clamp(20px, 2.4vw, 44px) }
+header, .body, footer { padding: 0 var(--gutter) }
+header { padding-top: 24px; border-bottom: 1px solid var(--app-border) }
+.meta, .tabs, footer, .top-fields { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+.top-fields { align-items: flex-end }
+.meta, small, p { font-size: var(--font-size-label); color: var(--app-text-secondary) }
+.meta span { font-size: var(--font-size-caption); color: var(--color-brand); padding: 2px 9px; background: var(--pp-selected); border-radius: 6px }
+.conflict { margin: 10px var(--gutter) 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--pp-warm) 9%, var(--app-surface)); color: var(--pp-warm); font-size: var(--font-size-label) }
+.conflict span { flex: 1 1 210px }
+.conflict button { padding-inline: 7px; color: var(--color-brand) }
+.meta .unsaved { color: var(--pp-warm); background: var(--app-surface-subtle) }
+h2 { font-size: var(--font-size-heading); line-height: var(--line-height-title); margin: 10px 0 0; overflow-wrap: anywhere }
+header p, h2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+p { margin: 7px 0 0 }
+.tabs { margin-top: 14px; gap: 4px }
+.tabs button { border-radius: 0; min-height: 42px; border-bottom: 2px solid transparent }
+.tabs button[aria-pressed=true] { color: var(--color-brand); border-color: currentColor; font-weight: var(--font-weight-strong) }
+.body { min-height: 0; overflow: auto; overscroll-behavior: contain; flex: 1; padding-block: 20px 30px }
+fieldset { display: grid; gap: 20px; border: 0; margin: 0; padding: 0; min-width: 0 }
+label { font-weight: var(--font-weight-strong); flex: 1; min-width: 0 }
+small { font-weight: var(--font-weight-medium); margin-left: 8px; font-size: var(--font-size-caption) }
+.body :deep(:is(input, select, textarea, pre)) {
+  box-sizing: border-box; display: block; padding: 10px 13px; border-radius: 9px; color: var(--app-text-primary);
+  border: 1px solid var(--app-border); background: var(--app-surface-subtle); width: 100%;
+  font: inherit; font-weight: var(--font-weight-body); line-height: var(--line-height-body); margin: 7px 0 0;
 }
-
-.detail-tabs {
-  margin-top: 2px;
+.body :deep(textarea) { resize: vertical; line-height: var(--line-height-reading) }
+.body :deep(pre) { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; line-height: var(--line-height-reading) }
+.body :deep(:is(textarea,input,select):focus) { outline: 2px solid var(--pp-selected); background: var(--app-surface); border-color: var(--color-brand) }
+details { color: var(--app-text-secondary); overflow-wrap: anywhere; font-size: var(--font-size-label) }
+.custom-key { display: block; margin-top: 12px }
+summary { cursor: pointer; font-weight: var(--font-weight-strong) }
+.field { margin-top: 9px }
+code { color: var(--color-brand) }
+footer { border-top: 1px solid var(--app-border); padding-block: 13px; gap: 3px }
+.spacer { flex: 1 }
+@media(max-width: 1150px) { footer { padding: 10px 12px } footer button { padding-inline: 8px } footer button.reset { padding-inline: 4px } }
+@media(max-height: 760px) { fieldset { gap: 12px } .body { padding-block: 12px 20px } header { padding-top: 12px } header p { -webkit-line-clamp: 1 } .tabs { margin-top: 6px } }
+@container (max-width: 530px) {
+  header { padding: 9px 14px 0 }
+  .body { padding: 14px }
+  .tabs { gap: 0; margin-top: 5px; justify-content: space-between }
+  .tabs .pp-button { min-height: 36px; padding: 0 6px; gap: 5px; font-size: var(--font-size-label) }
+  .meta { gap: 6px }
+  h2 { font-size: var(--font-size-section); margin-top: 4px }
+  header p { display: none }
+  .conflict { margin: 6px 12px 0; padding: 6px 10px; gap: 3px }
+  footer { padding: 8px; gap: 2px }
+  footer .pp-button { gap: 5px; font-size: var(--font-size-label); padding-inline: 8px }
+  footer .compact { min-width: 32px; padding-inline: 5px }
+  footer .compact span { display: none }
 }
-.detail-tabs :deep(.n-tabs-nav) {
-  justify-content: center;
-}
-
-.edit-form {
-  padding-bottom: 8px;
-}
-.form-label-with-hint {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-}
-.label-hint {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-body);
-  color: var(--app-text-muted);
-}
-.mono-input :deep(textarea) {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-ui);
-}
-
-.edit-sticky-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  margin-top: 16px;
-  padding: 12px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.06);
-}
-.edit-sticky-hint {
-  font-size: var(--font-size-caption);
-  color: var(--app-text-muted);
-  max-width: min(100%, 360px);
-  line-height: var(--line-height-title);
-}
-.edit-sticky-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-left: auto;
-}
-
-/* ---- 元信息 ---- */
-.meta-section {
-  padding: 14px 16px;
-  background: var(--app-surface-subtle);
-  border-radius: var(--app-radius-md);
-  border: 1px solid var(--app-border);
-}
-.meta-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.version-info {
-  font-size: var(--font-size-caption);
-  color: var(--app-text-muted);
-  margin-left: auto;
-  font-weight: var(--font-weight-medium);
-}
-.meta-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 10px 12px;
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-ui);
-  color: var(--app-text-secondary);
-  background: var(--color-brand-light);
-  border: 1px solid var(--color-brand-border);
-  border-radius: var(--app-radius-md);
-}
-.meta-tip strong {
-  color: var(--app-text-primary);
-  font-weight: var(--font-weight-strong);
-}
-.meta-tip-icon {
-  flex-shrink: 0;
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: var(--app-surface);
-  color: var(--color-brand);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-strong);
-  border: 1px solid var(--app-border);
-}
-.desc-text {
-  font-size: var(--font-size-label);
-  color: var(--app-text-secondary);
-  line-height: var(--line-height-ui);
-  margin: 0 0 8px;
-}
-.source-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-size-caption);
-  color: var(--app-text-muted);
-}
-.source-icon {
-  width: 17px;
-  height: 17px;
-  border-radius: 4px;
-  background: var(--color-brand-light);
-  color: var(--color-brand);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.source-line code {
-  background: var(--app-surface-subtle);
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: var(--font-size-caption);
-  font-family: var(--font-mono);
-  border: 1px solid var(--app-border);
-}
-.dag-linkage {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-.dag-linkage-label {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-strong);
-  color: var(--app-text-muted);
-}
-
-/* ---- 区块 ---- */
-.section-block {
-  margin-bottom: 20px;
-}
-.section-title {
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-strong);
-  margin: 0 0 10px;
-  color: var(--app-text-primary);
-  letter-spacing: normal;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.section-title::before {
-  content: '';
-  width: 3px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--color-brand);
-  flex-shrink: 0;
-}
-.section-title-system::before {
-  background: var(--color-brand);
-}
-.section-title-user::before {
-  background: var(--color-success, #10b981);
-}
-
-/* ---- 变量表格 ---- */
-.var-table {
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  overflow: hidden;
-}
-.var-row {
-  display: grid;
-  grid-template-columns: 140px 70px 1fr 50px;
-  align-items: center;
-  padding: 8px 12px;
-  font-size: var(--font-size-label);
-  border-bottom: 1px solid var(--app-border);
-  transition: background 0.15s ease;
-}
-.var-row:hover:not(.var-header) {
-  background: var(--color-brand-light);
-}
-.var-row:last-child {
-  border-bottom: none;
-}
-.var-header {
-  background: var(--app-surface-subtle);
-  font-weight: var(--font-weight-strong);
-  font-size: var(--font-size-label);
-  color: var(--app-text-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
-}
-.col-name code {
-  font-size: var(--font-size-caption);
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.08), rgba(139, 92, 246, 0.06));
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: var(--color-brand);
-  font-family: var(--font-mono);
-  border: 1px solid var(--color-brand-border);
-}
-.col-type {
-  color: var(--app-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-caption);
-}
-.col-desc {
-  color: var(--app-text-secondary);
-  font-size: var(--font-size-label);
-}
-.optional-text {
-  font-size: var(--font-size-caption);
-  color: var(--app-text-muted);
-  opacity: 0.65;
-}
-
-/* ---- 代码块（适应主题）---- */
-.code-block {
-  background: var(--app-surface-subtle);
-  color: var(--app-text-primary);
-  padding: 16px 18px;
-  border-radius: var(--app-radius-md);
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-body);
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 380px;
-  overflow-y: auto;
-  font-family: var(--font-mono);
-  margin: 0;
-  border: 1px solid var(--app-border);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-.code-block::-webkit-scrollbar {
-  width: 5px;
-}
-.code-block::-webkit-scrollbar-thumb {
-  background: var(--app-border-strong);
-  border-radius: 3px;
-}
-.system-code {
-  border-left: 3px solid var(--color-brand);
-}
-.user-code {
-  border-left: 3px solid var(--color-success, #10b981);
-}
-
-/* ---- 标签 ---- */
-.tags-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-/* ---- 合约 ---- */
-.contract-code {
-  background: var(--color-gold-dim);
-  color: var(--color-gold);
-  padding: 5px 12px;
-  border-radius: var(--app-radius-sm);
-  font-size: var(--font-size-caption);
-  font-family: var(--font-mono);
-  display: inline-block;
-  border: 1px solid var(--color-gold-border);
-}
-
-/* ---- 时间线 ---- */
-.timeline {
-  position: relative;
-  padding-left: 26px;
-}
-.timeline::before {
-  content: '';
-  position: absolute;
-  left: 8px;
-  top: 10px;
-  bottom: 10px;
-  width: 2px;
-  background: var(--app-border-strong);
-  border-radius: 1px;
-}
-.timeline-item {
-  position: relative;
-  padding-bottom: 22px;
-}
-.timeline-dot {
-  position: absolute;
-  left: -23px;
-  top: 5px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--app-surface);
-  border: 2px solid var(--app-border-strong);
-  box-shadow: 0 0 0 3px var(--app-surface-subtle);
-  z-index: 1;
-  transition: all 0.25s ease;
-}
-.timeline-item.is-current .timeline-dot {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 4px var(--color-brand-light), 0 0 12px var(--color-brand-light);
-}
-.timeline-item.is-user .timeline-dot {
-  background: var(--color-warning);
-  border-color: var(--color-warning);
-  box-shadow: 0 0 0 4px var(--color-warning-light), 0 0 12px var(--color-warning-light);
-}
-.timeline-content {
-  background: var(--app-surface-subtle);
-  border-radius: var(--app-radius-md);
-  padding: 14px 16px;
-  border: 1px solid var(--app-border);
-  transition: all 0.2s ease;
-}
-.timeline-content:hover {
-  border-color: var(--app-border-strong);
-  box-shadow: var(--app-shadow-sm);
-}
-.timeline-item.is-current .timeline-content {
-  border-color: var(--color-brand);
-  background: linear-gradient(135deg, var(--color-brand-light), transparent 60%);
-}
-.timeline-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.timeline-header strong {
-  font-size: var(--font-size-body);
-  color: var(--app-text-primary);
-}
-.timeline-time {
-  font-size: var(--font-size-caption);
-  color: var(--app-text-muted);
-  margin-left: auto;
-}
-.timeline-summary {
-  font-size: var(--font-size-label);
-  color: var(--app-text-secondary);
-  margin: 0 0 10px;
-  line-height: var(--line-height-title);
-}
-.timeline-preview {
-  background: var(--app-surface);
-  border-radius: var(--app-radius-sm);
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px solid var(--app-border);
-}
-.preview-item {
-  display: flex;
-  gap: 8px;
-  font-size: var(--font-size-label);
-}
-.preview-label {
-  color: var(--app-text-muted);
-  white-space: nowrap;
-  font-weight: var(--font-weight-strong);
-  text-transform: uppercase;
-  font-size: var(--font-size-label);
-  letter-spacing: var(--tracking-wide);
-}
-.preview-text {
-  color: var(--app-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.timeline-actions {
-  display: flex;
-  gap: 6px;
-}
-
-/* ---- 版本详情弹窗 ---- */
-.version-detail-modal .vd-section {
-  margin-bottom: 16px;
-}
-.version-detail-modal h5 {
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-strong);
-  margin: 0 0 8px;
-  color: var(--app-text-primary);
-}
-
-/* ---- 加载 ---- */
-.loading-wrap {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 48px 20px;
+@container (max-width: 365px) {
+  footer .pp-button:not(.compact) svg, .tabs button svg { display: none }
+  .top-fields { display: grid; gap: 12px }
 }
 </style>

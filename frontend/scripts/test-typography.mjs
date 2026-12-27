@@ -16,6 +16,10 @@ for (const { value } of FONT_SIZE_PRESETS) {
   }
 }
 
+for (const value of ['', ' ', '0', '-1', 'invalid', 'Infinity']) {
+  assert.equal(readTypography({ getPropertyValue: () => value }).scale, 1)
+}
+
 for (const spacing of ['compact', 'normal', 'relaxed']) {
   for (const size of [null, ...readingSizes]) {
     const style = { spacing, size }

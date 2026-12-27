@@ -3,8 +3,8 @@
     <!-- 顶部概览 -->
     <div class="dashboard-header">
       <div class="header-info">
-        <h3 class="dashboard-title">Anti-AI 防御系统</h3>
-        <p class="dashboard-subtitle">七层纵深防御体系 · 让 AI 写出来的文字不再像 AI</p>
+        <h3 class="dashboard-title">文风防护</h3>
+        <p class="dashboard-subtitle">扫描重复句式与常见套话，查看命中位置和修改建议。</p>
       </div>
       <div class="header-actions">
         <n-button size="small" type="primary" secondary @click="showTutorial = true">
@@ -15,15 +15,16 @@
 
     <!-- 子标签页 -->
     <div class="sub-tabs">
-      <div
+      <button
         v-for="tab in subTabs"
+        :aria-pressed="activeSubTab === tab.key"
         :key="tab.key"
         class="sub-tab"
         :class="{ 'is-active': activeSubTab === tab.key }"
         @click="activeSubTab = tab.key"
       >
         {{ tab.label }}
-      </div>
+      </button>
     </div>
 
     <!-- ═══════════════════════════════════
@@ -81,15 +82,17 @@
          ═══════════════════════════════════ -->
     <template v-if="activeSubTab === 'scan'">
       <div class="scan-section">
-        <p class="section-desc">粘贴一段文本，检测其中的 AI 味模式</p>
+        <p class="section-desc">输入正文，检查表达习惯和用词。</p>
         <n-input
           v-model:value="scanInput"
+          :disabled="scanning"
           type="textarea"
           :autosize="{ minRows: 5, maxRows: 14 }"
           placeholder="在此粘贴要检测的文本…"
           class="scan-input"
         />
         <div class="scan-actions">
+          <n-button v-if="chapter?.content && !scanInput" @click="scanInput = chapter.content">带入第 {{ chapter.number }} 章</n-button>
           <n-button
             type="primary"
             :loading="scanning"
@@ -98,7 +101,7 @@
           >
             开始扫描
           </n-button>
-          <n-button v-if="scanInput.trim()" quaternary @click="scanInput = ''">
+          <n-button v-if="scanInput.trim()" :disabled="scanning" quaternary @click="scanInput = ''">
             清空
           </n-button>
         </div>
@@ -345,7 +348,7 @@
         <section class="tutorial-section">
           <h4>如何使用？</h4>
           <ol class="tutorial-steps">
-            <li>在提示词广场的 <strong>Anti-AI 防御</strong> 分类中查看和编辑防御提示词</li>
+            <li>在「提示词库」的 <strong>Anti-AI 防御</strong> 分类中查看和编辑防御提示词</li>
             <li>使用<strong>快速扫描</strong>标签页检测文本中的 AI 味</li>
             <li>在<strong>规则</strong>标签页中查看正向行为映射规则</li>
             <li>在<strong>白名单</strong>标签页中了解各场景的豁免规则</li>
@@ -388,7 +391,8 @@
 
 <script setup lang="ts">
 import { Layers as LayerIcon } from '@/components/icons'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useChapterPreview } from './chapterPreview'
 import { NButton, NInput, NTag, NModal, NSpin, NEmpty, useMessage } from 'naive-ui'
 import { scanChapter, getAntiAIStats, getRules, getAllowlistScenes } from '../../../api/anti-ai'
 import type { ScanResult, AntiAIStats, AntiAIRule, AllowlistScene } from '../../../types/anti-ai'
@@ -403,12 +407,14 @@ const subTabs = [
   { key: 'rules', icon: '', label: '规则' },
   { key: 'allowlist', icon: '', label: '白名单' },
 ]
-const activeSubTab = ref('overview')
+const chapter = useChapterPreview()
+const activeSubTab = ref('scan')
 
 // 状态
 const scanInput = ref('')
 const scanning = ref(false)
 const scanResult = ref<ScanResult | null>(null)
+watch(scanInput, () => { scanResult.value = null })
 const antiAIStats = ref<AntiAIStats | null>(null)
 const showTutorial = ref(false)
 
@@ -545,10 +551,10 @@ async function loadAllowlist() {
   }
 }
 
-onMounted(() => {
-  loadStats()
-  loadRules()
-  loadAllowlist()
+watch(activeSubTab, tab => {
+  if (tab === 'overview' && !antiAIStats.value) void loadStats()
+  if (tab === 'rules' && !rules.value.length && !rulesLoading.value) void loadRules()
+  if (tab === 'allowlist' && !allowlistScenes.value.length && !allowlistLoading.value) void loadAllowlist()
 })
 </script>
 
@@ -587,6 +593,8 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .sub-tab {
+  border: 0;
+  background: transparent;
   font-size: var(--font-size-label);
   font-weight: var(--font-weight-medium);
   padding: 8px 16px;
@@ -609,7 +617,7 @@ onMounted(() => {
 /* 七层防御 */
 .layers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 10px;
 }
 .layer-card {

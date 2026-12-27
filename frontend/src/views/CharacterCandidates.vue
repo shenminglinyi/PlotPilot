@@ -21,8 +21,14 @@
           <n-form-item label="已保存章节"><n-select v-model:value="chapterId" :options="chapterOptions" placeholder="选择一章" :disabled="busy || !projectId" /></n-form-item>
           <n-form-item label="已有角色"><n-select v-model:value="characterId" :options="characterOptions" placeholder="选择人物" :disabled="busy || !projectId" /></n-form-item>
         </div>
-        <p>当前模型：{{ model ? `${model.name} / ${model.model} (${model.protocol})` : '未就绪，请先在工作台配置模型' }}</p>
-        <n-button size="small" :disabled="busy" @click="refreshModel">刷新模型配置</n-button>
+        <div class="model-row">
+          <GlobalLLMEntryButton ref="consoleEntry" appearance="topbar" @closed="refreshModel" />
+          <span v-if="model">{{ model.name }} · {{ model.model }} ({{ model.protocol }})</span>
+          <span v-else>运行前请先配置并启用模型。</span>
+          <button class="pp-button" :disabled="busy" @click="consoleEntry?.open()">配置模型</button>
+          <button class="pp-button" :disabled="busy" @click="refreshModel">刷新</button>
+          <router-link class="pp-button" to="/square">先试离线样书</router-link>
+        </div>
         <div class="pilot-consent">
           <n-checkbox v-model:checked="consent" :disabled="busy || !chapterId || !characterId || !model">
             我同意本次将「{{ selectedChapter }}」和「{{ selectedCharacter }}」的上述字段发送给当前模型；允许一次模型调用。
@@ -76,6 +82,9 @@ import { NAlert, NButton, NCard, NCheckbox, NCollapse, NCollapseItem, NEmpty, NF
 import { HttpError } from '@/api/http'
 import { pluginPilotApi as api, type Candidate, type CommandResult, type Inputs, type Model, type Project } from '@/api/pluginPilot'
 
+import GlobalLLMEntryButton from '@/components/global/GlobalLLMEntryButton.vue'
+
+const consoleEntry = ref<InstanceType<typeof GlobalLLMEntryButton>>()
 const route = useRoute()
 const projects = ref<Project[]>([])
 const plugins = ref<{ id: string; name: string }[]>([])
@@ -132,7 +141,10 @@ function handleResult(result: CommandResult) {
 async function refreshModel() {
   consent.value = false
   model.value = null
-  try { model.value = await api.model() } catch (e) { error.value = describe(e) }
+  try { model.value = await api.model() }
+  catch (e) {
+    if (!(e instanceof HttpError && e.status === 422)) error.value = describe(e)
+  }
 }
 async function refreshCandidates() {
   if (!projectId.value) return
@@ -186,8 +198,18 @@ watch(projectId, async id => {
   inputs.value = { chapters: [], characters: [] }; candidates.value = []; error.value = ''
   if (!id) return
   loading.value = true
-  try { const result = await api.inputs(id); if (id === projectId.value) inputs.value = result }
-  catch (e) { error.value = describe(e) } finally { loading.value = false }
+  try {
+    const result = await api.inputs(id)
+    if (id !== projectId.value) return
+    inputs.value = result
+    if (route.query.project === currentProject.value?.slug || route.query.project === id) {
+      chapterId.value = result.chapters.find(chapter => chapter.number === Number(route.query.chapter))?.id ?? null
+    }
+  } catch (e) {
+    if (id === projectId.value) error.value = describe(e)
+  } finally {
+    if (id === projectId.value) loading.value = false
+  }
   await refreshCandidates()
 })
 onMounted(async () => {
@@ -195,7 +217,10 @@ onMounted(async () => {
     const saved = JSON.parse(localStorage.getItem(pendingKey) || 'null')
     if (saved && typeof saved.project_id === 'string' && typeof saved.candidate_id === 'string' && typeof saved.command_id === 'string') pending.value = { ...saved, confirm: true }
     const [books, catalog] = await Promise.all([api.projects(), api.catalog()])
-    projects.value = books; plugins.value = catalog.plugins; pluginId.value = catalog.plugins[0]?.id || null
+    projects.value = books
+    plugins.value = catalog.plugins
+    const requested = route.query.plugin || 'official-character-candidate'
+    pluginId.value = catalog.plugins.find(item => item.id === requested)?.id ?? catalog.plugins[0]?.id ?? null
     projectId.value = books.find(p => p.id === route.query.project || p.slug === route.query.project)?.id || books[0]?.id || null
     await refreshModel()
     if (pending.value) await queryPending()
@@ -204,6 +229,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.model-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; color: var(--app-text-secondary) }
+.model-row .pp-button { color: var(--color-brand) }
 .pilot-page { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
 .pilot-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 h1 { margin: 0; font-size: var(--font-size-page); } h2 { font-size: var(--font-size-heading); } h3 { font-size: var(--font-size-section); }
