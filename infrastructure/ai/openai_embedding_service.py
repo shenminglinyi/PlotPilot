@@ -69,11 +69,32 @@ class OpenAIEmbeddingService(EmbeddingService):
     def get_dimension(self) -> int:
         return self._dimension
 
+    async def _vectors(self, value: str | List[str]) -> List[List[float]]:
+        response = await self.client.embeddings.create(
+            model=self.model, input=value, encoding_format="float",
+        )
+        count = 1 if isinstance(value, str) else len(value)
+        if len(response.data) != count:
+            raise ValueError("嵌入服务返回的向量数量与输入不符")
+        # Some compatible gateways return batches out of order.
+        vectors = [None] * count
+        for position, item in enumerate(response.data):
+            index = getattr(item, "index", None)
+            if not isinstance(index, int):
+                index = position
+            if not 0 <= index < count or vectors[index] is not None:
+                raise ValueError("嵌入服务返回了无效或重复的向量序号")
+            vectors[index] = item.embedding
+        dimension = self._dimension or len(vectors[0])
+        if not dimension or any(len(v) != dimension for v in vectors):
+            raise ValueError("嵌入向量为空或维度不一致，请检查模型与索引")
+        self._dimension = dimension
+        return vectors
+
     async def _probe_dimension(self) -> None:
         if self._dimension > 0:
             return
-        response = await self.client.embeddings.create(model=self.model, input="dim_probe")
-        self._dimension = len(response.data[0].embedding)
+        await self._vectors("dim_probe")
 
     async def embed(self, text: str) -> List[float]:
         """生成单个文本的嵌入向量
@@ -92,14 +113,7 @@ class OpenAIEmbeddingService(EmbeddingService):
             raise ValueError("Text cannot be empty")
 
         try:
-            response = await self.client.embeddings.create(
-                model=self.model,
-                input=text
-            )
-            vec = response.data[0].embedding
-            if self._dimension == 0:
-                self._dimension = len(vec)
-            return vec
+            return (await self._vectors(text))[0]
         except Exception as e:
             raise RuntimeError(f"Failed to generate embedding: {str(e)}") from e
 
@@ -123,13 +137,6 @@ class OpenAIEmbeddingService(EmbeddingService):
             raise ValueError("All texts must be non-empty")
 
         try:
-            response = await self.client.embeddings.create(
-                model=self.model,
-                input=texts
-            )
-            result = [item.embedding for item in response.data]
-            if self._dimension == 0 and result:
-                self._dimension = len(result[0])
-            return result
+            return await self._vectors(texts)
         except Exception as e:
             raise RuntimeError(f"Failed to generate embeddings: {str(e)}") from e

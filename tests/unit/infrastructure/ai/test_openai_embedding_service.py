@@ -65,6 +65,7 @@ class TestOpenAIEmbeddingService:
 
             mock_create.assert_called_once_with(
                 model=_EMBED_MODEL,
+                encoding_format="float",
                 input=text
             )
 
@@ -95,6 +96,7 @@ class TestOpenAIEmbeddingService:
 
             mock_create.assert_called_once_with(
                 model=_EMBED_MODEL,
+                encoding_format="float",
                 input=texts
             )
 
@@ -179,3 +181,34 @@ class TestOpenAIEmbeddingServiceIntegration:
         """测试真实维度"""
         await service.embed("probe")
         assert service.get_dimension() > 0
+
+
+@pytest.mark.asyncio
+async def test_gateway_probe_and_batch_use_float_in_input_order(monkeypatch):
+    import httpx
+    import json
+
+    seen = []
+
+    def reply(request):
+        data = json.loads(request.content)
+        seen.append(data["encoding_format"])
+        size = len(data["input"]) if isinstance(data["input"], list) else 1
+        return httpx.Response(200, json={"data": [
+            {"index": i, "embedding": [float(i), 1.0]} for i in reversed(range(size))
+        ]})
+
+    class LocalClient(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            super().__init__(transport=httpx.MockTransport(reply), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", LocalClient)
+    service = OpenAIEmbeddingService(api_key="test", base_url="https://test.invalid/v1", model="demo")
+    try:
+        await service._probe_dimension()
+        assert service.get_dimension() == 2
+        assert await service.embed("a") == [0.0, 1.0]
+        assert await service.embed_batch(["a", "b"]) == [[0.0, 1.0], [1.0, 1.0]]
+        assert seen == ["float"] * 3
+    finally:
+        await service.client.close()
