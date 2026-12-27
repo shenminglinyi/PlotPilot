@@ -31,6 +31,8 @@ from application.ai_invocation.autopilot.review_gate import (
 
 logger = logging.getLogger(__name__)
 
+_WORKBENCH_CONTEXT_BACKFILL_ATTEMPTED_KEY = "_workbench_context_backfill_v2_attempted"
+
 # 守护进程经 _update_shared_state 写入、/status 需透出的运行时字段（不在 NovelState 模型内）
 _RUNTIME_STATUS_KEYS: tuple[str, ...] = (
     "writing_substep",
@@ -547,100 +549,69 @@ class QueryService:
     # ==================== 工作台上下文 ====================
 
     def get_workbench_context(self, novel_id: str) -> WorkbenchContextResponse:
-        """获取工作台上下文（用于 /workbench-context 端点）
+        return self._workbench_context(novel_id, force_db=False)
 
-        优先从共享内存读取，如果共享内存没有数据，降级到数据库查询。
-        """
+    def _fallback_workbench_from_db(self, novel_id: str) -> WorkbenchContextResponse:
+        return self._workbench_context(novel_id, force_db=True)
+
+    def _workbench_context(self, novel_id: str, *, force_db: bool) -> WorkbenchContextResponse:
         from datetime import datetime, timezone
+        from application.engine.services.state_bootstrap import StateBootstrap
 
-        # 从共享内存获取所有数据
-        chronicles = self._shared.get_chronicles(novel_id)
-        storylines = self._shared.get_storylines(novel_id)
-        plot_arc = self._shared.get_plot_arc(novel_id)
-        knowledge = self._shared.get_knowledge(novel_id)
-        foreshadows = self._shared.get_foreshadows(novel_id)
-        chapters = self._shared.get_chapters(novel_id)
+        shared = self._shared
+        state = shared.get_raw_state(novel_id) or {}
+        hydrate = force_db or not state.get(_WORKBENCH_CONTEXT_BACKFILL_ATTEMPTED_KEY)
+        bootstrap = StateBootstrap(shared)
+        errors = []
+        def load(panel, default):
+            try:
+                return getattr(bootstrap, "_load_" + panel)(novel_id)
+            except Exception:
+                logger.warning("工作台 %s 加载失败 %s", panel, novel_id, exc_info=True)
+                errors.append(panel)
+                return default
 
-        # 如果共享内存中没有数据，降级到数据库查询
-        if not storylines and not chapters:
-            logger.debug(f"共享内存中没有小说 {novel_id} 的工作台数据，从数据库加载")
-            return self._fallback_workbench_from_db(novel_id)
+        def panel(name, default=None):
+            current = getattr(shared, "get_" + name)(novel_id)
+            if force_db or (hydrate and not current):
+                return load(name, current or default)
+            return current
 
-        # 计算最大章节号
-        max_ch = max((c.number for c in chapters), default=1)
+        chapters = panel("chapters", [])
+        storylines = panel("storylines", [])
+        foreshadows = panel("foreshadows", [])
+        plot_arc = panel("plot_arc")
+        knowledge = panel("knowledge")
+        triples = panel("triples", [])
+        chronicles = shared.get_chronicles(novel_id)
+        if force_db or (hydrate and not chronicles):
+            load("bible", None)
+            load("snapshots", [])
+            chronicles = load("chronicles", chronicles)
+        if hydrate and not errors:
+            shared.merge_raw_state(novel_id, **{_WORKBENCH_CONTEXT_BACKFILL_ATTEMPTED_KEY: True})
 
+        by_source = {}
+        for triple in triples:
+            source = triple.get("source_type", "unknown")
+            by_source[source] = by_source.get(source, 0) + 1
+        note = "剧情节点来自数据库" if hydrate else "剧情节点来自共享内存"
+        if errors:
+            note = "部分资料暂时无法加载（" + "、".join(errors) + "），请重试"
         return WorkbenchContextResponse(
             novel_id=novel_id,
             generated_at=datetime.now(timezone.utc).isoformat(),
-            chronicles={
-                "rows": chronicles,
-                "max_chapter_in_book": max_ch,
-                "note": "剧情节点来自共享内存",
-            },
+            chronicles={"rows": chronicles, "max_chapter_in_book": max((c.number for c in chapters), default=1), "note": note},
             storylines=storylines,
             plot_arc=plot_arc,
             knowledge=knowledge,
             foreshadow_ledger=foreshadows,
-            knowledge_graph={"total_triples": 0, "by_source": {}},  # 需要单独处理
-            macro={"narrative_event_count": 0},  # 需要单独处理
-            sandbox={"bible_character_count": 0},  # 需要单独处理
+            knowledge_graph={"total_triples": len(triples), "by_source": by_source},
+            macro={"narrative_event_count": 0},
+            sandbox={"bible_character_count": 0},
             chapters_digest=[c.to_dict() for c in chapters],
-            _from_shared_memory=True,
+            _from_shared_memory=not hydrate,
         )
-
-    def _fallback_workbench_from_db(self, novel_id: str) -> WorkbenchContextResponse:
-        """降级：从数据库加载工作台上下文"""
-        from datetime import datetime, timezone
-        from application.engine.services.state_bootstrap import StateBootstrap
-
-        try:
-            bootstrap = StateBootstrap()
-
-            # 加载数据
-            storylines_data = bootstrap._load_storylines(novel_id)
-            chapters_data = bootstrap._load_chapters(novel_id)
-            foreshadows_data = bootstrap._load_foreshadows(novel_id)
-            plot_arc_data = bootstrap._load_plot_arc(novel_id)
-            knowledge_data = bootstrap._load_knowledge(novel_id)
-            chronicles_data = bootstrap._load_chronicles(novel_id)
-
-            max_ch = max((c.number for c in chapters_data), default=1) if chapters_data else 1
-
-            return WorkbenchContextResponse(
-                novel_id=novel_id,
-                generated_at=datetime.now(timezone.utc).isoformat(),
-                chronicles={
-                    "rows": chronicles_data,
-                    "max_chapter_in_book": max_ch,
-                    "note": "剧情节点来自数据库",
-                },
-                storylines=storylines_data,
-                plot_arc=plot_arc_data,
-                knowledge=knowledge_data,
-                foreshadow_ledger=foreshadows_data,
-                knowledge_graph={"total_triples": 0, "by_source": {}},
-                macro={"narrative_event_count": 0},
-                sandbox={"bible_character_count": 0},
-                chapters_digest=[c.to_dict() for c in chapters_data],
-                _from_shared_memory=False,
-            )
-        except Exception as e:
-            logger.error(f"从数据库加载工作台上下文失败: {novel_id}, {e}")
-            # 返回空数据
-            return WorkbenchContextResponse(
-                novel_id=novel_id,
-                generated_at=datetime.now(timezone.utc).isoformat(),
-                chronicles={"rows": [], "max_chapter_in_book": 1, "note": "加载失败"},
-                storylines=[],
-                plot_arc=None,
-                knowledge=None,
-                foreshadow_ledger=[],
-                knowledge_graph={"total_triples": 0, "by_source": {}},
-                macro={"narrative_event_count": 0},
-                sandbox={"bible_character_count": 0},
-                chapters_digest=[],
-                _from_shared_memory=False,
-            )
 
     # ==================== 章节列表 ====================
 

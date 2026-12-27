@@ -84,6 +84,12 @@ class StateBootstrap:
                     # 加载 Bible
                     self._load_bible(novel_id)
 
+                    # 加载叙事知识（premise lock / 章后摘要 / facts）
+                    try:
+                        self._load_knowledge(novel_id)
+                    except Exception:
+                        logger.warning("知识加载失败，保留其余工作台数据 %s", novel_id, exc_info=True)
+
                     # 加载三元组
                     self._load_triples(novel_id)
 
@@ -134,6 +140,24 @@ class StateBootstrap:
 
             # 加载剧情弧光
             self._load_plot_arc(novel_id)
+
+            # 加载 Bible
+            self._load_bible(novel_id)
+
+            # 加载叙事知识
+            try:
+                self._load_knowledge(novel_id)
+            except Exception:
+                logger.warning("知识加载失败，保留其余工作台数据 %s", novel_id, exc_info=True)
+
+            # 加载三元组
+            self._load_triples(novel_id)
+
+            # 加载快照
+            self._load_snapshots(novel_id)
+
+            # 加载编年史
+            self._load_chronicles(novel_id)
 
             return True
 
@@ -293,6 +317,31 @@ class StateBootstrap:
                 self._shared.set_foreshadows(novel_id, entries)
                 return entries
 
+            rows = db.fetch_all(
+                """SELECT id, description, planted_chapter, due_chapter,
+                          resolved_chapter, status, importance, subtext_type
+                   FROM foreshadows
+                   WHERE novel_id = ?
+                   ORDER BY planted_chapter, importance DESC, id""",
+                (novel_id,),
+            )
+            entries = [
+                {
+                    "id": r["id"],
+                    "description": r["description"],
+                    "planted_chapter": r["planted_chapter"],
+                    "due_chapter": r["due_chapter"],
+                    "resolved_chapter": r["resolved_chapter"],
+                    "status": r["status"],
+                    "importance": r["importance"],
+                    "subtext_type": r["subtext_type"],
+                }
+                for r in rows
+            ]
+            if entries:
+                self._shared.set_foreshadows(novel_id, entries)
+                return entries
+
             return []
 
         except Exception as e:
@@ -424,6 +473,20 @@ class StateBootstrap:
         except Exception as e:
             logger.debug(f"加载 Bible 失败（可能不存在）: {novel_id}, {e}")
             return None
+
+    def _load_knowledge(self, novel_id: str) -> Optional[Dict[str, Any]]:
+        """Use the same shape for a cold workbench and the knowledge API."""
+        from application.world.dtos.knowledge_dto import StoryKnowledgeDTO
+        from domain.novel.value_objects.novel_id import NovelId
+        from infrastructure.persistence.database.connection import get_database
+        from infrastructure.persistence.database.sqlite_knowledge_repository import SqliteKnowledgeRepository
+
+        knowledge = SqliteKnowledgeRepository(get_database()).get_by_novel_id(NovelId(novel_id))
+        if knowledge is None:
+            return None
+        data = StoryKnowledgeDTO.model_validate(knowledge, from_attributes=True).model_dump()
+        self._shared.set_knowledge(novel_id, data)
+        return data
 
     def _load_triples(self, novel_id: str) -> List[Dict[str, Any]]:
         """加载三元组到共享内存"""
@@ -567,6 +630,13 @@ def refresh_narrative_contract_in_shared_state(novel_id: str) -> None:
     try:
         bootstrap = StateBootstrap()
         bootstrap._load_bible(novel_id)
+        bootstrap._load_chapters(novel_id)
+        bootstrap._load_foreshadows(novel_id)
         bootstrap._load_storylines(novel_id)
+        bootstrap._load_plot_arc(novel_id)
+        bootstrap._load_knowledge(novel_id)
+        bootstrap._load_triples(novel_id)
+        bootstrap._load_snapshots(novel_id)
+        bootstrap._load_chronicles(novel_id)
     except Exception as e:
         logger.debug("叙事契约共享状态刷新失败 novel=%s err=%s", novel_id, e)
