@@ -1028,6 +1028,9 @@ class AutoNovelGenerationWorkflow:
         beat_target_words: Optional[int] = None,
         voice_anchors: str = "",
         chapter_draft_so_far: str = "",
+        genre_opening_profile: Optional[Dict[str, Any]] = None,
+        genre_reader_contract: Optional[Dict[str, Any]] = None,
+        genre_rhythm_constraints: Optional[Dict[str, Any]] = None,
     ) -> Prompt:
         """构建与 HTTP 单章 / 流式 / 托管按节拍写作一致的 Prompt（对外 API）。"""
         return self._build_prompt(
@@ -1042,6 +1045,9 @@ class AutoNovelGenerationWorkflow:
             beat_target_words=beat_target_words,
             voice_anchors=voice_anchors,
             chapter_draft_so_far=chapter_draft_so_far,
+            genre_opening_profile=genre_opening_profile,
+            genre_reader_contract=genre_reader_contract,
+            genre_rhythm_constraints=genre_rhythm_constraints,
         )
 
     def _build_prompt(
@@ -1058,6 +1064,9 @@ class AutoNovelGenerationWorkflow:
         beat_target_words: Optional[int] = None,
         voice_anchors: str = "",
         chapter_draft_so_far: str = "",
+        genre_opening_profile: Optional[Dict[str, Any]] = None,
+        genre_reader_contract: Optional[Dict[str, Any]] = None,
+        genre_rhythm_constraints: Optional[Dict[str, Any]] = None,
         regeneration_guidance: Optional[str] = None,
         chapter_target_words: Optional[int] = None,
     ) -> Prompt:
@@ -1084,7 +1093,16 @@ class AutoNovelGenerationWorkflow:
         ss = (style_summary or "").strip()
         va = (voice_anchors or "").strip()
         beat_mode = bool((beat_prompt or "").strip())
+        import json
+
         planning_parts: list[str] = []
+        for label, contract in (
+            ("类型开篇画像", genre_opening_profile),
+            ("读者期待", genre_reader_contract),
+            ("题材节奏", genre_rhythm_constraints),
+        ):
+            if contract:
+                planning_parts.append(f"【{label}】\n{json.dumps(contract, ensure_ascii=False)}")
         if sc and sc not in ("Storyline context unavailable",):
             planning_parts.append(f"【故事线 / 里程碑】\n{sc}")
         if pt and pt not in ("Plot tension unavailable", "No plot arc defined"):
