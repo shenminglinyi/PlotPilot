@@ -37,6 +37,48 @@ def _ensure_stdio_for_uvicorn_logging() -> None:
         )
 
 
+async def _check_ark_decoding() -> None:
+    """触发冻结包中 SDK 的 JSON 和 SSE 解码，全程走内存传输。"""
+    import json
+    import httpx
+    from domain.ai.services.llm_service import GenerationConfig
+    from domain.ai.value_objects.prompt import Prompt
+    from infrastructure.ai.config.settings import Settings
+    from infrastructure.ai.providers.openai_provider import OpenAIProvider
+
+    model = "doubao-seed-2-1-pro-260628"
+    for api, path in (("", "/api/v3/chat/completions"), ("openai_responses", "/api/v3/responses")):
+        def respond(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            if request.url.path != path or body["model"] != model:
+                raise RuntimeError(f"Ark routing failed: {request.url.path}")
+            if body.get("stream"):
+                event = ({"type": "response.output_text.delta", "delta": "ok"} if api
+                         else {"choices": [{"delta": {"content": "ok"}}]})
+                return httpx.Response(200, headers={"Content-Type": "text/event-stream"},
+                                      text=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
+            if api:
+                return httpx.Response(200, json={"output": [
+                    {"type": "message", "content": [{"type": "output_text", "text": "ok"}]}
+                ]})
+            return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+        provider = OpenAIProvider(Settings(
+            api_key="offline-check", default_model=model, api_id=api,
+            base_url="https://ark.cn-beijing.volces.com/api/v3",
+        ))
+        try:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as transport:
+                provider.async_client = provider.async_client.with_options(http_client=transport)
+                prompt, config = Prompt(system="test", user="test"), GenerationConfig()
+                reply = await provider.generate(prompt, config)
+                chunks = [chunk async for chunk in provider.stream_generate(prompt, config)]
+                if reply.content != "ok" or "".join(chunks) != "ok":
+                    raise RuntimeError(f"Ark decoding failed: {path}")
+        finally:
+            await provider.aclose()
+
+
 async def _check_providers() -> None:
     """离线构造真实的 SDK 客户端，及早发现打包缺件或 HTTP 依赖不兼容。"""
     from infrastructure.ai.config.settings import Settings
@@ -48,6 +90,8 @@ async def _check_providers() -> None:
         client = provider(Settings(api_key="offline-check", default_model="offline-check"))
         await client.aclose()
         print(f"[freeze] {provider.__name__} OK")
+    await _check_ark_decoding()
+    print("[freeze] Ark JSON/SSE OK")
 
 
 def main() -> None:
