@@ -40,6 +40,18 @@ class ForeshadowingRegistry(BaseEntity):
             )
         self._foreshadowings.append(foreshadowing)
 
+    def plant_extracted(self, hint: Foreshadowing) -> bool:
+        """Apply one budget across all extractors, never when reloading a saved ledger."""
+        pending = self.get_unresolved()
+        if len(pending) >= 15:
+            return False
+        if any(f.description.strip() == hint.description.strip() for f in pending):
+            return False
+        if sum(f.planted_in_chapter == hint.planted_in_chapter for f in self._foreshadowings) >= 2:
+            return False
+        self.register(hint)
+        return True
+
     def mark_resolved(self, foreshadowing_id: str, resolved_in_chapter: int) -> None:
         """标记伏笔为已解决，创建新的不可变对象"""
         for i, foreshadowing in enumerate(self._foreshadowings):

@@ -478,9 +478,11 @@ def persist_bundle_triples_and_foreshadows(
                 except Exception as e:
                     logger.debug("三元组落库跳过: %s", e)
 
-    if foreshadowing_repo and hints:
+    if foreshadowing_repo and (hints or consumed or chapter_number % 10 == 0):
         try:
             registry = foreshadowing_repo.get_by_novel_id(NovelId(novel_id))
+            if not registry and not hints:
+                return
             if not registry:
                 # 创建新的 ForeshadowingRegistry
                 from domain.novel.entities.foreshadowing_registry import ForeshadowingRegistry
@@ -490,24 +492,66 @@ def persist_bundle_triples_and_foreshadows(
                 )
                 logger.info("创建新伏笔账本 novel=%s", novel_id)
 
-            # ★ Phase 2: 伏笔种植预算限制
-            MAX_NEW_PER_CHAPTER = 2   # 每章最多种 2 条新伏笔
-            MAX_TOTAL_PENDING = 15    # 总 pending 上限 15 条
-            planted_count = 0
-            current_pending = len(registry.get_unresolved())
+            # 处理伏笔消费：将 LLM 识别的已消费伏笔标记为 RESOLVED/consumed
+            if consumed:
+                # 获取所有待回收伏笔
+                pending_foreshadows = registry.get_unresolved()
+                pending_subtext = registry.get_pending_subtext_entries()
 
-            # ★ Phase 2: TTL 自动降级（每 10 章执行一次）
+                consumed_count = 0
+                for consumed_desc in consumed:
+                    if not consumed_desc:
+                        continue
+
+                    # 1. 尝试匹配 Foreshadowing 对象
+                    matched_foreshadow = _fuzzy_match_foreshadow(consumed_desc, pending_foreshadows)
+                    if matched_foreshadow:
+                        try:
+                            registry.mark_resolved(
+                                foreshadowing_id=matched_foreshadow.id,
+                                resolved_in_chapter=chapter_number
+                            )
+                            consumed_count += 1
+                            logger.info(
+                                "伏笔已消费 novel=%s ch=%s: %s -> RESOLVED",
+                                novel_id, chapter_number, consumed_desc[:50]
+                            )
+                            # 从待回收列表中移除已处理的
+                            pending_foreshadows = [f for f in pending_foreshadows if f.id != matched_foreshadow.id]
+                        except Exception as e:
+                            logger.warning("伏笔消费状态更新失败: %s", e)
+                        continue
+
+                    # 2. 尝试匹配 SubtextLedgerEntry 对象
+                    matched_entry = _fuzzy_match_foreshadow(consumed_desc, pending_subtext)
+                    if matched_entry:
+                        try:
+                            from dataclasses import replace
+                            updated_entry = replace(
+                                matched_entry,
+                                status="consumed",
+                                consumed_at_chapter=chapter_number
+                            )
+                            registry.update_subtext_entry(matched_entry.id, updated_entry)
+                            consumed_count += 1
+                            logger.info(
+                                "潜台词条目已消费 novel=%s ch=%s: %s -> consumed",
+                                novel_id, chapter_number, consumed_desc[:50]
+                            )
+                            # 从待回收列表中移除已处理的
+                            pending_subtext = [e for e in pending_subtext if e.id != matched_entry.id]
+                        except Exception as e:
+                            logger.warning("潜台词条目消费状态更新失败: %s", e)
+
+                if consumed_count > 0:
+                    logger.info(
+                        "伏笔消费检测完成 novel=%s ch=%s consumed=%d/%d",
+                        novel_id, chapter_number, consumed_count, len(consumed)
+                    )
+
+            # Resolve first so a payoff releases a slot before new hints compete for it.
             if chapter_number % 10 == 0:
-                try:
-                    abandoned = registry.apply_ttl_downgrade(chapter_number, ttl_chapters=30)
-                    if abandoned > 0:
-                        logger.info(
-                            "伏笔 TTL 降级 novel=%s ch=%s: 放弃 %d 条过期伏笔",
-                            novel_id, chapter_number, abandoned
-                        )
-                        current_pending -= abandoned
-                except Exception as e:
-                    logger.warning("伏笔 TTL 降级失败: %s", e)
+                registry.apply_ttl_downgrade(chapter_number, ttl_chapters=30)
 
             for h in hints:
                 # V9: 兼容新格式 {"data": h, "status": "pending"}
@@ -537,20 +581,6 @@ def persist_bundle_triples_and_foreshadows(
                         resolve_hint = str(resolve_hint).strip()[:100]  # 限制长度
                 if not desc:
                     continue
-                # ★ Phase 2: 种植预算检查
-                planted_count += 1
-                if planted_count > MAX_NEW_PER_CHAPTER:
-                    logger.info(
-                        "伏笔种植预算用尽 novel=%s ch=%s: 跳过第 %d 条（每章上限 %d）",
-                        novel_id, chapter_number, planted_count, MAX_NEW_PER_CHAPTER
-                    )
-                    continue
-                if current_pending >= MAX_TOTAL_PENDING:
-                    logger.info(
-                        "伏笔总 pending 上限达满 novel=%s ch=%s: 跳过种植（pending=%d, 上限=%d）",
-                        novel_id, chapter_number, current_pending, MAX_TOTAL_PENDING
-                    )
-                    continue
                 try:
                     # 计算预期回收章节 = 埋设章节 + 偏移量
                     suggested_resolve = chapter_number + resolve_offset
@@ -562,7 +592,7 @@ def persist_bundle_triples_and_foreshadows(
                         suggested_resolve,
                         importance_val,
                     )
-                    registry.register(
+                    if not registry.plant_extracted(
                         Foreshadowing(
                             id=stable_id,
                             planted_in_chapter=max(1, chapter_number),
@@ -571,72 +601,15 @@ def persist_bundle_triples_and_foreshadows(
                             status=ForeshadowingStatus.PLANTED,
                             suggested_resolve_chapter=suggested_resolve,
                         )
-                    )
+                    ):
+                        continue
                     logger.debug(
                         "伏笔入库 novel=%s ch=%s resolve=%s importance=%s: %s",
                         novel_id, chapter_number, suggested_resolve, importance_val, desc[:50]
                     )
-                    current_pending += 1  # ★ Phase 2: 跟踪 pending 计数
                 except Exception as e:
                     logger.debug("伏笔入库跳过: %s", e)
-            
-            # 处理伏笔消费：将 LLM 识别的已消费伏笔标记为 RESOLVED/consumed
-            if consumed:
-                # 获取所有待回收伏笔
-                pending_foreshadows = registry.get_unresolved()
-                pending_subtext = registry.get_pending_subtext_entries()
-                
-                consumed_count = 0
-                for consumed_desc in consumed:
-                    if not consumed_desc:
-                        continue
-                    
-                    # 1. 尝试匹配 Foreshadowing 对象
-                    matched_foreshadow = _fuzzy_match_foreshadow(consumed_desc, pending_foreshadows)
-                    if matched_foreshadow:
-                        try:
-                            registry.mark_resolved(
-                                foreshadowing_id=matched_foreshadow.id,
-                                resolved_in_chapter=chapter_number
-                            )
-                            consumed_count += 1
-                            logger.info(
-                                "伏笔已消费 novel=%s ch=%s: %s -> RESOLVED",
-                                novel_id, chapter_number, consumed_desc[:50]
-                            )
-                            # 从待回收列表中移除已处理的
-                            pending_foreshadows = [f for f in pending_foreshadows if f.id != matched_foreshadow.id]
-                        except Exception as e:
-                            logger.warning("伏笔消费状态更新失败: %s", e)
-                        continue
-                    
-                    # 2. 尝试匹配 SubtextLedgerEntry 对象
-                    matched_entry = _fuzzy_match_foreshadow(consumed_desc, pending_subtext)
-                    if matched_entry:
-                        try:
-                            from dataclasses import replace
-                            updated_entry = replace(
-                                matched_entry,
-                                status="consumed",
-                                consumed_at_chapter=chapter_number
-                            )
-                            registry.update_subtext_entry(matched_entry.id, updated_entry)
-                            consumed_count += 1
-                            logger.info(
-                                "潜台词条目已消费 novel=%s ch=%s: %s -> consumed",
-                                novel_id, chapter_number, consumed_desc[:50]
-                            )
-                            # 从待回收列表中移除已处理的
-                            pending_subtext = [e for e in pending_subtext if e.id != matched_entry.id]
-                        except Exception as e:
-                            logger.warning("潜台词条目消费状态更新失败: %s", e)
-                
-                if consumed_count > 0:
-                    logger.info(
-                        "伏笔消费检测完成 novel=%s ch=%s consumed=%d/%d",
-                        novel_id, chapter_number, consumed_count, len(consumed)
-                    )
-            
+
             foreshadowing_repo.save(registry)
         except Exception as e:
             logger.warning("伏笔落库失败 novel=%s ch=%s: %s", novel_id, chapter_number, e)

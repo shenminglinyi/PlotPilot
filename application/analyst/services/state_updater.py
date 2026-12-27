@@ -185,6 +185,27 @@ class StateUpdater:
                     novel_id=novel_id_obj
                 )
 
+            # 解决伏笔
+            for resolved_data in chapter_state.foreshadowing_resolved:
+                fid = self._resolve_foreshadowing_id(foreshadowing_registry, resolved_data)
+                resolved_ch = _safe_chapter_int(
+                    resolved_data.get("chapter"), chapter_number
+                )
+                if not fid:
+                    logger.warning("Skipping foreshadowing resolution with no identifiable reference: %s", resolved_data)
+                    continue
+                try:
+                    foreshadowing_registry.mark_resolved(
+                        foreshadowing_id=fid,
+                        resolved_in_chapter=resolved_ch
+                    )
+                    logger.debug(f"Resolved foreshadowing: {fid}")
+                except Exception as e:
+                    logger.warning(f"Failed to resolve foreshadowing {fid}: {e}")
+
+            if chapter_number % 10 == 0:
+                foreshadowing_registry.apply_ttl_downgrade(chapter_number, ttl_chapters=30)
+
             # ★ Phase 1: 添加新伏笔 — 使用 LLM 提取的 importance + 自动推算 suggested_resolve_chapter
             for foreshadow_data in chapter_state.foreshadowing_planted:
                 # 解析 importance（LLM 可能返回字符串或数字）
@@ -215,29 +236,12 @@ class StateUpdater:
                     status=ForeshadowingStatus.PLANTED,
                     suggested_resolve_chapter=suggested_resolve,
                 )
-                foreshadowing_registry.register(foreshadowing)
+                if not foreshadowing_registry.plant_extracted(foreshadowing):
+                    continue
                 logger.debug(
                     f"Planted foreshadowing: {foreshadow_data.get('description', '')[:50]} "
                     f"(importance={importance.name}, resolve_by_ch={suggested_resolve})"
                 )
-
-            # 解决伏笔
-            for resolved_data in chapter_state.foreshadowing_resolved:
-                fid = self._resolve_foreshadowing_id(foreshadowing_registry, resolved_data)
-                resolved_ch = _safe_chapter_int(
-                    resolved_data.get("chapter"), chapter_number
-                )
-                if not fid:
-                    logger.warning("Skipping foreshadowing resolution with no identifiable reference: %s", resolved_data)
-                    continue
-                try:
-                    foreshadowing_registry.mark_resolved(
-                        foreshadowing_id=fid,
-                        resolved_in_chapter=resolved_ch
-                    )
-                    logger.debug(f"Resolved foreshadowing: {fid}")
-                except Exception as e:
-                    logger.warning(f"Failed to resolve foreshadowing {fid}: {e}")
 
             self.foreshadowing_repository.save(foreshadowing_registry)
             logger.info(f"ForeshadowingRegistry updated for novel {novel_id}")

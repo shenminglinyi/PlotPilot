@@ -136,3 +136,18 @@ def test_narrative_event_upsert_uses_stable_event_id(tmp_path):
     rows = db.fetch_all("SELECT * FROM narrative_events WHERE novel_id = ?", ("novel-1",))
     assert len(rows) == 1
     assert rows[0]["event_id"] == "event-stable"
+
+
+def test_chapter_can_pay_off_a_hint_without_planting_another():
+    from unittest.mock import Mock
+
+    repo = Mock()
+    repo.get_by_novel_id.return_value = None
+    hint = "老宅门前的第三枚铜钱"
+    persist_bundle_triples_and_foreshadows("n", 1, {"foreshadow_hints": [hint]}, None, repo)
+    registry = repo.save.call_args.args[0]
+    assert len(registry.get_unresolved()) == 1
+    repo.get_by_novel_id.return_value = registry
+    persist_bundle_triples_and_foreshadows("n", 3, {"consumed_foreshadows": [hint]}, None, repo)
+    assert repo.save.call_count == 2
+    assert not registry.get_unresolved()

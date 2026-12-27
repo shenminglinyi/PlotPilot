@@ -202,3 +202,22 @@ class TestForeshadowingRegistry:
 
         # 原始数据应该不受影响
         assert len(registry.foreshadowings) == 1
+
+
+def test_extraction_budget_is_shared_across_retries_and_lifted_by_resolution():
+    registry = ForeshadowingRegistry("id", NovelId("book"))
+
+    def plant(i, chapter):
+        return registry.plant_extracted(Foreshadowing(
+            id=str(i), planted_in_chapter=chapter, description=f"hint {i}",
+            importance=ImportanceLevel.HIGH, status=ForeshadowingStatus.PLANTED,
+        ))
+
+    assert plant(1, 1) and plant(2, 1)
+    assert not plant(3, 1)
+    for i in range(3, 16):
+        assert plant(i, i)
+    assert not plant(16, 16)
+    registry.mark_resolved("1", 16)
+    assert plant(16, 16)
+    assert len(registry.get_unresolved()) == 15
