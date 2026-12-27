@@ -93,16 +93,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::get_backend_port,
             commands::ensure_backend_started,
             commands::get_backend_status,
             commands::restart_backend,
             commands::prepare_for_update,
-            commands::open_in_browser,
-            commands::toggle_devtools,
-            commands::run_installation,
-            commands::check_environment,
-            commands::extract_embedded_python,
         ])
         .run(tauri::generate_context!())
         .expect("error while running PlotPilot");

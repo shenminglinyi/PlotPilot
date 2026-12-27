@@ -554,7 +554,7 @@ async def hosted_write_stream(
     logger.info(f"  auto_save: {request.auto_save}, auto_outline: {request.auto_outline}")
 
     if request.to_chapter < request.from_chapter:
-        logger.error(f"API 错误: to_chapter < from_chapter")
+        logger.error("API 错误: to_chapter < from_chapter")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="to_chapter must be >= from_chapter",
@@ -1325,7 +1325,7 @@ async def plan_novel(
             )
 
         # 获取小说信息
-        logger.info(f"[PlanNovel] Getting novel info")
+        logger.info("[PlanNovel] Getting novel info")
         novel = novel_service.get_novel(novel_id)
         if not novel:
             raise HTTPException(
@@ -1335,13 +1335,13 @@ async def plan_novel(
         logger.info(f"[PlanNovel] Novel found: {novel.title}")
 
         # 生成 + 落库与全托管共用 ContinuousPlanningService.apply_macro_plan_from_llm_result
-        logger.info(f"[PlanNovel] Calling generate_macro_plan (AI autonomous planning)")
+        logger.info("[PlanNovel] Calling generate_macro_plan (AI autonomous planning)")
         macro_plan = await continuous_planning_service.generate_macro_plan(
             novel_id=novel_id,
             target_chapters=novel.target_chapters,
             structure_preference=None,
         )
-        logger.info(f"[PlanNovel] Macro plan generated, persisting (shared path with autopilot)")
+        logger.info("[PlanNovel] Macro plan generated, persisting (shared path with autopilot)")
 
         confirm_result = await continuous_planning_service.apply_macro_plan_from_llm_result(
             macro_plan,

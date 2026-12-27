@@ -80,7 +80,6 @@ function incidentDedupeKey(inc: FeedbackIncidentPayload): string {
 }
 
 function aggregatedDedupeKey(batch: FeedbackIncidentPayload[]): string {
-  const ax = batch[0]?.meta?.axios
   const urls = [...new Set(batch.map(b => `${b.meta.axios?.method ?? ''}:${b.meta.axios?.url ?? ''}`))].sort()
   const st = [...new Set(batch.map(b => b.meta.axios?.status).filter((x): x is number => typeof x === 'number'))].join(',')
   return `axios:aggregate:${batch.length}:${st}:${urls.join('|').slice(0, 240)}`

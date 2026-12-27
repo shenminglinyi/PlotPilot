@@ -1,6 +1,5 @@
 """Macro Refactor Proposal Service - 使用 LLM 生成重构建议"""
 import logging
-from typing import Dict, Any
 from application.audit.dtos.macro_refactor_dto import RefactorProposalRequest, RefactorProposal
 from application.ai.llm_json_extract import parse_llm_json_to_dict
 from application.ai.trace_context import ensure_trace

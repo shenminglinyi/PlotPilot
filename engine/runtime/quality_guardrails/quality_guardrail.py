@@ -16,26 +16,26 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List
 
 from engine.core.value_objects.character_mask import CharacterMask
 from engine.runtime.quality_guardrails.language_style_guardrail import (
-    LanguageStyleGuardrail, StyleViolation,
+    LanguageStyleGuardrail, StyleViolation as StyleViolation,
 )
 from engine.runtime.quality_guardrails.character_consistency_guardrail import (
-    CharacterConsistencyGuardrail, ConsistencyViolation,
+    CharacterConsistencyGuardrail, ConsistencyViolation as ConsistencyViolation,
 )
 from engine.runtime.quality_guardrails.plot_density_guardrail import (
-    PlotDensityGuardrail, DensityViolation,
+    PlotDensityGuardrail, DensityViolation as DensityViolation,
 )
 from engine.runtime.quality_guardrails.naming_guardrail import (
-    NamingGuardrail, NamingViolation,
+    NamingGuardrail, NamingViolation as NamingViolation,
 )
 from engine.runtime.quality_guardrails.viewpoint_guardrail import (
-    ViewpointGuardrail, ViewpointViolation,
+    ViewpointGuardrail, ViewpointViolation as ViewpointViolation,
 )
 from engine.runtime.quality_guardrails.rhythm_guardrail import (
-    RhythmGuardrail, RhythmViolation,
+    RhythmGuardrail, RhythmViolation as RhythmViolation,
 )
 from engine.runtime.quality_guardrails.macro_pacing_guardrail import (
     MacroPacingGuardrail,

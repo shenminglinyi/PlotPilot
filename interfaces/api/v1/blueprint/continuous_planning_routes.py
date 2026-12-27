@@ -26,7 +26,6 @@ from application.blueprint.services.continuous_planning_service import (
 from infrastructure.persistence.database.story_node_repository import StoryNodeRepository
 from infrastructure.persistence.database.chapter_element_repository import ChapterElementRepository
 from infrastructure.persistence.database.sqlite_chapter_repository import SqliteChapterRepository
-from domain.ai.services.llm_service import LLMService
 from domain.structure.narrative_progress import NarrativeProgressError
 from application.paths import get_db_path
 from interfaces.api.dependencies import get_database
@@ -318,7 +317,7 @@ async def generate_macro_plan(
                 service.store_macro_plan_result(novel_id, result)
             except Exception as e:
                 import traceback
-                print(f"[ERROR] 生成宏观规划失败:")
+                print("[ERROR] 生成宏观规划失败:")
                 print(traceback.format_exc())
                 service.store_macro_plan_error(novel_id, str(e))
                 service._update_macro_progress(
@@ -335,7 +334,7 @@ async def generate_macro_plan(
         }
     except Exception as e:
         import traceback
-        print(f"[ERROR] 生成宏观规划失败:")
+        print("[ERROR] 生成宏观规划失败:")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"生成宏观规划失败: {str(e)}")
 

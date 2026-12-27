@@ -6,7 +6,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from typing import List, Dict, Optional
+from typing import List, Optional
 import logging
 from interfaces.api.dependencies import get_character_narrative_kernel
 
@@ -195,7 +195,7 @@ async def schedule_characters(
                 rejected_characters=[],
                 generated_context=plan.generated_context,
                 total_tokens=estimated_tokens,
-                scheduling_log=plan.scheduling_log + [f"kernel_route=character-scheduler"],
+                scheduling_log=plan.scheduling_log + ["kernel_route=character-scheduler"],
             )
 
         # 兼容旧调用：未提供 novel_id 时使用请求内角色列表。

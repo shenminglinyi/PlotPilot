@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 from domain.cast.aggregates.cast_graph import CastGraph
 from domain.cast.entities.character import Character
 from domain.cast.entities.relationship import Relationship
-from domain.cast.entities.story_event import StoryEvent
 from domain.cast.value_objects.character_id import CharacterId
 from domain.cast.value_objects.relationship_id import RelationshipId
 from domain.novel.value_objects.novel_id import NovelId

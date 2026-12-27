@@ -13,6 +13,7 @@ Layer3 段名为 VECTOR RECALL（T3）；见 assemble_chapter_bundle_context_tex
 import logging
 from typing import Any, Dict, List, Optional
 
+from application.engine.dtos.emotion_beat_card import EmotionBeatCard
 from application.engine.dtos.scene_director_dto import SceneDirectorInput
 from application.engine.services.beat_models import Beat
 from application.engine.services.beat_planner import (

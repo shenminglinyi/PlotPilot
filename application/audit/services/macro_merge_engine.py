@@ -7,7 +7,7 @@
 - 嫁接新的骨头（新增节点）
 """
 
-from typing import List, Dict, Set, Optional
+from typing import List, Dict, Set
 from dataclasses import dataclass
 
 

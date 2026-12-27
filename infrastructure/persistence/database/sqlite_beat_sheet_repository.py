@@ -1,7 +1,6 @@
 """SQLite 节拍表仓储实现"""
 
 import json
-import uuid
 from typing import Optional
 from domain.novel.entities.beat_sheet import BeatSheet
 from domain.novel.value_objects.scene import Scene

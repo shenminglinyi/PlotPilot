@@ -2,8 +2,6 @@
 
 旧代码 `from engine.application.quality_guardrails import ...` 仍然可用。
 新代码请使用 `from engine.runtime.quality_guardrails import ...`。
-
-此模块将在 v4.0 移除。
 """
 
 # ─── 重导出：quality_guardrails ───
@@ -20,3 +18,9 @@ from engine.runtime.plot_state_machine.state_machine import PlotStateMachine
 
 # ─── 重导出：checkpoint_manager ───
 from engine.runtime.checkpoint_manager.manager import CheckpointManager
+
+__all__ = [
+    "CharacterConsistencyGuardrail", "CheckpointManager", "LanguageStyleGuardrail",
+    "NamingGuardrail", "PlotDensityGuardrail", "PlotStateMachine", "QualityGuardrail",
+    "QualityViolationError", "RhythmGuardrail", "ViewpointGuardrail",
+]

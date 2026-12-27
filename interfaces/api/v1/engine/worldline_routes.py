@@ -3,7 +3,7 @@ import logging
 from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from application.checkpoint.services.unified_checkpoint_service import UnifiedCheckpointService
 from interfaces.api.dependencies import get_novel_service, get_unified_checkpoint_service
@@ -24,10 +24,9 @@ class CheckpointNodeDTO(BaseModel):
     anchor_chapter: Optional[int] = None
 
 
-class CheckpointEdgeDTO(BaseModel):
-    from_id: str = Field(alias="from")
-    to_id: str = Field(alias="to")
-    model_config = ConfigDict(populate_by_name=True)
+class GraphNodeDTO(CheckpointNodeDTO):
+    world_slice: dict = Field(default_factory=dict)
+    rollback_slice: dict = Field(default_factory=dict)
 
 
 class BranchInfoDTO(BaseModel):
@@ -39,7 +38,7 @@ class BranchInfoDTO(BaseModel):
 
 
 class WorldlineGraphDTO(BaseModel):
-    nodes: List[CheckpointNodeDTO] = Field(default_factory=list)
+    nodes: List[GraphNodeDTO] = Field(default_factory=list)
     edges: List[Dict[str, str]] = Field(default_factory=list)
     branches: List[BranchInfoDTO] = Field(default_factory=list)
     head_id: Optional[str] = None
@@ -102,7 +101,7 @@ class MergeBranchRequest(BaseModel):
 # ─── API Endpoints ────────────────────────────────────────────────
 
 @router.get("/{novel_id}/worldline/graph", response_model=WorldlineGraphDTO)
-async def get_worldline_graph(
+def get_worldline_graph(
     novel_id: str,
     novel_service=Depends(get_novel_service),
     svc: UnifiedCheckpointService = Depends(get_unified_checkpoint_service),
@@ -119,7 +118,7 @@ async def get_worldline_graph(
 
 
 @router.get("/{novel_id}/worldline/checkpoints", response_model=List[CheckpointNodeDTO])
-async def list_worldline_checkpoints(
+def list_worldline_checkpoints(
     novel_id: str,
     novel_service=Depends(get_novel_service),
     svc: UnifiedCheckpointService = Depends(get_unified_checkpoint_service),

@@ -13,9 +13,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Optional
 
-from engine.core.entities.story import Story, StoryId, StoryPhase
+from engine.core.entities.story import Story, StoryId
 from engine.core.value_objects.checkpoint import CheckpointId
 
 

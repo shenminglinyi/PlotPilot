@@ -96,7 +96,7 @@ class SQLiteConnectionPool:
                 self._stats["connections_created"] += 1
 
             self._initialized = True
-            logger.info(f"✅ SQLite 连接池初始化完成")
+            logger.info("✅ SQLite 连接池初始化完成")
 
     def _create_connection(self) -> sqlite3.Connection:
         """创建新的数据库连接"""

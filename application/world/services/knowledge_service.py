@@ -5,7 +5,6 @@ from domain.knowledge.story_knowledge import StoryKnowledge
 from domain.knowledge.chapter_summary import ChapterSummary
 from domain.knowledge.knowledge_triple import KnowledgeTriple
 from domain.knowledge.repositories.knowledge_repository import KnowledgeRepository
-from domain.shared.exceptions import EntityNotFoundError
 
 logger = logging.getLogger(__name__)
 

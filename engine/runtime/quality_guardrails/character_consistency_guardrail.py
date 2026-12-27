@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import re
 import logging
-from dataclasses import dataclass, field
-from typing import List, Tuple, Dict, Any, Optional
+from dataclasses import dataclass
+from typing import List, Tuple, Dict
 
 from engine.core.value_objects.character_mask import CharacterMask
 
@@ -119,12 +119,13 @@ class CharacterConsistencyGuardrail:
         """
         violations: List[ConsistencyViolation] = []
 
-        for char_id, mask in character_masks.items():
+        dialogues = self._dialogues_by_speaker(text, character_masks)
+        for mask in character_masks.values():
             # 1. OOC检测
             violations.extend(self._check_ooc(text, mask))
 
             # 2. 语言指纹一致性
-            violations.extend(self._check_voice(text, mask, character_masks))
+            violations.extend(self._check_voice(mask, dialogues.get(mask.name, [])))
 
             # 3. 创伤反应验证
             violations.extend(self._check_wound_trigger(text, mask))
@@ -172,7 +173,7 @@ class CharacterConsistencyGuardrail:
                     character_name=mask.name,
                     severity=0.9,
                     description=f"角色{mask.name}可能违反了绝对禁忌：{taboo}",
-                    suggestion=f"如果确实违反，需要提供充分的动机和代价；否则修改描写",
+                    suggestion="如果确实违反，需要提供充分的动机和代价；否则修改描写",
                 ))
 
         # 信念一致性检测 — 基于核心信念中的关键词推理
@@ -214,51 +215,33 @@ class CharacterConsistencyGuardrail:
 
         return violations
 
-    def _check_voice(self, text: str, mask: CharacterMask, character_masks: Dict[str, CharacterMask] = None) -> List[ConsistencyViolation]:
+    def _dialogues_by_speaker(
+        self, text: str, character_masks: Dict[str, CharacterMask],
+    ) -> Dict[str, List[str]]:
+        """按引号前最近的角色名归属台词，仅扫描两次发言之间的叙述。"""
+        names = [mask.name for mask in character_masks.values() if mask.name]
+        dialogues: Dict[str, List[str]] = {}
+        if not names:
+            return dialogues
+
+        speaker = None
+        start = 0
+        for match in self._DIALOGUE_PATTERN.finditer(text):
+            closest = -1
+            for name in names:
+                position = text.rfind(name, start, match.start())
+                if position > closest:
+                    closest, speaker = position, name
+            if speaker is not None:
+                dialogues.setdefault(speaker, []).append(match.group(1) or match.group(2))
+            start = match.end()
+        return dialogues
+
+    def _check_voice(
+        self, mask: CharacterMask, character_dialogues: List[str],
+    ) -> List[ConsistencyViolation]:
         """语言指纹一致性检测"""
         violations = []
-
-        if mask.name not in text:
-            return violations
-
-        # 提取文本中所有类型的引号对话
-        all_dialogues = []
-        for match in self._DIALOGUE_PATTERN.finditer(text):
-            # group(1)是双引号对话，group(2)是单引号对话
-            dialogue = match.group(1) or match.group(2)
-            if dialogue:
-                all_dialogues.append(dialogue)
-
-        # 筛选属于该角色的对话 — 基于就近归属原则
-        # 对话归属判断：对话引号前面的最近的角色名即为说话人
-        character_dialogues = []
-        for d in all_dialogues:
-            dialogue_pos = text.find(d)
-            if dialogue_pos < 0:
-                continue
-            # 查找对话前面最近的汉字名称（2-4个字），作为说话人
-            pre_text = text[:dialogue_pos]
-            # 向前查找最近的角色名
-            assigned = False
-            all_masks = character_masks or {}
-            if all_masks:
-                # 找到对话前面最近的角色名，将对话归属给该角色
-                closest_name = None
-                closest_pos = -1
-                for other_id, other_mask in all_masks.items():
-                    other_name_pos = pre_text.rfind(other_mask.name)
-                    if other_name_pos > closest_pos:
-                        closest_pos = other_name_pos
-                        closest_name = other_mask.name
-                if closest_name == mask.name and closest_pos >= 0:
-                    character_dialogues.append(d)
-                    assigned = True
-            # 如果就近代归未找到归属，则该对话不属于任何已知角色
-            # 不再使用宽松的回退逻辑，避免多角色场景下误归属
-
-        if not character_dialogues:
-            return violations
-
         for dialogue in character_dialogues:
             # 检查话多/惜字如金
             if mask.voice_style == "惜字如金" and len(dialogue) > 30:
@@ -307,7 +290,6 @@ class CharacterConsistencyGuardrail:
             if trigger_matched:
                 # 检查是否有条件反射描写
                 effect = wound.get("effect", "")
-                description = wound.get("description", "")
 
                 # 在全文范围内检查是否有创伤反应
                 # 如果触发条件出现但没有反应描写
@@ -405,17 +387,3 @@ class CharacterConsistencyGuardrail:
         """从核心信念中提取关键词"""
         parts = re.split(r'[，。、；：]', belief)
         return [p.strip() for p in parts if p.strip()]
-
-    def _extract_dialogues(self, text: str, name: str) -> List[str]:
-        """从文本中提取角色的对话"""
-        dialogues = []
-        # 使用统一的对华提取模式
-        for match in self._DIALOGUE_PATTERN.finditer(text):
-            dialogue = match.group(1) or match.group(2)
-            if dialogue:
-                # 检查对话是否在角色名附近
-                pos = text.find(dialogue)
-                name_pos = text.find(name)
-                if pos >= 0 and name_pos >= 0 and abs(pos - name_pos) < 150:
-                    dialogues.append(dialogue)
-        return dialogues

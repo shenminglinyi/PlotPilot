@@ -5,7 +5,6 @@
 
 import uuid
 from typing import Dict, List, Optional, Tuple
-from datetime import datetime
 
 from domain.bible.triple import Triple, SourceType
 from domain.knowledge.triple_provenance import TripleProvenanceRecord

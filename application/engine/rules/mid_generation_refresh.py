@@ -8,10 +8,9 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from application.engine.rules.stream_ac_scanner import StreamScanResult
-from application.audit.services.cliche_scanner import ClicheHit
 
 logger = logging.getLogger(__name__)
 

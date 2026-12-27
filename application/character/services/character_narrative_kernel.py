@@ -4,8 +4,7 @@ import json
 import logging
 import re
 import uuid
-from dataclasses import asdict
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 from application.character.dtos.character_narrative import (
     CastSlot,
@@ -18,7 +17,6 @@ from application.character.dtos.character_narrative import (
 from domain.bible.triple import SourceType, Triple
 from domain.character.value_objects.character_id import CharacterId
 from domain.novel.value_objects.character_state import CharacterState, EmotionalArcNode
-from domain.structure.chapter_element import ElementType
 from application.world.services.narrative_lexicon import get_narrative_lexicon
 
 logger = logging.getLogger(__name__)

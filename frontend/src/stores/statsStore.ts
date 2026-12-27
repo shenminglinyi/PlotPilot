@@ -224,9 +224,8 @@ export const useStatsStore = defineStore('stats', () => {
   /**
    * Handle chapter save - invalidate cache and reload book stats
    * @param slug - Book slug
-   * @param chapterId - Chapter ID
    */
-  function onChapterSaved(slug: string, chapterId: number) {
+  function onChapterSaved(slug: string) {
     if (bookStatsCache.value.has(slug)) {
       bookStatsCache.value.delete(slug)
     }

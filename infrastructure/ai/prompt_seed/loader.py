@@ -20,7 +20,7 @@ _LEGACY_GLOB = "prompts_*.json"
 def _try_yaml_load(path: Path) -> Dict[str, Any]:
     try:
         import yaml  # type: ignore
-    except ImportError as e:
+    except ImportError:
         logger.warning("prompt_seed: PyYAML 不可用，使用受限 YAML 解析器 path=%s", path)
         return _minimal_yaml_load(path.read_text(encoding="utf-8"))
     text = path.read_text(encoding="utf-8")

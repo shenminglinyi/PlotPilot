@@ -11,7 +11,6 @@ from infrastructure.persistence.database.triple_repository import TripleReposito
 from infrastructure.persistence.database.chapter_element_repository import ChapterElementRepository
 from infrastructure.persistence.database.story_node_repository import StoryNodeRepository
 from application.paths import get_db_path
-from domain.bible.triple import SourceType
 from infrastructure.persistence.database.sqlite_knowledge_repository import SqliteKnowledgeRepository
 from interfaces.api.dependencies import get_knowledge_repository
 

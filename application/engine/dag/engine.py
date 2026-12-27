@@ -11,7 +11,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Set
 
 from application.engine.dag.models import (
     DAGDefinition,
@@ -20,8 +20,6 @@ from application.engine.dag.models import (
     NodeDefinition,
     NodeResult,
     NodeRunState,
-    NodeStatus,
-    NovelWorkflowState,
 )
 from application.engine.dag.registry import NodeRegistry
 
@@ -98,7 +96,7 @@ class DAGEngine:
                 error_count=0,
             )
 
-        except DAGExecutionError as e:
+        except DAGExecutionError:
             total_ms = int((time.time() - start_time) * 1000)
             return DAGRunResult(
                 dag_run_id=dag_run_id,

@@ -34,7 +34,7 @@
         # 5. 报告实际字数
         deviation = conductor.report_actual(len(content))
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import List, Optional
 import logging
@@ -394,8 +394,8 @@ class ChapterConductor:
             )
         elif current_phase == ConductorPhase.CONVERGE:
             return (
-                f"【收束提示】：本章字数池已消耗较多，当前节拍请适度控制篇幅，"
-                f"场景转换加快，对话简洁有力。"
+                "【收束提示】：本章字数池已消耗较多，当前节拍请适度控制篇幅，"
+                "场景转换加快，对话简洁有力。"
             )
 
         return None

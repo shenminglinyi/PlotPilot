@@ -169,7 +169,6 @@ class WriterNode(BaseNode):
         try:
             content = ""
             word_count = 0
-            novel_id = context.get("novel_id", "")
 
             # 收集上下文变量
             beats = inputs.get("beats", []) or []

@@ -31,7 +31,7 @@ from infrastructure.persistence.database.sqlite_foreshadowing_repository import 
 from infrastructure.persistence.database.sqlite_timeline_repository import SqliteTimelineRepository
 from infrastructure.persistence.database.sqlite_confluence_point_repository import SqliteConfluencePointRepository
 from infrastructure.ai.config.settings import Settings
-from infrastructure.ai.provider_factory import DynamicLLMService, LLMProviderFactory
+from infrastructure.ai.provider_factory import LLMProviderFactory
 from application.ai.llm_control_service import LLMControlService
 
 from application.core.services.novel_service import NovelService
@@ -1335,8 +1335,6 @@ def get_unified_prop_context_builder():
 @lru_cache
 def get_cloud_connection_service():
     """云连接器服务（广场+社交代理；会话凭证仅存服务端本地文件）。"""
-    from pathlib import Path
-
     from application.cloud.connection_service import CloudConnectionService
     from infrastructure.cloud.session_store import CloudSessionStore
 

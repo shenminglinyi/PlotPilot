@@ -6,7 +6,7 @@
 
 import logging
 import re
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Optional
 from dataclasses import dataclass
 
 from domain.novel.value_objects.action_transition_graph import ActionTransitionGraph
@@ -214,44 +214,27 @@ class BeatCoherenceEnhancer:
         # 特殊节拍指导
         if beat_index == 0:
             instructions.append(
-                f"【开篇节拍指导】\n"
-                f"1. 这是本章的第一个节拍，要为本节焦点做好铺垫\n"
-                f"2. 明确交代场景、人物和基本状况\n"
-                f"3. 为后续节拍留出合理的情节发展空间\n"
+                "【开篇节拍指导】\n"
+                "1. 这是本章的第一个节拍，要为本节焦点做好铺垫\n"
+                "2. 明确交代场景、人物和基本状况\n"
+                "3. 为后续节拍留出合理的情节发展空间\n"
             )
         elif beat_index == total_beats - 1:
             instructions.append(
-                f"【结尾节拍指导】\n"
-                f"1. 这是本章最后一个节拍，需要提供完整的段落收尾\n"
-                f"2. 收束当前情节，给读者阶段性的满足感\n"
-                f"3. 可以设置下一章的悬念钩子，但不要开启全新情节\n"
+                "【结尾节拍指导】\n"
+                "1. 这是本章最后一个节拍，需要提供完整的段落收尾\n"
+                "2. 收束当前情节，给读者阶段性的满足感\n"
+                "3. 可以设置下一章的悬念钩子，但不要开启全新情节\n"
             )
         else:
             instructions.append(
-                f"【中间节拍指导】\n"
-                f"1. 作为过渡性节拍，要承上启下\n"
-                f"2. 既要延续上文情节，又要为后续发展做铺垫\n"
-                f"3. 保持情节推进的节奏感\n"
+                "【中间节拍指导】\n"
+                "1. 作为过渡性节拍，要承上启下\n"
+                "2. 既要延续上文情节，又要为后续发展做铺垫\n"
+                "3. 保持情节推进的节奏感\n"
             )
         
         return '\n'.join(instructions)
-    
-    def generate_transition_text(
-        self,
-        previous_content: str,
-        current_beat_focus: str,
-        previous_context: BeatContext
-    ) -> Optional[str]:
-        """生成过渡文本（如果需要的话）"""
-        # 检测是否需要场景过渡
-        if self._needs_scene_transition(previous_context.scene, current_beat_focus):
-            return self._generate_scene_transition(previous_context.scene, current_beat_focus)
-        
-        # 检测是否需要情绪过渡
-        if self._needs_mood_transition(previous_context.mood, current_beat_focus):
-            return self._generate_mood_transition(previous_context.mood, current_beat_focus)
-        
-        return None
     
     def _extract_characters(self, content: str) -> List[str]:
         """从内容中提取角色"""
@@ -474,33 +457,3 @@ class BeatCoherenceEnhancer:
                 ))
         
         return issues
-    
-    def _needs_scene_transition(self, prev_scene: str, current_beat_focus: str) -> bool:
-        """判断是否需要场景过渡"""
-        # 如果节拍焦点暗示了不同的场景类型
-        scene_focus_map = {
-            'combat': '战斗场景',
-            'intimate': '私密场景',
-            'public': '公共场景'
-        }
-        
-        return False  # 简化实现
-    
-    def _needs_mood_transition(self, prev_mood: str, current_beat_focus: str) -> bool:
-        """判断是否需要情绪过渡"""
-        # 如果节拍焦点暗示了不同的情绪类型
-        mood_focus_map = {
-            'action': '激烈',
-            'emotion': '情绪化',
-            'suspense': '悬疑'
-        }
-        
-        return False  # 简化实现
-    
-    def _generate_scene_transition(self, prev_scene: str, target_focus: str) -> str:
-        """生成场景过渡文本"""
-        return f"\n\n场景自然地过渡，保持着情节的连贯性。\n\n"
-    
-    def _generate_mood_transition(self, prev_mood: str, target_focus: str) -> str:
-        """生成情绪过渡文本"""
-        return f"\n\n情绪逐步转变，为接下来的情节发展做好铺垫。\n\n"

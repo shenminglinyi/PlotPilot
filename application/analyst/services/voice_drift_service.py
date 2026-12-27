@@ -10,7 +10,7 @@ import re
 import logging
 import time
 from collections import OrderedDict
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Optional
 
 from application.analyst.services.voice_analysis_settings import (
     VoiceAnalysisRuntimeSettings,

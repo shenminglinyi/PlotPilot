@@ -11,6 +11,7 @@ from application.engine.dag.models import (
     NodeCategory,
     NodeMeta,
     NodePort,
+    NodeResult,
     NodeStatus,
     PortDataType,
     PromptMode,

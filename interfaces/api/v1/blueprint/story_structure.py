@@ -15,7 +15,6 @@ from infrastructure.persistence.database.chapter_element_repository import Chapt
 from infrastructure.persistence.database.sqlite_chapter_repository import SqliteChapterRepository
 from infrastructure.persistence.database.connection import get_database
 from application.paths import get_db_path
-import os
 
 
 router = APIRouter(tags=["story-structure"])

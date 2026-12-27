@@ -10,7 +10,6 @@ import re
 import sys
 import copy
 from typing import Dict, List, Optional
-from datetime import datetime
 from json_repair import repair_json
 
 from domain.structure.story_node import StoryNode, NodeType, PlanningStatus, PlanningSource
@@ -49,7 +48,7 @@ from application.blueprint.services.chapter_plan_renderer import (
 )
 from application.blueprint.services.chapter_continuity_ledger import ChapterContinuityLedgerService
 from application.blueprint.services.chapter_planning_policy import validate_lightweight_act_plan
-from application.audit.services.macro_merge_engine import MacroMergeEngine, MergePlan, MergeConflictException
+from application.audit.services.macro_merge_engine import MacroMergeEngine, MergeConflictException
 
 logger = logging.getLogger(__name__)
 _macro_plan_progress_store: Dict[str, Dict] = {}
@@ -1298,7 +1297,7 @@ class ContinuousPlanningService:
             )
 
         # 阶段 4：执行合并 - 原子性事务
-        logger.info(f"[SafeMerge] Applying merge plan...")
+        logger.info("[SafeMerge] Applying merge plan...")
         await self.story_node_repo.apply_merge_plan(
             creates=plan.creates,
             updates=plan.updates,
@@ -1379,7 +1378,6 @@ class ContinuousPlanningService:
                     "acts": [],
                 }
                 for a in range(1, acts_per_volume + 1):
-                    global_act = (p - 1) * volumes_per_part * acts_per_volume + (v - 1) * acts_per_volume + a
                     act_titles = ["开端 · 世界建立", "发展 · 冲突升级", "转折 · 陷入深渊",
                                    "高潮 · 终极对决", "收尾 · 新世界", "过渡 · 力量积蓄",
                                    "阴谋 · 暗流涌动", "觉醒 · 真相大白", "抉择 · 牺牲与重生",
@@ -1411,8 +1409,8 @@ class ContinuousPlanningService:
 
         if not has_volumes:
             logger.warning(
-                f"Macro structure validation failed: structure has parts but no volumes. "
-                f"This will cause act planning to fail."
+                "Macro structure validation failed: structure has parts but no volumes. "
+                "This will cause act planning to fail."
             )
             return False
 
@@ -2712,7 +2710,6 @@ class ContinuousPlanningService:
             # 轨道二：获取待回收伏笔
             if hasattr(self, 'chapter_repository') and self.chapter_repository:
                 try:
-                    from domain.novel.repositories.foreshadowing_repository import ForeshadowingRepository
                     from domain.novel.value_objects.novel_id import NovelId
                     
                     # 尝试获取伏笔仓库（通过依赖注入或直接创建）

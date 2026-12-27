@@ -3,7 +3,9 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
+from domain.prop.value_objects.lifecycle_state import LifecycleState
 from domain.shared.time_utils import utcnow_iso
+
 
 class PropEventType(str, Enum):
     INTRODUCED  = "INTRODUCED"
@@ -36,8 +38,7 @@ class PropEvent:
     def is_transfer(self) -> bool:
         return self.event_type == PropEventType.TRANSFERRED
 
-    def target_lifecycle_state(self) -> Optional["LifecycleState"]:
-        from domain.prop.value_objects.lifecycle_state import LifecycleState
+    def target_lifecycle_state(self) -> Optional[LifecycleState]:
         mapping = {
             PropEventType.INTRODUCED:  LifecycleState.INTRODUCED,
             PropEventType.USED:        LifecycleState.ACTIVE,

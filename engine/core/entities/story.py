@@ -16,7 +16,7 @@ from enum import Enum
 from typing import List, Dict, Any, Optional
 import uuid
 
-from engine.core.entities.character import Character, CharacterId
+from engine.core.entities.character import Character
 
 
 class StoryPhase(str, Enum):

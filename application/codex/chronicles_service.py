@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 import re
-import logging
 from typing import Any, Dict, List, Optional, Tuple
 
-logger = logging.getLogger(__name__)
+TimelineNote = Tuple[str, str, str, str]
 
 _CHAPTER_IN_TEXT = re.compile(r"第\s*(\d+)\s*章")
 
@@ -24,12 +23,26 @@ def anchor_chapter_from_pointers(
     pointer_ids: List[str],
     id_to_number: Dict[str, int],
 ) -> Optional[int]:
-    nums = [id_to_number[i] for i in pointer_ids if i in id_to_number]
-    return max(nums) if nums else None
+    return max((id_to_number[i] for i in pointer_ids if i in id_to_number), default=None)
+
+
+def timeline_notes_from_bible(bible: dict) -> List[TimelineNote]:
+    """共享内存中的旧版笔记使用 time、title，新版使用 time_point、event。"""
+    notes = bible.get("timeline_notes") if isinstance(bible, dict) else None
+    return [
+        (
+            note.get("id") or f"tn-{idx}",
+            note.get("time_point") or note.get("time") or "",
+            note.get("event") or note.get("title") or "",
+            note.get("description") or "",
+        )
+        for idx, note in enumerate(notes or [])
+        if isinstance(note, dict)
+    ]
 
 
 def build_chronicles_rows(
-    timeline_notes: List[Tuple[str, str, str, str]],
+    timeline_notes: List[TimelineNote],
     snapshots: List[Dict[str, Any]],
     id_to_number: Dict[str, int],
 ) -> List[Dict[str, Any]]:
@@ -37,8 +50,7 @@ def build_chronicles_rows(
     timeline_notes: list of (id, time_point, event, description)
     snapshots: rows with id, name, trigger_type, branch_name, created_at, description, chapter_pointers (list)
     """
-    max_num = max(id_to_number.values(), default=1)
-    snap_fallback = max_num if max_num >= 1 else 1
+    snap_fallback = max(1, max(id_to_number.values(), default=1))
 
     buckets: Dict[int, Dict[str, List]] = {}
 
@@ -70,8 +82,8 @@ def build_chronicles_rows(
         ch = max(1, ch)
         ensure(ch)["snapshots"].append(
             {
-                "id": snap.get("id"),
-                "kind": snap.get("trigger_type") or "AUTO",
+                "id": snap.get("id") or "",
+                "kind": snap.get("trigger_type") or snap.get("kind") or "AUTO",
                 "name": snap.get("name") or "",
                 "branch_name": snap.get("branch_name") or "main",
                 "created_at": snap.get("created_at"),
@@ -80,18 +92,4 @@ def build_chronicles_rows(
             }
         )
 
-    if not buckets:
-        return []
-
-    out: List[Dict[str, Any]] = []
-    for ch in sorted(buckets.keys()):
-        b = buckets[ch]
-        out.append(
-            {
-                "chapter_index": ch,
-                "story_events": b["story_events"],
-                "snapshots": b["snapshots"],
-            }
-        )
-
-    return out
+    return [{"chapter_index": ch, **buckets[ch]} for ch in sorted(buckets)]

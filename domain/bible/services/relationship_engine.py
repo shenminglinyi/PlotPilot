@@ -1,6 +1,6 @@
 from collections import deque
 from enum import Enum
-from typing import List, Optional, Set
+from typing import List, Optional
 from domain.bible.value_objects.character_id import CharacterId
 from domain.bible.value_objects.relationship import Relationship, RelationType
 from domain.bible.value_objects.relationship_graph import RelationshipGraph

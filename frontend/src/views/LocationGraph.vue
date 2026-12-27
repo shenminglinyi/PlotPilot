@@ -102,7 +102,6 @@ import { Back, Atlas } from '@/components/icons'
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NPageHeader,
   NButton,
   NSpace,
   NIcon,

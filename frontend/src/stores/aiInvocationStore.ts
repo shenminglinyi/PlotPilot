@@ -11,7 +11,6 @@ import {
   type InvocationAttemptDTO,
   type InvocationResponseDTO,
   type InvocationSessionDTO,
-  type InvocationVariableSnapshotGroup,
 } from '../api/aiInvocation'
 
 function errorText(err: unknown): string {

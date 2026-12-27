@@ -169,8 +169,6 @@ import {
 import { manuscriptApi, type ChapterEntityMention } from '@/api/manuscript'
 import {
   CATEGORY_LABELS,
-  LIFECYCLE_LABELS,
-  LIFECYCLE_TAG_TYPES,
   propApi,
   type PropDTO,
 } from '@/api/propApi'

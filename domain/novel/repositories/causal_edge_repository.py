@@ -1,6 +1,6 @@
 """因果边仓储抽象接口"""
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import List
 from domain.novel.value_objects.causal_edge import CausalEdge
 
 

@@ -17,7 +17,7 @@
     >
       <!-- 自定义节点类型 -->
       <template #node-dagCustom="nodeProps">
-        <CustomNode v-bind="nodeProps" @contextmenu="handleCustomNodeContextmenu" />
+        <CustomNode v-bind="nodeProps" />
       </template>
 
       <!-- 自定义边 -->
@@ -114,10 +114,6 @@ function handleNodeContextMenu(event: any) {
   if (node) {
     emit('contextmenu', event.event, node.id, node.enabled)
   }
-}
-
-function handleCustomNodeContextmenu(event: MouseEvent) {
-  // CustomNode 内部触发 contextmenu 时的事件
 }
 </script>
 

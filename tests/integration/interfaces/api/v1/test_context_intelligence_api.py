@@ -1,10 +1,26 @@
 """API 端点测试 - 场景导演分析"""
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
 from fastapi.testclient import TestClient
+
+from application.engine.services.scene_director_service import SceneDirectorService
+from interfaces.api.dependencies import get_scene_director_service
 
 from interfaces.main import app
 
 # API endpoint constant
 SCENE_DIRECTOR_ANALYZE_URL = "/api/v1/novels/{novel_id}/scene-director/analyze"
+
+
+@pytest.fixture(autouse=True)
+def scene_director(monkeypatch):
+    """固定模型输出，仍通过真实服务渲染提示词并解析响应。"""
+    result = SimpleNamespace(content='{"characters":["李明"],"locations":["房间"]}')
+    llm = SimpleNamespace(generate=AsyncMock(return_value=result))
+    service = SceneDirectorService(llm, model="test-model")
+    monkeypatch.setitem(app.dependency_overrides, get_scene_director_service, lambda: service)
 
 
 def test_scene_director_analyze_returns_json_shape():
@@ -16,7 +32,7 @@ def test_scene_director_analyze_returns_json_shape():
     )
     assert r.status_code == 200, r.text
     data = r.json()
-    assert "characters" in data and isinstance(data["characters"], list)
+    assert data["characters"] == ["李明"]
     assert "locations" in data and isinstance(data["locations"], list)
     assert "action_types" in data and isinstance(data["action_types"], list)
     assert "trigger_keywords" in data and isinstance(data["trigger_keywords"], list)
@@ -77,9 +93,6 @@ def test_scene_director_analyze_whitespace_only_outline():
 
 def test_scene_director_analyze_service_error_returns_generic_message():
     """Test that 500 error returns generic message, not internal details"""
-    from unittest.mock import patch
-    from application.services.scene_director_service import SceneDirectorService
-
     client = TestClient(app)
 
     # Mock the service method to raise an exception

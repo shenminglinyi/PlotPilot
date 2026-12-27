@@ -114,6 +114,13 @@ class SqliteChapterRepository(ChapterRepository):
 
         return [self._row_to_chapter(row) for row in rows]
 
+    def completed_chapter_ids(self, novel_id: NovelId) -> list[str]:
+        rows = self.db.fetch_all(
+            "SELECT id FROM chapters WHERE novel_id = ? AND status = 'completed' ORDER BY number",
+            (novel_id.value,),
+        )
+        return [str(row["id"]) for row in rows]
+
     def completed_revisions(self, novel_id: NovelId) -> dict[int, str]:
         """Read only revision metadata rather than loading the whole manuscript."""
         return read_completed_revisions(self.db.fetch_all, novel_id.value)

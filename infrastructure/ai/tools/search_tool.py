@@ -1,7 +1,6 @@
 """轻量级网络搜索工具，供 Agent 查证资料使用。"""
 import logging
 import time
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

@@ -9,12 +9,10 @@ from application.core.services.chapter_service import ChapterService
 from application.core.services.novel_service import NovelService
 from application.core.dtos.chapter_dto import ChapterDTO
 from application.core.dtos.novel_dto import NovelDTO
-from application.audit.dtos.chapter_review_dto import ChapterReviewDTO
 from application.audit.services.chapter_ai_review_service import (
     ChapterAIReviewContractError,
     ChapterAIReviewService,
 )
-from application.core.dtos.chapter_structure_dto import ChapterStructureDTO
 from application.engine.services.chapter_aftermath_pipeline import ChapterAftermathPipeline
 from application.manuscript.reindex_job import reindex_chapter_entity_mentions
 from interfaces.api.v1.engine.checkpoint_routes import GuardrailCheckResponse
@@ -22,7 +20,6 @@ from interfaces.api.dependencies import (
     get_chapter_service,
     get_novel_service,
     get_chapter_aftermath_pipeline,
-    get_chapter_repository,
     get_knowledge_service,
     get_chapter_ai_review_service,
 )

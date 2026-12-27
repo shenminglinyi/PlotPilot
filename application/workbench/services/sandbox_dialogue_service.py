@@ -85,7 +85,6 @@ class SandboxDialogueService:
     ) -> Prompt:
         """Build a grounded prompt for character dialogue generation (CPMS)."""
         from infrastructure.ai.prompt_keys import DIALOGUE_GENERATION
-        from infrastructure.ai.prompt_registry import get_prompt_registry
 
         character_name = self._stringify(getattr(character, "name", ""))
         description = self._stringify(getattr(character, "description", ""))

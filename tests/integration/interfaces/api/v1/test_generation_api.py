@@ -1,9 +1,8 @@
 """API 端点测试 - 生成工作流"""
-import json
 from types import SimpleNamespace
 
 import pytest
-from unittest.mock import Mock, AsyncMock
+from unittest.mock import Mock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from interfaces.api.v1.engine.generation import router
@@ -106,7 +105,7 @@ def mock_hosted_service():
 
 
 @pytest.fixture
-def app(mock_workflow, mock_storyline_manager, mock_plot_arc_repository, mock_hosted_service):
+def app(monkeypatch, mock_workflow, mock_storyline_manager, mock_plot_arc_repository, mock_hosted_service):
     """创建测试应用"""
     test_app = FastAPI()
     test_app.include_router(router, prefix="/api/v1")
@@ -154,7 +153,7 @@ def app(mock_workflow, mock_storyline_manager, mock_plot_arc_repository, mock_ho
 
     from application.engine.services import query_service
 
-    query_service.get_query_service = lambda: _FakeQueryService()
+    monkeypatch.setattr(query_service, "get_query_service", _FakeQueryService)
 
     return test_app
 

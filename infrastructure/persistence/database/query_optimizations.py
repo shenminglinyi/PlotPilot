@@ -7,7 +7,7 @@
 """
 import logging
 import json
-from typing import List, Dict, Optional
+from typing import List, Dict
 from domain.novel.entities.novel import Novel, AutopilotStatus, NovelStage
 from domain.novel.entities.chapter import Chapter, ChapterStatus
 from domain.novel.value_objects.novel_id import NovelId

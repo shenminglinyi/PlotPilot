@@ -14,9 +14,9 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Set
 
-from application.engine.dag.models import DAGDefinition, EdgeDefinition, NodeDefinition
+from application.engine.dag.models import DAGDefinition
 from application.engine.dag.registry import NodeRegistry
 
 logger = logging.getLogger(__name__)

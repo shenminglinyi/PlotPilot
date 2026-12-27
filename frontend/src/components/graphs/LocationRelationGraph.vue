@@ -200,7 +200,6 @@ const reload = async () => {
   try {
     const res = await knowledgeApi.getKnowledge(props.slug)
     facts.value = (res.facts || []) as Fact[]
-    const locationFacts = facts.value.filter(f => f.entity_type === 'location')
     await redraw()
   } catch (error) {
     console.error('Failed to load location graph:', error)

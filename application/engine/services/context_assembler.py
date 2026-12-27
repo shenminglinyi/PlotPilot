@@ -19,9 +19,8 @@
   - CAUSAL_CHAINS: 未闭环因果链
   - COMPLETED_VOLUME_SUMMARIES: 已完结卷摘要
 """
-import json
 import logging
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional
 
 from domain.novel.repositories.causal_edge_repository import CausalEdgeRepository
 from domain.novel.repositories.character_state_repository import CharacterStateRepository

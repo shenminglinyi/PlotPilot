@@ -801,13 +801,11 @@ class BibleService:
         """
         if self._unified_char_repo is None:
             return
-        import json
         import logging
         logger = logging.getLogger(__name__)
         try:
             from domain.character.entities.character import Character as UnifiedCharacter
             from domain.character.value_objects.character_id import CharacterId as UCId
-            from domain.shared.time_utils import utcnow_iso
 
             for char in bible.characters:
                 char_id = char.character_id.value

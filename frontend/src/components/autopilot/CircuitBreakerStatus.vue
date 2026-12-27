@@ -157,7 +157,6 @@ const maxErrors = computed(() => breakerData.value.max_errors)
 const lastError = computed(() => breakerData.value.last_error)
 const errorHistory = computed(() => breakerData.value.error_history || [])
 
-const isClosed = computed(() => status.value === 'closed')
 const isOpen = computed(() => status.value === 'open')
 const isHalfOpen = computed(() => status.value === 'half_open')
 

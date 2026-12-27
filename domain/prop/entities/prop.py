@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 from domain.prop.value_objects.lifecycle_state import LifecycleState, validate_transition
 from domain.prop.value_objects.prop_category import PropCategory
-from domain.prop.value_objects.prop_event import PropEvent, PropEventType, PropEventSource
+from domain.prop.value_objects.prop_event import PropEvent, PropEventType
 from domain.prop.value_objects.prop_id import PropId
 from domain.shared.time_utils import utcnow_iso
 

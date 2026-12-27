@@ -35,7 +35,6 @@ class PersistenceQueueAdapter:
 
             try:
                 from application.engine.services.persistence_queue import (
-                    PersistenceQueue,
                     get_persistence_queue,
                 )
                 self._impl = get_persistence_queue()

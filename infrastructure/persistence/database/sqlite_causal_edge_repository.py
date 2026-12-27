@@ -1,7 +1,7 @@
 """SQLite 因果边仓储实现"""
 import json
 import logging
-from typing import List, Optional
+from typing import List
 from domain.novel.value_objects.causal_edge import CausalEdge, CausalType
 from domain.novel.repositories.causal_edge_repository import CausalEdgeRepository
 from infrastructure.persistence.database.connection import DatabaseConnection

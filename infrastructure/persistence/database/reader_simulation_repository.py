@@ -1,7 +1,6 @@
 """读者模拟结果的 SQLite 仓储实现。"""
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from datetime import datetime

@@ -180,7 +180,7 @@ import {
   Bookmark as BookmarkOutline,
 } from '@/components/icons'
 import { bibleApi } from '../../api/bible'
-import type { CharacterDTO, LocationDTO, TimelineNoteDTO, StyleNoteDTO } from '../../api/bible'
+import type { CharacterDTO, LocationDTO, StyleNoteDTO } from '../../api/bible'
 import { knowledgeApi } from '../../api/knowledge'
 import { MARKET_STYLE_PRESETS, matchPresetValue } from '@/constants/marketStylePresets'
 import { novelApi } from '@/api/novel'

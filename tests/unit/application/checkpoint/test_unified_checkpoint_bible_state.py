@@ -9,7 +9,7 @@ from infrastructure.persistence.database.connection import DatabaseConnection
 
 
 class EmptyChapterRepository:
-    def list_by_novel(self, novel_id):
+    def completed_chapter_ids(self, novel_id):
         return []
 
 
@@ -168,6 +168,10 @@ def test_create_checkpoint_persists_structured_bible_state():
             row = db.fetch_one("SELECT bible_state FROM novel_checkpoints WHERE id = ?", (checkpoint_id,))
             bible_state = json.loads(row["bible_state"])
 
+            # 旧库的两张表分别缺少 anchor_chapter 和 storyline_id。
+            graph = service.get_checkpoint_graph(novel_id)
+            assert graph["head_id"] == checkpoint_id
+            assert graph["nodes"][0]["anchor_chapter"] is None
             assert bible_state["exists"] is True
             assert bible_state["summary"]["characters"] == 1
             assert bible_state["characters"][0]["name"] == "顾眠"

@@ -7,7 +7,7 @@
 //!   4. 管理子进程生命周期（退出时自动清理）
 
 use std::io::BufReader;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -53,11 +53,10 @@ fn spawn_stdio_drainers(mut child: Child) -> Child {
 
 /// 后端管理器
 pub struct BackendManager {
-    /// 预留：后续若需从 Rust 侧发事件到前端会用到
-    pub(crate) _app_handle: AppHandle,
+    app_handle: AppHandle,
     child: Mutex<Option<Child>>,
     port: Mutex<u16>,
-    pub(crate) project_root: PathBuf,
+    project_root: PathBuf,
     /// Windows：子进程纳入 Job，句柄关闭时随 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE 一并结束
     #[cfg(target_os = "windows")]
     job_kill_tree: Mutex<Option<Job>>,
@@ -69,7 +68,7 @@ impl BackendManager {
         let project_root = Self::detect_project_root(&app_handle);
 
         Self {
-            _app_handle: app_handle,
+            app_handle,
             child: Mutex::new(None),
             port: Mutex::new(0),
             project_root,
@@ -81,11 +80,10 @@ impl BackendManager {
     /// 是否在启动 Python 时注入 PLOTPILOT_PROD_DATA_DIR（release 默认开启；debug 需设 PLOTPILOT_FORCE_PROD_DATA=1）
     fn should_inject_prod_data_dir() -> bool {
         if cfg!(debug_assertions) {
-            let force = std::env::var("PLOTPILOT_FORCE_PROD_DATA")
+            std::env::var("PLOTPILOT_FORCE_PROD_DATA")
                 .or_else(|_| std::env::var("AITEXT_FORCE_PROD_DATA"))
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false);
-            force
+                .unwrap_or(false)
         } else {
             true
         }
@@ -143,7 +141,7 @@ impl BackendManager {
     fn find_frozen_backend_exe(handle: &AppHandle) -> Option<PathBuf> {
         // 方案 1a：与 bundle.resources 映射一致（推荐；安装包与 tauri build 均可用）
         if let Ok(p) = handle.path().resolve(
-            &format!("plotpilot-backend/{FROZEN_BACKEND_FILENAME}"),
+            format!("plotpilot-backend/{FROZEN_BACKEND_FILENAME}"),
             BaseDirectory::Resource,
         ) {
             if p.is_file() {
@@ -154,7 +152,7 @@ impl BackendManager {
 
         // 方案 1b：旧配置曾用数组 + `../**/*`，打包后实际路径经 Tauri 归一化；用同一字符串解析
         if let Ok(p) = handle.path().resolve(
-            &format!("../../out/tauri/plotpilot-backend/{FROZEN_BACKEND_FILENAME}"),
+            format!("../../out/tauri/plotpilot-backend/{FROZEN_BACKEND_FILENAME}"),
             BaseDirectory::Resource,
         ) {
             if p.is_file() {
@@ -252,10 +250,7 @@ impl BackendManager {
             .find(|&port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
     }
 
-    fn python_version(path: &PathBuf) -> Option<String> {
-        if !path.exists() {
-            return None;
-        }
+    fn python_version(path: &Path) -> Option<String> {
         let mut cmd = Command::new(path);
         cmd.arg("--version");
         suppress_child_console(&mut cmd);
@@ -274,21 +269,15 @@ impl BackendManager {
         }
     }
 
-    fn is_python_314(path: &PathBuf) -> bool {
-        Self::python_version(path)
-            .map(|version| version.contains("Python 3.14."))
-            .unwrap_or(false)
-    }
-
-    fn accept_python_candidate(&self, label: &str, path: PathBuf) -> Option<PathBuf> {
+    fn accept_python_candidate(label: &str, path: PathBuf) -> Option<PathBuf> {
         if !path.exists() {
             return None;
         }
-        if Self::is_python_314(&path) {
+        let version = Self::python_version(&path).unwrap_or_else(|| "无法识别版本".to_string());
+        if version.contains("Python 3.14.") {
             log::info!("🐍 使用{}: {}", label, path.display());
             Some(path)
         } else {
-            let version = Self::python_version(&path).unwrap_or_else(|| "无法识别版本".to_string());
             log::warn!(
                 "忽略{}，版本不是 Python 3.14: {} ({})",
                 label,
@@ -300,14 +289,14 @@ impl BackendManager {
     }
 
     /// 查找 Python 解释器，只接受 Python 3.14 系列
-    pub(crate) fn find_python(&self) -> Option<PathBuf> {
+    fn find_python(&self) -> Option<PathBuf> {
         // 优先级：显式配置 > 当前用户 Python314 > 已解压内嵌 Python > 资源目录内嵌 Python > 虚拟环境 > 系统 PATH。
         // 每个候选都必须通过版本检查，避免 WindowsApps 或旧内嵌包把后端带回旧 Python。
 
         // 0) 显式配置或当前用户标准安装的 Python 3.14，优先于 WindowsApps 和旧内嵌包。
         if let Ok(configured) = std::env::var("PLOTPILOT_PYTHON_EXE") {
             let path = PathBuf::from(configured.trim_matches('"'));
-            if let Some(path) = self.accept_python_candidate("显式配置的 Python 3.14", path) {
+            if let Some(path) = Self::accept_python_candidate("显式配置的 Python 3.14", path) {
                 return Some(path);
             }
         }
@@ -318,7 +307,7 @@ impl BackendManager {
                     .join("Python")
                     .join("Python314")
                     .join("python.exe");
-                if let Some(path) = self.accept_python_candidate("当前用户 Python 3.14", python314)
+                if let Some(path) = Self::accept_python_candidate("当前用户 Python 3.14", python314)
                 {
                     return Some(path);
                 }
@@ -327,43 +316,34 @@ impl BackendManager {
 
         // 1) 检查项目目录下的内嵌 Python
         let embedded = self.project_root.join("tools/python_embed/python.exe");
-        if let Some(path) = self.accept_python_candidate("项目目录内嵌 Python", embedded.clone())
+        if let Some(path) = Self::accept_python_candidate("项目目录内嵌 Python", embedded.clone())
         {
             return Some(path);
         }
 
         // 2) 尝试从资源目录获取内嵌 Python
-        if let Ok(resource_dir) = self._app_handle.path().resource_dir() {
+        if let Ok(resource_dir) = self.app_handle.path().resource_dir() {
             let resource_python = resource_dir.join("python_embed/python.exe");
-            if Self::is_python_314(&resource_python) {
+            if Self::accept_python_candidate("资源目录内嵌 Python", resource_python).is_some()
+            {
                 // 复制到项目目录
                 if let Err(e) = self.extract_embedded_python(&resource_dir) {
                     log::warn!("从资源目录提取内嵌 Python 失败: {}", e);
                 } else if let Some(path) =
-                    self.accept_python_candidate("资源目录内嵌 Python", embedded.clone())
+                    Self::accept_python_candidate("资源目录内嵌 Python", embedded.clone())
                 {
                     return Some(path);
                 }
-            } else if resource_python.exists() {
-                let version = Self::python_version(&resource_python)
-                    .unwrap_or_else(|| "无法识别版本".to_string());
-                log::warn!(
-                    "忽略资源目录内嵌 Python，版本不是 Python 3.14: {} ({})",
-                    resource_python.display(),
-                    version
-                );
             }
-        }
 
-        // 3) 尝试从资源目录的 zip 解压
-        if let Ok(resource_dir) = self._app_handle.path().resource_dir() {
+            // 3) 尝试从资源目录的 zip 解压
             let zip_path = resource_dir.join("python-3.14.5-embed-amd64.zip");
             if zip_path.exists() {
                 log::info!("📦 发现内嵌 Python zip，正在解压...");
-                if let Err(e) = self.extract_python_from_zip(&zip_path, &embedded) {
+                if let Err(e) = Self::extract_python_from_zip(&zip_path, &embedded) {
                     log::warn!("解压内嵌 Python 失败: {}", e);
                 } else if let Some(path) =
-                    self.accept_python_candidate("内嵌 Python (从zip解压)", embedded.clone())
+                    Self::accept_python_candidate("内嵌 Python (从zip解压)", embedded.clone())
                 {
                     return Some(path);
                 }
@@ -372,18 +352,18 @@ impl BackendManager {
 
         // 4) 虚拟环境
         let venv = self.project_root.join(".venv/Scripts/python.exe");
-        if let Some(path) = self.accept_python_candidate("虚拟环境 Python", venv) {
+        if let Some(path) = Self::accept_python_candidate("虚拟环境 Python", venv) {
             return Some(path);
         }
 
         // 5) 系统 PATH
         if let Ok(path) = which::which("python") {
-            if let Some(path) = self.accept_python_candidate("系统 Python", path) {
+            if let Some(path) = Self::accept_python_candidate("系统 Python", path) {
                 return Some(path);
             }
         }
         if let Ok(path) = which::which("python3") {
-            if let Some(path) = self.accept_python_candidate("系统 python3", path) {
+            if let Some(path) = Self::accept_python_candidate("系统 python3", path) {
                 return Some(path);
             }
         }
@@ -412,7 +392,7 @@ impl BackendManager {
         let port = Self::pick_free_port().ok_or("无法分配空闲端口")?;
         log::info!("🔌 分配端口: {}", port);
 
-        let frozen = Self::find_frozen_backend_exe(&self._app_handle);
+        let frozen = Self::find_frozen_backend_exe(&self.app_handle);
 
         let mut cmd = if let Some(ref exe) = frozen {
             let work_dir = exe.parent().ok_or_else(|| "冻结后端路径无效".to_string())?;
@@ -456,7 +436,7 @@ impl BackendManager {
             c
         };
 
-        Self::inject_prod_data_env(&mut cmd, &self._app_handle)?;
+        Self::inject_prod_data_env(&mut cmd, &self.app_handle)?;
 
         let child = cmd.spawn().map_err(|e| format!("启动后端失败: {}", e))?;
 
@@ -467,7 +447,7 @@ impl BackendManager {
                 .query_extended_limit_info()
                 .map_err(|e| format!("Job 查询限制信息失败: {}", e))?;
             info.limit_kill_on_job_close();
-            job.set_extended_limit_info(&mut info)
+            job.set_extended_limit_info(&info)
                 .map_err(|e| format!("Job 设置限制失败: {}", e))?;
             let h = child.as_raw_handle() as isize;
             job.assign_process(h)
@@ -558,7 +538,7 @@ impl BackendManager {
     }
 
     /// 从资源目录提取内嵌 Python
-    fn extract_embedded_python(&self, resource_dir: &PathBuf) -> Result<(), String> {
+    fn extract_embedded_python(&self, resource_dir: &Path) -> Result<(), String> {
         let source_dir = resource_dir.join("python_embed");
         let target_dir = self.project_root.join("tools/python_embed");
 
@@ -574,30 +554,19 @@ impl BackendManager {
         }
 
         // 复制整个目录
-        self.copy_directory(&source_dir, &target_dir)?;
+        Self::copy_directory(&source_dir, &target_dir)?;
 
         Ok(())
     }
 
     /// 从 zip 文件解压内嵌 Python
-    pub(crate) fn extract_python_from_zip(
-        &self,
-        zip_path: &PathBuf,
-        target_python: &PathBuf,
-    ) -> Result<(), String> {
+    fn extract_python_from_zip(zip_path: &Path, target_python: &Path) -> Result<(), String> {
         log::info!("📦 从 zip 解压内嵌 Python: {}", zip_path.display());
 
-        // 确保目标目录存在
-        let target_dir = target_python.parent().unwrap();
-        if let Some(parent) = target_dir.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
-        }
-
-        // 解压 zip 文件
-        let zip_content =
-            std::fs::read(zip_path).map_err(|e| format!("读取 zip 文件失败: {}", e))?;
-
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(zip_content))
+        let target_dir = target_python.parent().ok_or("内嵌 Python 目标路径无效")?;
+        let input =
+            std::fs::File::open(zip_path).map_err(|e| format!("读取 zip 文件失败: {}", e))?;
+        let mut archive = zip::ZipArchive::new(std::io::BufReader::new(input))
             .map_err(|e| format!("打开 zip 文件失败: {}", e))?;
 
         for i in 0..archive.len() {
@@ -609,7 +578,7 @@ impl BackendManager {
                 continue;
             }
 
-            let outpath = target_dir.join(file.name());
+            let outpath = target_dir.join(file.enclosed_name().ok_or("zip 条目路径无效")?);
             if let Some(parent) = outpath.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
             }
@@ -626,7 +595,7 @@ impl BackendManager {
     }
 
     /// 递归复制目录
-    fn copy_directory(&self, src: &PathBuf, dst: &PathBuf) -> Result<(), String> {
+    fn copy_directory(src: &Path, dst: &Path) -> Result<(), String> {
         if !src.exists() {
             return Err(format!("源目录不存在: {}", src.display()));
         }
@@ -642,7 +611,7 @@ impl BackendManager {
             let dst_path = dst.join(entry.file_name());
 
             if ty.is_dir() {
-                self.copy_directory(&src_path, &dst_path)?;
+                Self::copy_directory(&src_path, &dst_path)?;
             } else {
                 std::fs::copy(&src_path, &dst_path).map_err(|e| {
                     format!(
@@ -786,3 +755,31 @@ fn suppress_child_console(cmd: &mut Command) {
 
 #[cfg(not(target_os = "windows"))]
 fn suppress_child_console(_cmd: &mut Command) {}
+
+#[cfg(test)]
+mod tests {
+    use super::BackendManager;
+    use std::fs;
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, ZipWriter};
+
+    #[test]
+    fn embedded_python_archive_preserves_directory_layout() {
+        let root = std::env::temp_dir().join(format!("plotpilot-zip-test-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let archive = root.join("python.zip");
+        let python = root.join("embed/python.exe");
+        let library = root.join("embed/lib/module.py");
+        let mut zip = ZipWriter::new(fs::File::create(&archive).unwrap());
+        for name in ["python.exe", "lib/module.py"] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(name.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+
+        BackendManager::extract_python_from_zip(&archive, &python).unwrap();
+        assert_eq!(fs::read_to_string(&python).unwrap(), "python.exe");
+        assert_eq!(fs::read_to_string(&library).unwrap(), "lib/module.py");
+        fs::remove_dir_all(root).unwrap();
+    }
+}

@@ -1,6 +1,12 @@
 """Macro Refactor API 集成测试"""
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 from fastapi.testclient import TestClient
+
+from application.audit.services.macro_refactor_proposal_service import MacroRefactorProposalService
+from interfaces.api.dependencies import get_macro_refactor_proposal_service
 from interfaces.main import app
 
 
@@ -8,8 +14,14 @@ class TestMacroRefactorAPI:
     """Macro Refactor API 集成测试套件"""
 
     @pytest.fixture
-    def client(self):
-        """创建测试客户端"""
+    def client(self, monkeypatch):
+        result = SimpleNamespace(content=(
+            '{"natural_language_suggestion":"先观察对手再行动","suggested_mutations":[],'
+            '"suggested_tags":["动机:谨慎"],"reasoning":"突出人物的冷静"}'
+        ))
+        llm = SimpleNamespace(generate=AsyncMock(return_value=result))
+        service = MacroRefactorProposalService(llm, model="test-model")
+        monkeypatch.setitem(app.dependency_overrides, get_macro_refactor_proposal_service, lambda: service)
         return TestClient(app)
 
     @pytest.fixture
@@ -166,7 +178,7 @@ class TestMacroRefactorAPI:
         # 验证提案内容不为空
         assert len(proposal["natural_language_suggestion"]) > 0
         assert isinstance(proposal["suggested_mutations"], list)
-        assert isinstance(proposal["suggested_tags"], list)
+        assert proposal["suggested_tags"] == ["动机:谨慎"]
         assert len(proposal["reasoning"]) > 0
 
     def test_generate_proposal_validation(self, client):

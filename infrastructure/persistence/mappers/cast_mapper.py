@@ -1,5 +1,5 @@
 """Cast mapper for persistence"""
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 from domain.cast.aggregates.cast_graph import CastGraph
 from domain.cast.entities.character import Character
 from domain.cast.entities.relationship import Relationship

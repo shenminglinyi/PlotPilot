@@ -53,42 +53,24 @@ class SQLiteVoiceFingerprintRepository(VoiceFingerprintRepository):
         pov_character_id: Optional[str] = None,
     ) -> str:
         """Insert or update fingerprint data."""
-        # Check if exists
         existing = self.get_by_novel(novel_id, pov_character_id)
-
+        fingerprint_id = existing["fingerprint_id"] if existing else str(uuid4())
         metrics = fingerprint_data["metrics"]
-        sample_count = fingerprint_data["sample_count"]
 
-        if existing:
-            # Update
-            fingerprint_id = existing["fingerprint_id"]
-            self.db.execute(
-                """
-                UPDATE voice_fingerprint
-                SET adjective_density = ?,
-                    avg_sentence_length = ?,
-                    sentence_count = ?,
-                    sample_count = ?,
-                    last_updated = CURRENT_TIMESTAMP
-                WHERE fingerprint_id = ?
-                """,
-                (
-                    metrics["adjective_density"],
-                    metrics["avg_sentence_length"],
-                    metrics["sentence_count"],
-                    sample_count,
-                    fingerprint_id,
-                ),
-            )
-        else:
-            # Insert
-            fingerprint_id = str(uuid4())
-            self.db.execute(
+        # 直写时提交或回滚，非写线程则交给持久化队列。
+        with self.db.transaction() as conn:
+            conn.execute(
                 """
                 INSERT INTO voice_fingerprint
-                (fingerprint_id, novel_id, pov_character_id, adjective_density,
-                 avg_sentence_length, sentence_count, sample_count)
+                    (fingerprint_id, novel_id, pov_character_id, adjective_density,
+                     avg_sentence_length, sentence_count, sample_count)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(fingerprint_id) DO UPDATE SET
+                    adjective_density = excluded.adjective_density,
+                    avg_sentence_length = excluded.avg_sentence_length,
+                    sentence_count = excluded.sentence_count,
+                    sample_count = excluded.sample_count,
+                    last_updated = CURRENT_TIMESTAMP
                 """,
                 (
                     fingerprint_id,
@@ -97,8 +79,7 @@ class SQLiteVoiceFingerprintRepository(VoiceFingerprintRepository):
                     metrics["adjective_density"],
                     metrics["avg_sentence_length"],
                     metrics["sentence_count"],
-                    sample_count,
+                    fingerprint_data["sample_count"],
                 ),
             )
-
         return fingerprint_id

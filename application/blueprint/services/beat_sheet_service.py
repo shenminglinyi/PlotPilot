@@ -7,7 +7,6 @@ import uuid
 import json
 import logging
 from typing import Dict, List, Optional, TYPE_CHECKING
-from datetime import datetime
 
 from domain.novel.entities.beat_sheet import BeatSheet
 from domain.novel.value_objects.scene import Scene
@@ -189,7 +188,7 @@ class BeatSheetService:
                         "title": prev_chapter.title,
                         "summary": getattr(prev_chapter.state, "summary", "")[:200]
                     }
-                    logger.info(f"Retrieved previous chapter state")
+                    logger.info("Retrieved previous chapter state")
             except Exception as e:
                 logger.warning(f"Failed to retrieve previous chapter: {e}")
 

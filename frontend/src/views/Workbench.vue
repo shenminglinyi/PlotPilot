@@ -47,7 +47,7 @@
                     :chapter-loading="chapterLoading"
                     :generation-prefs="generationPrefs"
                     @chapter-updated="handleChapterUpdated"
-                    @select-chapter="handleChapterSelect"
+                    @select-chapter="goToChapter"
                   />
                 </template>
 
@@ -139,7 +139,7 @@ const writingChapterNumber = computed(() => workAreaRef.value?.streamingChapterN
 const writingPipelineStep = computed(() => workAreaRef.value?.writingPipelineStep?.value ?? null)
 
 async function onSidebarChapterSelect(chapterId: number, title = '') {
-  await handleChapterSelect(chapterId, title)
+  await goToChapter(chapterId, title)
   workAreaRef.value?.ensureAssistedMode?.()
 }
 
@@ -208,17 +208,13 @@ const {
   generationPrefs,
   rightPanel,
   pageLoading,
-  bookMeta,
-  currentJobId,
   currentChapterId,
   chapterContent,
   chapterLoading,
-  setRightPanel,
   loadDesk,
   reloadDeskForSlugChange,
   goHome,
   goToChapter,
-  handleChapterSelect,
 } = useWorkbench({ slug })
 
 const currentChapter = computed(() => {

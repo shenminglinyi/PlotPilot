@@ -20,7 +20,7 @@ import logging
 
 from application.workflows.beat_context_extractor import (
     BeatTailAnchor,
-    extract_beat_tail_anchor,
+    extract_beat_tail_anchor as extract_beat_tail_anchor,
     extract_core_event,
     extract_paragraph_participants,
 )

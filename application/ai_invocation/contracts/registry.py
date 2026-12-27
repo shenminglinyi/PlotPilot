@@ -1,7 +1,6 @@
 """Application-level AI invocation contract registry."""
 from __future__ import annotations
 
-import json
 from typing import Any, Mapping
 
 from application.ai_invocation.contracts.autopilot_writing import AUTOPILOT_CHAPTER_PROSE_OPERATION

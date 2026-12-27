@@ -72,10 +72,10 @@ class HostedWriteService:
         事件在单章事件上增加 ``chapter``；并可能发出 ``session`` / ``chapter_start`` /
         ``outline`` / ``saved``。
         """
-        logger.info(f"========================================")
+        logger.info("========================================")
         logger.info(f"开始托管连写: 小说={novel_id}, 章节范围={from_chapter}-{to_chapter}")
         logger.info(f"配置: auto_save={auto_save}, auto_outline={auto_outline}")
-        logger.info(f"========================================")
+        logger.info("========================================")
 
         if from_chapter < 1 or to_chapter < 1 or to_chapter < from_chapter:
             logger.error(f"无效的章节范围: {from_chapter}-{to_chapter}")
@@ -94,9 +94,9 @@ class HostedWriteService:
         }
 
         for index, n in enumerate(range(from_chapter, to_chapter + 1), start=1):
-            logger.info(f"----------------------------------------")
+            logger.info("----------------------------------------")
             logger.info(f"开始处理章节 {n} ({index}/{total})")
-            logger.info(f"----------------------------------------")
+            logger.info("----------------------------------------")
 
             yield {"type": "chapter_start", "chapter": n, "index": index, "total": total}
 
@@ -109,7 +109,7 @@ class HostedWriteService:
                     logger.warning(f"  × 大纲生成失败: {e}, 使用默认模板")
                     outline = self._fallback_outline(novel_id, n)
             else:
-                logger.info(f"  → 使用默认大纲模板")
+                logger.info("  → 使用默认大纲模板")
                 outline = self._fallback_outline(novel_id, n)
 
             yield {"type": "outline", "chapter": n, "text": outline}
@@ -130,7 +130,7 @@ class HostedWriteService:
                         logger.info(f"  章节 {n} 更新成功")
                         self._schedule_chapter_aftermath(novel_id, n, content)
                         yield {"type": "saved", "chapter": n, "ok": True}
-                    except EntityNotFoundError as e:
+                    except EntityNotFoundError:
                         # 章节不存在，创建新章节
                         logger.info(f"  → 章节 {n} 不存在，创建新章节")
                         try:
@@ -169,7 +169,7 @@ class HostedWriteService:
                     logger.error(f"  × 章节 {n} 生成失败，终止托管连写")
                     return
 
-        logger.info(f"========================================")
+        logger.info("========================================")
         logger.info(f"托管连写完成: 小说={novel_id}, 共生成 {total} 个章节")
-        logger.info(f"========================================")
+        logger.info("========================================")
         yield {"type": "session_done", "novel_id": novel_id}

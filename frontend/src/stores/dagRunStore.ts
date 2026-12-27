@@ -3,7 +3,7 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { DAGRunResult, DAGStatusResponse, NodeEvent, NodeStatus } from '@/types/dag'
+import type { DAGRunResult, NodeEvent, NodeStatus } from '@/types/dag'
 import { dagApi } from '@/api/dag'
 import { autopilotApi } from '@/api/autopilot'
 import { runtimePerformance } from '@/config/performance'
@@ -328,18 +328,6 @@ export const useDAGRunStore = defineStore('dagRun', () => {
     _autopilotLogCallback = null
   }
 
-  // ─── 重置 ───
-
-  function resetForNovel(novelId: string) {
-    runStatus.value = 'idle'
-    currentRunId.value = null
-    latestResult.value = null
-    nodeStates.value = {}
-    sseError.value = null
-    disconnectSSE()
-    disconnectAutopilotLog()
-  }
-
   return {
     // State
     runStatus,
@@ -363,7 +351,6 @@ export const useDAGRunStore = defineStore('dagRun', () => {
     fetchStatus,
     connectSSE,
     disconnectSSE,
-    resetForNovel,
 
     // Event callbacks
     onNodeStatusChange,

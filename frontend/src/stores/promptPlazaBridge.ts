@@ -10,7 +10,7 @@
  * 修改 CPMS 映射：只改后端节点 meta.cpms_node_key；前端不维护影子映射。
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 import { useDAGStore } from '@/stores/dagStore'
 
 export const usePromptPlazaBridge = defineStore('promptPlazaBridge', () => {

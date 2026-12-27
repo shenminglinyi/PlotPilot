@@ -253,7 +253,7 @@ async def install_extensions(request: Request):
                 yield f"data: {json.dumps({'type': 'error', 'message': f'找不到 {req_file.name}'}, ensure_ascii=False)}\n\n"
                 return
 
-            yield f"data: {json.dumps({'type': 'info', 'message': f'📦 开始安装本地 AI 扩展包...'}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'info', 'message': '📦 开始安装本地 AI 扩展包...'}, ensure_ascii=False)}\n\n"
             yield f"data: {json.dumps({'type': 'info', 'message': f'📄 文件: {req_file.name} (~2GB)'}, ensure_ascii=False)}\n\n"
             yield f"data: {json.dumps({'type': 'info', 'message': f'🐍 Python: {python_exe}'}, ensure_ascii=False)}\n\n"
             _install_status["progress_msg"] = "正在升级 pip..."

@@ -2,7 +2,6 @@
 import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from typing import List, Optional
 
 from application.core.services.scene_generation_context import (
     MissingPreviousSceneContextError,
@@ -10,7 +9,6 @@ from application.core.services.scene_generation_context import (
 )
 from application.core.services.scene_generation_service import SceneGenerationService
 from application.blueprint.services.beat_sheet_service import BeatSheetService
-from domain.novel.value_objects.scene import Scene
 from interfaces.api.dependencies import (
     get_beat_sheet_service,
     get_scene_generation_context_provider,

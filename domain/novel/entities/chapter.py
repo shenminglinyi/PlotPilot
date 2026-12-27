@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from domain.shared.base_entity import BaseEntity
 from domain.novel.value_objects.novel_id import NovelId
 from domain.novel.value_objects.chapter_content import ChapterContent
+from domain.novel.value_objects.tension_dimensions import TensionDimensions
 from domain.novel.value_objects.word_count import WordCount
 
 
@@ -75,7 +76,7 @@ class Chapter(BaseEntity):
         self.tension_score = score
         self.updated_at = datetime.now(timezone.utc)
 
-    def update_tension_dimensions(self, dimensions: "TensionDimensions") -> None:
+    def update_tension_dimensions(self, dimensions: TensionDimensions) -> None:
         """从 TensionDimensions 值对象更新全部张力字段。"""
         self.plot_tension = dimensions.plot_tension
         self.emotional_tension = dimensions.emotional_tension

@@ -5,7 +5,7 @@ import sys
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from infrastructure.persistence.database.sqlite_pragmas import (
     apply_standard_pragmas,
@@ -14,6 +14,9 @@ from infrastructure.persistence.database.sqlite_pragmas import (
 from infrastructure.persistence.database.migration_runner import (
     apply_migration_files as run_migration_files,
 )
+
+if TYPE_CHECKING:
+    from infrastructure.persistence.database.connection_pool import SQLiteConnectionPool
 
 logger = logging.getLogger(__name__)
 
@@ -349,31 +352,6 @@ def _apply_chapter_summaries_enhancements(conn: sqlite3.Connection) -> None:
 def _apply_migration_files(conn: sqlite3.Connection) -> None:
     """兼容入口：SQL migration 执行已迁到 migration_runner。"""
     run_migration_files(conn, _database_asset_dir() / "migrations")
-
-
-def _apply_migration_files_legacy(conn: sqlite3.Connection) -> None:
-    """旧版迁移逻辑（无跟踪表，每次都尝试执行所有迁移）。"""
-    migrations_dir = _database_asset_dir() / "migrations"
-    if not migrations_dir.is_dir():
-        logger.warning("未找到迁移目录（将仅依赖 schema.sql 与代码内补丁）: %s", migrations_dir)
-        return
-
-    for migration_path in sorted(migrations_dir.glob("*.sql")):
-        migration_file = migration_path.name
-        try:
-            migration_sql = migration_path.read_text(encoding="utf-8")
-            conn.executescript(migration_sql)
-            conn.commit()
-            logger.info("Applied migration: %s", migration_file)
-        except sqlite3.OperationalError as e:
-            if "already exists" in str(e) or "duplicate column" in str(e):
-                logger.debug("Migration %s already applied: %s", migration_file, e)
-            else:
-                logger.warning("Migration %s failed: %s", migration_file, e)
-        except OSError as e:
-            logger.warning("Failed to read migration %s: %s", migration_file, e)
-        except Exception as e:
-            logger.warning("Failed to apply migration %s: %s", migration_file, e)
 
 
 def _apply_bible_props_is_key_migration(conn: sqlite3.Connection) -> None:

@@ -2,7 +2,6 @@
 import asyncio
 import json
 import logging
-import os
 import sqlite3
 import time
 from datetime import datetime
@@ -2001,10 +2000,6 @@ async def autopilot_log_stream(
                     # 构建细化的进度消息
                     substep_hint = f" · {writing_substep_label}" if writing_substep_label else ""
                     beat_progress = f"整章写作（{beat_1based}/{total_beats}）" if total_beats else "整章写作"
-                    word_progress = ""
-                    if accumulated_words and chapter_target_words:
-                        word_pct = min(100, int(accumulated_words / chapter_target_words * 100))
-                        word_progress = f" · {accumulated_words}/{chapter_target_words}字({word_pct}%)"
 
                     progress_event = {
                         "type": "progress",

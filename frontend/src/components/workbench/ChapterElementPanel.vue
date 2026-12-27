@@ -124,8 +124,6 @@ import type { StoryNode } from '../../api/planning'
 import { bibleApi, type CharacterDTO, type LocationDTO } from '../../api/bible'
 import ForeshadowChapterSuggestionsPanel from './ForeshadowChapterSuggestionsPanel.vue'
 import {
-  CHAPTER_ELEMENT_IMPORTANCE_OPTIONS,
-  CHAPTER_ELEMENT_RELATION_TYPE_OPTIONS,
   CHAPTER_ELEMENT_TYPE_OPTIONS,
   getChapterElementImportanceLabel,
   getChapterElementImportanceTagType,
@@ -159,8 +157,6 @@ const bibleCharacters = ref<CharacterDTO[]>([])
 const bibleLocations = ref<LocationDTO[]>([])
 
 const elementTypeOptions = CHAPTER_ELEMENT_TYPE_OPTIONS
-const relationTypeOptions = CHAPTER_ELEMENT_RELATION_TYPE_OPTIONS
-const importanceOptions = CHAPTER_ELEMENT_IMPORTANCE_OPTIONS
 const elemTypeLabel = getChapterElementTypeLabel
 const elemTypeColor = getChapterElementTypeTagType
 const importanceLabel = getChapterElementImportanceLabel

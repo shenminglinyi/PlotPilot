@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from application.engine.rules.positive_framing_rules import POSITIVE_FRAMING_MAP
 from application.engine.rules.allowlist_manager import get_allowlist_manager

@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class CharacterMask:
         for taboo in self.moral_taboos:
             if taboo in action:
                 warnings.append(f"行为触碰绝对禁忌：{taboo}")
-                suggestions.append(f"需要为触碰禁忌提供充分动机和代价")
+                suggestions.append("需要为触碰禁忌提供充分动机和代价")
 
         # 2. 检查创伤触发
         for wound in self.active_wounds:

@@ -13,7 +13,7 @@
       <div v-if="emptyHint" class="crg-empty">
         <n-empty description="尚无可用人物关系（知识库人物三元组为空且 Bible 未配置关系）" size="small" />
       </div>
-      <GraphChart v-else :nodes="graphData.nodes" :links="graphData.links" height="100%" @node-click="handleNodeClick" />
+      <GraphChart v-else :nodes="graphData.nodes" :links="graphData.links" height="100%" />
     </div>
   </div>
 </template>
@@ -24,7 +24,7 @@ import { useRouter } from 'vue-router'
 import { knowledgeApi } from '../../api/knowledge'
 import { bibleApi } from '../../api/bible'
 import GraphChart from '../charts/GraphChart.vue'
-import { convertGraph, type VisNode, type VisEdge, type EChartsGraphData, type EChartsNode } from '../../utils/visToEcharts'
+import { convertGraph, type VisNode, type VisEdge, type EChartsGraphData } from '../../utils/visToEcharts'
 import {
   tripleStringAttrs,
   characterImportanceZh,
@@ -167,10 +167,6 @@ const reload = async () => {
   } finally {
     loading.value = false
   }
-}
-
-const handleNodeClick = (node: EChartsNode) => {
-  // 可以跳转到人物详情页
 }
 
 const goToKnowledge = () => {

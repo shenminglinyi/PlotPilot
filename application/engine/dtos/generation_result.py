@@ -1,6 +1,6 @@
 """生成结果 DTO"""
 from dataclasses import dataclass
-from typing import Optional, List, TYPE_CHECKING
+from typing import List, TYPE_CHECKING
 from domain.novel.value_objects.consistency_report import ConsistencyReport
 from application.audit.dtos.ghost_annotation import GhostAnnotation
 

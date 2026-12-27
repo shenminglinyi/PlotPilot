@@ -1,7 +1,7 @@
 """SQLite 叙事债务仓储实现"""
 import json
 import logging
-from typing import List, Optional
+from typing import List
 from domain.novel.value_objects.narrative_debt import NarrativeDebt, DebtType
 from domain.novel.repositories.narrative_debt_repository import NarrativeDebtRepository
 from infrastructure.persistence.database.connection import DatabaseConnection

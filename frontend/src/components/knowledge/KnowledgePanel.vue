@@ -513,7 +513,7 @@ const loadTriples = async () => {
 const inferAll = async () => {
   inferring.value = true
   try {
-    const res = await knowledgeGraphApi.inferNovel(props.slug)
+    await knowledgeGraphApi.inferNovel(props.slug)
     message.success('全书推断完成')
     await loadTriples()
   } catch {

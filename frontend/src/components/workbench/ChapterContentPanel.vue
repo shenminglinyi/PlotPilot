@@ -76,7 +76,6 @@
 import { Clipboard as PpClipboard } from '@/components/icons'
 import { ref, onMounted, computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { useMessage } from 'naive-ui'
 import { useDebouncedTask } from '../../composables/useDebouncedTask'
 import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
 import { runtimePerformance } from '../../config/performance'
@@ -88,9 +87,7 @@ import { bibleApi, type CharacterDTO } from '../../api/bible'
 import type { StreamGeneratedBeat } from '../../api/workflow'
 import type { AutopilotChapterAudit } from './ChapterStatusPanel.vue'
 import { loadAssistBeatSession } from '@/utils/assistBeatSession'
-import { getBeatFocusLabel, getBeatFocusTone, getBeatFunctionLabel } from '@/domain/chapterWriting'
-
-const message = useMessage()
+import { getBeatFunctionLabel } from '@/domain/chapterWriting'
 
 const props = withDefaults(
   defineProps<{
@@ -234,14 +231,6 @@ function formatBeatDescription(raw: string): string {
   return s
 }
 
-function beatFocusLabel(focus: string): string {
-  return getBeatFocusLabel(focus)
-}
-
-function beatFocusTone(focus: string) {
-  return getBeatFocusTone(focus)
-}
-
 function normalizeMicroBeatItems(raw: unknown[]): MicroBeat[] {
   const out: MicroBeat[] = []
   const asStringList = (value: unknown): string[] | undefined => {
@@ -294,27 +283,6 @@ function normalizeMicroBeatItems(raw: unknown[]): MicroBeat[] {
     }
   }
   return out
-}
-
-function hasBeatContractDetails(beat: MicroBeat): boolean {
-  return Boolean(
-    beat.function ||
-    beat.pov ||
-    beat.cast_refs?.length ||
-    beat.location_refs?.length ||
-    beat.prop_refs?.length ||
-    beat.visible_action ||
-    beat.conflict ||
-    beat.delta ||
-    beat.handoff_to_next ||
-    beat.active_action ||
-    beat.emotion_gap ||
-    beat.forbidden_drift,
-  )
-}
-
-function beatFunctionLabel(value: string): string {
-  return getBeatFunctionLabel(value)
 }
 
 function outlinePreviewMicroBeats(): MicroBeat[] {
@@ -492,7 +460,7 @@ const scriptBlocks = computed<ScriptBlock[]>(() => {
   if (microBeats.value.length) {
     const lines = microBeats.value.map((beat, index) => {
       const meta = [
-        beat.function ? beatFunctionLabel(beat.function) : '',
+        beat.function ? getBeatFunctionLabel(beat.function) : '',
         beat.target_words > 0 ? `${beat.target_words}字` : '',
       ].filter(Boolean)
       const prefix = meta.length ? `${meta.join(' / ')}：` : ''
@@ -524,49 +492,6 @@ const scriptSource = computed(() => {
   return { label: '待规划', className: 'script-source--empty' }
 })
 
-const totalTargetWords = computed(() =>
-  microBeats.value.reduce((sum, beat) => sum + Math.max(0, Number(beat.target_words || 0)), 0)
-)
-
-function countBeatConstraints(beat: MicroBeat): number {
-  return (beat.must_include?.length || 0) + (beat.must_not_include?.length || 0)
-}
-
-const constraintTotal = computed(() =>
-  microBeats.value.reduce((sum, beat) => sum + countBeatConstraints(beat), 0)
-)
-
-const detailTotal = computed(() =>
-  microBeats.value.reduce((sum, beat) => sum + (hasBeatContractDetails(beat) ? 1 : 0), 0)
-)
-
-const scriptOverview = computed(() => {
-  const beatCount = microBeats.value.length
-  const outlineCount = rawOutlineDisplayLines.value.length
-  return [
-    {
-      label: '节拍',
-      value: beatCount ? `${beatCount} 段` : outlineCount ? `${outlineCount} 条` : '待生成',
-      hint: beatCount ? '可执行拆拍' : outlineCount ? '章纲拆条' : '',
-    },
-    {
-      label: '目标字数',
-      value: totalTargetWords.value > 0 ? `${totalTargetWords.value} 字` : '未标注',
-      hint: totalTargetWords.value > 0 ? '按节拍累计' : '',
-    },
-    {
-      label: '约束',
-      value: constraintTotal.value > 0 ? `${constraintTotal.value} 条` : '未标注',
-      hint: detailTotal.value > 0 ? `${detailTotal.value} 段含合同` : '',
-    },
-    {
-      label: '来源',
-      value: scriptSource.value.label,
-      hint: showSingleOutlineAtomWarning.value ? '需重新拆拍' : '',
-    },
-  ]
-})
-
 const microEmptyDescription = computed(() => {
   const ch = props.currentChapterNumber
   if (ch && isOutlinePlanFailedForChapter(ch) && beatLines.value.length > 0) {
@@ -587,15 +512,6 @@ const microEmptyDescription = computed(() => {
   }
   return '暂无章节执行剧本：请先完成幕规划'
 })
-
-function formatRefs(items?: string[], mapCharacters = false): string {
-  const clean = (items || []).map(v => String(v || '').trim()).filter(Boolean)
-  if (!clean.length) return '—'
-  const mapped = mapCharacters ? clean.map(getCharacterName) : clean
-  const visible = mapped.slice(0, 6)
-  const more = mapped.length > visible.length ? ` +${mapped.length - visible.length}` : ''
-  return `${visible.join('、')}${more}`
-}
 
 function findChapterNode(nodes: StoryNode[], num: number): StoryNode | null {
   for (const node of nodes) {

@@ -1,4 +1,3 @@
-import math
 from typing import List, Optional
 from domain.shared.base_entity import BaseEntity
 from domain.novel.value_objects.novel_id import NovelId

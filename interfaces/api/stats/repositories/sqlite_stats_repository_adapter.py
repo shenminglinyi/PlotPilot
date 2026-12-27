@@ -3,7 +3,6 @@
 This adapter reads statistics data from the SQLite database instead of
 the legacy file-based storage system.
 """
-from pathlib import Path
 from typing import Optional, Dict, List
 import logging
 import re

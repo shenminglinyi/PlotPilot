@@ -11,7 +11,6 @@ CPMS 改造：system prompt 不再硬编码，通过 PromptRegistry 从数据库
 from __future__ import annotations
 
 import json
-import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError

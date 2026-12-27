@@ -11,14 +11,12 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
+from itertools import islice
 from typing import Any, Dict, List, Optional
 
 from application.world.services.bible_snapshot_state import collect_bible_snapshot_state
 
 logger = logging.getLogger(__name__)
-
-# DDL moved to infrastructure/persistence/database/schema.sql (novel_checkpoints + novel_branches)
-_DDL = ""  # kept for backward compatibility; schema.sql is the authoritative DDL
 
 
 class UnifiedCheckpointService:
@@ -36,13 +34,8 @@ class UnifiedCheckpointService:
         self.chapter_repository = chapter_repository
         self.foreshadowing_repo = foreshadowing_repo
         self._shared_memory = shared_memory
-        self._tables_ensured = False
 
     # ==================== 内部工具 ====================
-
-    def _ensure_tables(self) -> None:
-        """DDL 已移入 schema.sql，由数据库初始化时统一执行；此方法保留供兼容调用。"""
-        self._tables_ensured = True
 
     def _now_iso(self) -> str:
         return datetime.now(timezone.utc).isoformat()
@@ -57,63 +50,82 @@ class UnifiedCheckpointService:
         except (json.JSONDecodeError, TypeError):
             return default
 
-    def _world_slices_by_chapter(self, novel_id: str, branch_id: str = "main") -> Dict[int, Dict[str, Any]]:
-        try:
-            rows = self.db.fetch_all(
-                """
-                SELECT chapter_number, ending_state_json, delta_actions_json, conflicts_json
-                FROM chapter_evolution_snapshots
-                WHERE novel_id = ? AND branch_id = ? AND status != 'stale'
-                ORDER BY chapter_number ASC
-                """,
-                (novel_id, branch_id),
-            )
-        except Exception:
-            return {}
+    @staticmethod
+    def _chapter_anchor(trigger_type: str, story_state: Optional[dict]) -> Optional[int]:
+        if trigger_type != "CHAPTER" or not isinstance(story_state, dict):
+            return None
+        chapter = story_state.get("chapter")
+        return chapter if type(chapter) is int and chapter > 0 else None
 
+    def _world_slices_by_chapter(
+        self, novel_id: str, branch_id: str, chapters: set[int],
+    ) -> Dict[int, Dict[str, Any]]:
+        """只读取图上实际引用的章节。同章多个检查点复用同一份摘要。"""
         out: Dict[int, Dict[str, Any]] = {}
-        for row in rows:
-            ch = int(row.get("chapter_number") or 0)
-            ending = self._json_loads_safe(row.get("ending_state_json"), {})
-            scene = ending.get("scene") if isinstance(ending, dict) else {}
-            characters = ending.get("characters") if isinstance(ending, dict) else {}
-            items = ending.get("items") if isinstance(ending, dict) else {}
-            actions = self._json_loads_safe(row.get("delta_actions_json"), [])
-            conflicts = self._json_loads_safe(row.get("conflicts_json"), [])
-            char_list = []
-            if isinstance(characters, dict):
-                for cid, data in list(characters.items())[:8]:
-                    data = data if isinstance(data, dict) else {}
-                    char_list.append(
-                        {
-                            "id": cid,
-                            "name": data.get("name") or cid,
-                            "status": data.get("status") or "alive",
-                            "location": data.get("location") or "",
-                        }
-                    )
-            item_list = []
-            if isinstance(items, dict):
-                for item_id, data in list(items.items())[:8]:
-                    data = data if isinstance(data, dict) else {}
-                    item_list.append(
-                        {
-                            "id": item_id,
-                            "name": data.get("name") or item_id,
-                            "holder": data.get("holder") or data.get("holder_character_id") or "",
-                        }
-                    )
-            out[ch] = {
-                "chapter_number": ch,
-                "time_anchor": (scene or {}).get("time_anchor", "") if isinstance(scene, dict) else "",
-                "location": (scene or {}).get("location", "") if isinstance(scene, dict) else "",
-                "emotional_residue": (scene or {}).get("emotional_residue", "") if isinstance(scene, dict) else "",
-                "characters": char_list,
-                "items": item_list,
-                "actions_count": len(actions) if isinstance(actions, list) else 0,
-                "conflicts_count": len(conflicts) if isinstance(conflicts, list) else 0,
-            }
+        numbers = sorted(chapters)
+        for start in range(0, len(numbers), 500):
+            batch = numbers[start:start + 500]
+            placeholders = ",".join("?" for _ in batch)
+            try:
+                rows = self.db.fetch_all(
+                    f"""
+                    SELECT chapter_number, ending_state_json, delta_actions_json, conflicts_json
+                    FROM chapter_evolution_snapshots
+                    WHERE novel_id = ? AND branch_id = ? AND status != 'stale'
+                      AND chapter_number IN ({placeholders})
+                    ORDER BY chapter_number, updated_at DESC, snapshot_id DESC
+                    """,
+                    (novel_id, branch_id, *batch),
+                )
+            except Exception as exc:
+                logger.warning("[UnifiedCheckpoint] 世界状态摘要不可用: %s", exc)
+                break
+            for row in rows:
+                number = row["chapter_number"]
+                if number not in out:
+                    out[number] = self._world_slice(row)
         return out
+
+    def _world_slice(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        ending = self._json_loads_safe(row.get("ending_state_json"), {})
+        scene = ending.get("scene") if isinstance(ending, dict) else {}
+        characters = ending.get("characters") if isinstance(ending, dict) else {}
+        items = ending.get("items") if isinstance(ending, dict) else {}
+        actions = self._json_loads_safe(row.get("delta_actions_json"), [])
+        conflicts = self._json_loads_safe(row.get("conflicts_json"), [])
+        char_list = []
+        if isinstance(characters, dict):
+            for cid, data in islice(characters.items(), 8):
+                data = data if isinstance(data, dict) else {}
+                char_list.append(
+                    {
+                        "id": cid,
+                        "name": data.get("name") or cid,
+                        "status": data.get("status") or "alive",
+                        "location": data.get("location") or "",
+                    }
+                )
+        item_list = []
+        if isinstance(items, dict):
+            for item_id, data in islice(items.items(), 8):
+                data = data if isinstance(data, dict) else {}
+                item_list.append(
+                    {
+                        "id": item_id,
+                        "name": data.get("name") or item_id,
+                        "holder": data.get("holder") or data.get("holder_character_id") or "",
+                    }
+                )
+        return {
+            "chapter_number": row["chapter_number"],
+            "time_anchor": (scene or {}).get("time_anchor", "") if isinstance(scene, dict) else "",
+            "location": (scene or {}).get("location", "") if isinstance(scene, dict) else "",
+            "emotional_residue": (scene or {}).get("emotional_residue", "") if isinstance(scene, dict) else "",
+            "characters": char_list,
+            "items": item_list,
+            "actions_count": len(actions) if isinstance(actions, list) else 0,
+            "conflicts_count": len(conflicts) if isinstance(conflicts, list) else 0,
+        }
 
     def _get_or_create_branch(self, novel_id: str, branch_name: str, head_id: str) -> None:
         """获取或创建分支，并更新 head_id。"""
@@ -185,7 +197,6 @@ class UnifiedCheckpointService:
         Returns:
             checkpoint ID（str）
         """
-        self._ensure_tables()
 
         from domain.novel.value_objects.novel_id import NovelId
 
@@ -195,8 +206,7 @@ class UnifiedCheckpointService:
         # 1. 采集章节指针（已完成章节）
         chapter_pointers: List[str] = []
         try:
-            chapters = self.chapter_repository.list_by_novel(NovelId(novel_id))
-            chapter_pointers = [str(c.id) for c in chapters if c.status.value == "completed"]
+            chapter_pointers = self.chapter_repository.completed_chapter_ids(NovelId(novel_id))
         except Exception as e:
             logger.warning("[UnifiedCheckpoint] 章节指针采集失败: %s", e)
 
@@ -223,12 +233,12 @@ class UnifiedCheckpointService:
         sql = """
             INSERT INTO novel_checkpoints (
                 id, novel_id, parent_id, branch_name,
-                trigger_type, name, description,
+                trigger_type, name, description, anchor_chapter,
                 chapter_pointers, bible_state, foreshadow_state,
                 story_state, character_masks, emotion_ledger,
                 active_foreshadows, outline, recent_summary,
                 is_active, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         """
         try:
             self.db.execute(sql, (
@@ -239,6 +249,7 @@ class UnifiedCheckpointService:
                 trigger_type,
                 name,
                 description,
+                self._chapter_anchor(trigger_type, story_state),
                 json.dumps(chapter_pointers, ensure_ascii=False),
                 json.dumps(bible_state, ensure_ascii=False),
                 json.dumps(foreshadow_state, ensure_ascii=False),
@@ -270,7 +281,6 @@ class UnifiedCheckpointService:
         Returns:
             checkpoint 字典，不存在则返回 None
         """
-        self._ensure_tables()
         try:
             row = self.db.fetch_one(
                 "SELECT * FROM novel_checkpoints WHERE id = ? AND is_active = 1",
@@ -292,9 +302,7 @@ class UnifiedCheckpointService:
         Returns:
             checkpoint 列表
         """
-        self._ensure_tables()
         try:
-            slices = self._world_slices_by_chapter(novel_id)
             rows = self.db.fetch_all(
                 """SELECT id, novel_id, parent_id, branch_name, trigger_type, name,
                           description, anchor_chapter, is_active, created_at
@@ -319,7 +327,6 @@ class UnifiedCheckpointService:
               "head_id": str | None
             }
         """
-        self._ensure_tables()
         nodes: List[Dict[str, Any]] = []
         edges: List[Dict[str, Any]] = []
         branches: List[Dict[str, Any]] = []
@@ -333,10 +340,17 @@ class UnifiedCheckpointService:
                    ORDER BY created_at ASC""",
                 (novel_id,),
             )
-            for row in rows:
-                d = dict(row)
+            chapters_by_branch: Dict[str, set[int]] = {}
+            for d in rows:
+                story_state = self._json_loads_safe(d.get("story_state"), {})
+                if not isinstance(story_state, dict):
+                    story_state = {}
+                # 旧版自动存档只在 story_state.chapter 里记录了章号。
                 anchor = d.get("anchor_chapter")
-                world_slice = slices.get(int(anchor or 0), {}) if anchor is not None else {}
+                if anchor is None:
+                    anchor = self._chapter_anchor(d["trigger_type"], story_state)
+                if anchor is not None:
+                    chapters_by_branch.setdefault(d["branch_name"], set()).add(anchor)
                 nodes.append({
                     "id": d["id"],
                     "name": d["name"],
@@ -344,7 +358,6 @@ class UnifiedCheckpointService:
                     "branch_name": d["branch_name"],
                     "created_at": d["created_at"],
                     "anchor_chapter": anchor,
-                    "world_slice": world_slice,
                     "rollback_slice": {
                         "to_checkpoint_id": d["id"],
                         "to_chapter": anchor,
@@ -353,8 +366,7 @@ class UnifiedCheckpointService:
                 })
                 if d.get("parent_id"):
                     edges.append({"from": d["parent_id"], "to": d["id"]})
-                story_state = self._json_loads_safe(d.get("story_state"), {})
-                merge_from = story_state.get("merge_from_checkpoint_id") if isinstance(story_state, dict) else None
+                merge_from = story_state.get("merge_from_checkpoint_id")
                 if merge_from:
                     edges.append({"from": merge_from, "to": d["id"], "kind": "merge"})
 
@@ -367,6 +379,17 @@ class UnifiedCheckpointService:
                 branches.append(bd)
                 if bd.get("is_default") == 1 or bd.get("name") == "main":
                     head_id = bd.get("head_id")
+
+            # 演进快照以分支 ID 隔离；主线写入使用固定的 main。
+            branch_ids = {b["name"]: b["id"] for b in branches}
+            branch_ids["main"] = "main"
+            slices = {
+                name: self._world_slices_by_chapter(novel_id, branch_ids[name], numbers)
+                for name, numbers in chapters_by_branch.items() if name in branch_ids
+            }
+            for node in nodes:
+                branch_slices = slices.get(node["branch_name"], {})
+                node["world_slice"] = branch_slices.get(node["anchor_chapter"], {})
         except Exception as e:
             logger.error("[UnifiedCheckpoint] get_checkpoint_graph 失败: %s", e)
 
@@ -390,7 +413,6 @@ class UnifiedCheckpointService:
         Returns:
             branch ID
         """
-        self._ensure_tables()
         branch_id = str(uuid.uuid4())
         try:
             self.db.execute(
@@ -414,7 +436,6 @@ class UnifiedCheckpointService:
         description: Optional[str] = None,
     ) -> str:
         """将一个分支以 merge checkpoint 形式汇入目标分支。"""
-        self._ensure_tables()
         source = self.db.fetch_one(
             "SELECT * FROM novel_branches WHERE id = ? AND novel_id = ?",
             (source_branch_id, novel_id),
@@ -450,7 +471,6 @@ class UnifiedCheckpointService:
         Returns:
             分支列表
         """
-        self._ensure_tables()
         try:
             rows = self.db.fetch_all(
                 "SELECT * FROM novel_branches WHERE novel_id = ? ORDER BY created_at ASC",
@@ -471,7 +491,6 @@ class UnifiedCheckpointService:
         Returns:
             {"stash_id": str, "restored_chapters": int, "deleted_chapters": int}
         """
-        self._ensure_tables()
 
         # 1. stash 当前状态
         stash_id = self.create_checkpoint(
@@ -520,7 +539,6 @@ class UnifiedCheckpointService:
         Returns:
             {"stash_id": str, "restored_chapters": int, "deleted_chapters": int}
         """
-        self._ensure_tables()
 
         stash_id = self.create_checkpoint(
             novel_id=novel_id,
@@ -560,7 +578,6 @@ class UnifiedCheckpointService:
         Returns:
             分支 dict 或 None
         """
-        self._ensure_tables()
         try:
             row = self.db.fetch_one(
                 "SELECT * FROM novel_branches WHERE novel_id = ? AND storyline_id = ?",
@@ -584,7 +601,6 @@ class UnifiedCheckpointService:
             name: 新名称（None 则不更新）
             storyline_id: 绑定的故事线 ID（None 则不更新；空字符串解绑）
         """
-        self._ensure_tables()
         if name is None and storyline_id is None:
             return
         try:
@@ -614,7 +630,6 @@ class UnifiedCheckpointService:
         Args:
             checkpoint_id: checkpoint ID
         """
-        self._ensure_tables()
         try:
             self.db.execute(
                 "UPDATE novel_checkpoints SET is_active = 0 WHERE id = ?",

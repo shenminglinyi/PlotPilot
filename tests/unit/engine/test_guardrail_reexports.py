@@ -23,3 +23,14 @@ def test_application_quality_guardrails_are_runtime_classes():
 def test_application_plot_state_machine_is_runtime_class():
     assert AppPlotStateMachine is RuntimePlotStateMachine
     assert AppPlotStateMachineDirect is RuntimePlotStateMachine
+
+
+def test_legacy_writing_and_checkpoint_imports_share_runtime_classes():
+    from engine.application import writing_orchestrator as legacy
+    from engine.application.checkpoint_manager.manager import CheckpointManager
+    from engine.runtime import writing_orchestrator as runtime
+    from engine.runtime.checkpoint_manager.manager import CheckpointManager as RuntimeManager
+
+    assert legacy.WritingOrchestrator is runtime.WritingOrchestrator
+    assert legacy.ChapterResult is runtime.ChapterResult
+    assert CheckpointManager is RuntimeManager

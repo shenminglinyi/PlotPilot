@@ -13,7 +13,6 @@ import logging
 from typing import Any, Dict
 
 from application.engine.dag.models import (
-    CPMSInjectionPoint,
     NodeCategory,
     NodeMeta,
     NodePort,

@@ -5,9 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import sys
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping, Optional
+
+from concurrent_log_handler import ConcurrentRotatingFileHandler
 
 from infrastructure.runtime.logging_environment import LoggingEnvironmentSettings
 
@@ -217,6 +218,8 @@ def setup_logging(
     root_logger = logging.getLogger()
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
+        if isinstance(handler, ConcurrentRotatingFileHandler):
+            handler.close()
 
     root_logger.setLevel(parsed_level)
 
@@ -317,7 +320,8 @@ def _add_file_handler(
     _validate_log_file(log_file)
     environment = environment or LoggingEnvironmentSettings.from_env()
     try:
-        file_handler = RotatingFileHandler(
+        # API 和守护进程共享同一日志，轮转时必须跨进程互斥。
+        file_handler = ConcurrentRotatingFileHandler(
             log_file,
             maxBytes=environment.max_bytes,
             backupCount=environment.backup_count,
@@ -346,7 +350,7 @@ def _configure_framework_loggers(level: int, use_color: bool) -> None:
     access_handler.setFormatter(AccessLogFormatter(use_color=use_color))
     access_logger.addHandler(access_handler)
     for handler in logging.getLogger().handlers:
-        if isinstance(handler, RotatingFileHandler):
+        if isinstance(handler, ConcurrentRotatingFileHandler):
             access_logger.addHandler(handler)
 
 

@@ -1,6 +1,6 @@
 """Unified response models for API responses."""
 from typing import TypeVar, Generic, Optional, List, Any
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 import math
 
 

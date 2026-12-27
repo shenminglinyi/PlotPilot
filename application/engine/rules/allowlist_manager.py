@@ -8,8 +8,8 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -133,15 +133,15 @@ class AllowlistManager:
 
         lines = [
             "━━━ 场景化豁免白名单 ━━━",
-            f"",
+            "",
             f"当前场景类型：{label}",
-            f"",
-            f"以下模式在本场景中被豁免（可以正常使用）：",
+            "",
+            "以下模式在本场景中被豁免（可以正常使用）：",
             self.get_allowed_patterns_text(scene_type),
-            f"",
-            f"以下模式仍然被禁止：",
+            "",
+            "以下模式仍然被禁止：",
             self.get_forbidden_patterns_text(scene_type),
-            f"",
+            "",
             f"注意：豁免不等于滥用。即使在允许的场景中，也要控制密度——同一模式每1000字最多出现{rule.max_density_per_1000}次。",
         ]
         return "\n".join(lines)

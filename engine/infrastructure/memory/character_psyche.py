@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 
 from engine.core.entities.character import (
     Character, CharacterId, VoiceStyle, Wound, CharacterPatch,

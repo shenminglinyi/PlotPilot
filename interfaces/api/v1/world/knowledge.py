@@ -1,8 +1,7 @@
 """Knowledge API routes"""
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from typing import Optional
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
@@ -17,7 +16,6 @@ from application.world.dtos.knowledge_dto import (
 from domain.knowledge.chapter_summary import ChapterSummary
 from domain.knowledge.story_knowledge import StoryKnowledge
 from interfaces.api.dependencies import get_knowledge_service
-from domain.shared.exceptions import EntityNotFoundError
 
 
 router = APIRouter(prefix="/novels/{novel_id}/knowledge", tags=["knowledge"])

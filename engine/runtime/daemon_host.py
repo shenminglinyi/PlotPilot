@@ -8,21 +8,16 @@ from __future__ import annotations
 import time
 import logging
 import asyncio
-from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from domain.novel.entities.novel import Novel, NovelStage, AutopilotStatus
 from domain.novel.entities.chapter import ChapterStatus
 from domain.novel.value_objects.novel_id import NovelId
-from domain.novel.repositories.novel_repository import NovelRepository
-from domain.ai.services.llm_service import LLMService, GenerationConfig
+from domain.ai.services.llm_service import GenerationConfig
 from application.ai.trace_context import ensure_trace
 from domain.ai.value_objects.prompt import Prompt
-from application.engine.services.context_builder import ContextBuilder
-from application.engine.services.background_task_service import BackgroundTaskService, TaskType
-from application.workflows.auto_novel_generation_workflow import AutoNovelGenerationWorkflow
-from application.engine.services.chapter_aftermath_pipeline import ChapterAftermathPipeline
+from application.engine.services.background_task_service import TaskType
 from application.engine.services.style_constraint_builder import build_style_summary
 from application.ai.llm_output_sanitize import strip_reasoning_artifacts
 from application.ai.prose_fragment_aggregator import aggregate_inline_prose_fragments
@@ -30,7 +25,6 @@ from application.ai.llm_retry_policy import LLM_MAX_TOTAL_ATTEMPTS
 from application.workflows.beat_continuation import format_prior_draft_for_prompt
 from domain.novel.value_objects.chapter_id import ChapterId
 from domain.novel.value_objects.word_count import WordCount
-from domain.novel.value_objects.generation_preferences import GenerationPreferences
 from domain.structure.story_node import StoryNode
 
 logger = logging.getLogger(__name__)
@@ -195,7 +189,6 @@ class DaemonHostMixin:
             return
         # 降级：通过主进程模块
         try:
-            from interfaces.runtime_state import update_shared_novel_state
             # 用特殊 key 写入心跳（非小说级别，而是全局级别）
             from interfaces.runtime_state import _get_shared_state
             state = _get_shared_state()
@@ -378,7 +371,6 @@ class DaemonHostMixin:
         处理枚举/bool/JSON 转换后构建 SQL 并推队列。
         """
         from domain.novel.entities.novel import AutopilotStatus as _APS, NovelStage as _NS
-        from application.engine.services.persistence_queue import PersistenceCommandType
 
         # 枚举转换（与 _patch_novel_ephemeral 一致）
         processed = {}
@@ -1814,7 +1806,7 @@ class DaemonHostMixin:
             from application.ai_invocation.autopilot.intents import AutopilotInvocationIntent
             from application.ai_invocation.autopilot.policy import AutopilotInvocationPolicyResolver
             from application.ai_invocation.contracts import ensure_invocation_contract
-            from application.ai_invocation.dtos import InvocationPolicy, InvocationSessionStatus
+            from application.ai_invocation.dtos import InvocationSessionStatus
             from application.ai_invocation.variable_hub import VariableWrite
             from infrastructure.ai.prompt_keys import AUTOPILOT_STREAM_BEAT
             from infrastructure.persistence.database.connection import get_database
@@ -2068,7 +2060,6 @@ class DaemonHostMixin:
         1. 空内容不能将状态更新为 completed（防止空章节被标记为完成）
         2. 空内容不会覆盖已有内容（防止意外清空）
         """
-        from domain.novel.entities.chapter import Chapter, ChapterStatus
         from domain.novel.value_objects.novel_id import NovelId
         from application.engine.services.persistence_queue import PersistenceCommandType
 

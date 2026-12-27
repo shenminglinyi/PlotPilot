@@ -207,7 +207,7 @@
 
 <script setup lang="ts">
 import { Check as PpCheck, Clipboard as PpClipboard, Close as PpClose, PageEdit as PpPageEdit, People as PpPeople, Settings as PpSettings, Target as PpTarget, Thought as PpThought } from '@/components/icons'
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 
 // 角色数据
 interface Character {

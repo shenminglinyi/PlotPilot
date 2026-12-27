@@ -16,7 +16,7 @@ import asyncio
 import threading
 import queue
 import uuid
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from enum import Enum
 
 from domain.novel.value_objects.novel_id import NovelId

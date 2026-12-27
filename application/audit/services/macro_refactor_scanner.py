@@ -14,7 +14,7 @@
   并在 context_patch 中注入"保持张力"而非"强化人设"。
 """
 import logging
-from typing import List, Optional, Dict, Set
+from typing import List, Optional, Dict
 from domain.novel.repositories.narrative_event_repository import NarrativeEventRepository
 from domain.novel.repositories.character_state_repository import CharacterStateRepository
 from domain.novel.value_objects.character_state import BreakpointType

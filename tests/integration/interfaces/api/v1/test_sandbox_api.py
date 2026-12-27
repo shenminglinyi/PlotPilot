@@ -1,6 +1,5 @@
 from types import SimpleNamespace
 
-import pytest
 from fastapi.testclient import TestClient
 
 from application.workbench.services.sandbox_dialogue_service import SandboxDialogueService
@@ -70,14 +69,8 @@ class FakeLLMService:
         )
 
 
-@pytest.fixture
-def client():
-    test_client = TestClient(app)
-    yield test_client
-    app.dependency_overrides.clear()
-
-
-def test_generate_dialogue_uses_grounded_prompt_and_strips_character_prefix(client):
+def test_generate_dialogue_uses_grounded_prompt_and_strips_character_prefix(monkeypatch):
+    client = TestClient(app)
     fake_llm = FakeLLMService()
     sandbox_service = SandboxDialogueService(
         FakeNarrativeEventRepository(
@@ -98,9 +91,9 @@ def test_generate_dialogue_uses_grounded_prompt_and_strips_character_prefix(clie
         )
     )
 
-    app.dependency_overrides[get_bible_service] = lambda: FakeBibleService()
-    app.dependency_overrides[get_llm_service] = lambda: fake_llm
-    app.dependency_overrides[get_sandbox_dialogue_service] = lambda: sandbox_service
+    monkeypatch.setitem(app.dependency_overrides, get_bible_service, lambda: FakeBibleService())
+    monkeypatch.setitem(app.dependency_overrides, get_llm_service, lambda: fake_llm)
+    monkeypatch.setitem(app.dependency_overrides, get_sandbox_dialogue_service, lambda: sandbox_service)
 
     response = client.post(
         "/api/v1/novels/sandbox/generate-dialogue",
@@ -117,7 +110,7 @@ def test_generate_dialogue_uses_grounded_prompt_and_strips_character_prefix(clie
         "character_name": "沈霁",
     }
     assert fake_llm.prompt is not None
-    assert "历史对白样本" in fake_llm.prompt.user
+    assert "第12章 / 祠堂夜谈：我从不做没把握的事。" in fake_llm.prompt.user
     assert "第15章 / 雨夜巷战：柳月若插手，局势只会更乱。" in fake_llm.prompt.user
     assert "柳月：师徒" in fake_llm.prompt.user
     assert "顾寒" in fake_llm.prompt.user

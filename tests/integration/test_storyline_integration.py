@@ -1,36 +1,30 @@
 import pytest
-import tempfile
-import shutil
-from pathlib import Path
+
 from domain.novel.value_objects.novel_id import NovelId
 from domain.novel.value_objects.storyline_type import StorylineType
 from domain.novel.value_objects.storyline_status import StorylineStatus
 from domain.novel.value_objects.storyline_milestone import StorylineMilestone
 from domain.novel.services.storyline_manager import StorylineManager
-from infrastructure.persistence.repositories.file_storyline_repository import FileStorylineRepository
-from infrastructure.persistence.storage.file_storage import FileStorage
+from infrastructure.persistence.database.connection import DatabaseConnection
+from infrastructure.persistence.database.sqlite_storyline_repository import SqliteStorylineRepository
 
 
 class TestStorylineIntegration:
     """故事线管理系统集成测试"""
 
     @pytest.fixture
-    def temp_dir(self):
-        """创建临时目录"""
-        temp_dir = tempfile.mkdtemp()
-        yield temp_dir
-        shutil.rmtree(temp_dir)
-
-    @pytest.fixture
-    def storyline_manager(self, temp_dir):
-        """创建故事线管理器"""
-        storage = FileStorage(temp_dir)
-        repository = FileStorylineRepository(storage)
-        return StorylineManager(repository)
+    def storyline_manager(self, tmp_path):
+        db = DatabaseConnection(str(tmp_path / "storylines.db"))
+        try:
+            db.execute("INSERT INTO novels (id, title, slug) VALUES ('book', 'Book', 'book')")
+            db.commit()
+            yield StorylineManager(SqliteStorylineRepository(db))
+        finally:
+            db.close_all()
 
     def test_create_and_retrieve_storyline(self, storyline_manager):
         """测试创建和检索故事线"""
-        novel_id = NovelId("novel-123")
+        novel_id = NovelId("book")
 
         # Create storyline
         storyline = storyline_manager.create_storyline(
@@ -53,7 +47,7 @@ class TestStorylineIntegration:
 
     def test_storyline_with_milestones_workflow(self, storyline_manager):
         """测试带有里程碑的故事线完整工作流"""
-        novel_id = NovelId("novel-456")
+        novel_id = NovelId("book")
 
         # Create storyline
         storyline = storyline_manager.create_storyline(
@@ -118,7 +112,7 @@ class TestStorylineIntegration:
 
     def test_multiple_storylines_for_novel(self, storyline_manager):
         """测试一个小说有多条故事线"""
-        novel_id = NovelId("novel-789")
+        novel_id = NovelId("book")
 
         # Create multiple storylines
         romance = storyline_manager.create_storyline(
@@ -145,6 +139,7 @@ class TestStorylineIntegration:
         # Retrieve all storylines for the novel
         storylines = storyline_manager.repository.get_by_novel_id(novel_id)
         assert len(storylines) == 3
+        assert {line.id for line in storylines} == {romance.id, revenge.id, growth.id}
 
         storyline_types = {s.storyline_type for s in storylines}
         assert StorylineType.ROMANCE in storyline_types
@@ -153,7 +148,7 @@ class TestStorylineIntegration:
 
     def test_delete_storyline(self, storyline_manager):
         """测试删除故事线"""
-        novel_id = NovelId("novel-delete")
+        novel_id = NovelId("book")
 
         # Create storyline
         storyline = storyline_manager.create_storyline(
@@ -176,7 +171,7 @@ class TestStorylineIntegration:
 
     def test_complete_milestone_validation(self, storyline_manager):
         """测试完成里程碑的验证"""
-        novel_id = NovelId("novel-validation")
+        novel_id = NovelId("book")
 
         # Create storyline with milestones
         storyline = storyline_manager.create_storyline(

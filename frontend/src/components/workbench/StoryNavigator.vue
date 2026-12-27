@@ -244,7 +244,7 @@
             </n-form-item>
             <n-form-item label="行为禁忌">
               <div class="guards-list">
-                <div v-for="(g, idx) in addForm.behavior_guards" :key="idx" class="guard-row">
+                <div v-for="(_, idx) in addForm.behavior_guards" :key="idx" class="guard-row">
                   <n-input v-model:value="addForm.behavior_guards[idx]" size="small" placeholder="禁止 AI 做的事" />
                   <n-button size="tiny" quaternary @click="addForm.behavior_guards.splice(idx, 1)">×</n-button>
                 </div>

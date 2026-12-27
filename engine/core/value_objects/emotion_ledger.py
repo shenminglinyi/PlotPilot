@@ -19,7 +19,7 @@ EmotionLedger（小说家视角）：
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List
 
 
 @dataclass(frozen=True)

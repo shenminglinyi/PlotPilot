@@ -395,7 +395,7 @@ const saveContent = async (fromAutosave = false) => {
     updateTime.value = new Date().toLocaleString('zh-CN', { hour12: false })
     message.success('已保存')
     // Refresh book stats after successful save
-    statsStore.onChapterSaved(slug, cid)
+    statsStore.onChapterSaved(slug)
   } catch (error) {
     console.error('Failed to save content:', error)
     saveStatus.value = 'unsaved'
@@ -430,7 +430,7 @@ const saveReview = async () => {
     await chapterApi.saveChapterReview(slug, cid, newStatus, reviewMemo.value)
     message.success('审定已保存')
     // Refresh book stats after successful save
-    statsStore.onChapterSaved(slug, cid)
+    statsStore.onChapterSaved(slug)
   } catch (error) {
     console.error('Failed to save review:', error)
     message.error('保存失败，请稍后重试')

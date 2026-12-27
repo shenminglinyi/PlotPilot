@@ -182,9 +182,6 @@ class InMemoryVariableHubRepository:
     def add_definition(self, definition: VariableDefinition) -> None:
         self.definitions[definition.key] = definition
 
-    def set_value(self, value: VariableValue) -> None:
-        self.values[(value.key, value.context_key)] = value
-
     def write_value(self, write: VariableWrite) -> VariableValue:
         existing = self.values.get((write.key, write.context_key))
         version = (existing.version_number + 1) if existing else 1
@@ -282,7 +279,7 @@ class InMemoryVariableHubRepository:
                 )
         return rows
 
-    def set_value(self, value: VariableValue | VariableWrite) -> VariableValue | None:  # type: ignore[override]
+    def set_value(self, value: VariableValue | VariableWrite) -> VariableValue | None:
         if isinstance(value, VariableWrite):
             return self.write_value(value)
         clean_value = sanitize_variable_value(value.key, value.value)

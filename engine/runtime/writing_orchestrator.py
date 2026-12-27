@@ -19,19 +19,19 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 
 from engine.runtime.quality_guardrails.quality_guardrail import (
-    QualityGuardrail, QualityReport, QualityViolationError,
+    QualityGuardrail, QualityReport,
 )
 from engine.runtime.plot_state_machine.state_machine import PlotStateMachine
 from engine.core.entities.story import Story, StoryPhase
 from engine.core.entities.character import Character
-from engine.core.entities.foreshadow import Foreshadow, ForeshadowStatus, ForeshadowBinding
+from engine.core.entities.foreshadow import Foreshadow
 from engine.core.value_objects.character_mask import CharacterMask
 from engine.core.value_objects.checkpoint import Checkpoint, CheckpointId, CheckpointType
 from engine.core.value_objects.emotion_ledger import (
-    EmotionLedger, EmotionalWound, EmotionalBoon, PowerShift, OpenLoop,
+    EmotionLedger,
 )
 
 logger = logging.getLogger(__name__)

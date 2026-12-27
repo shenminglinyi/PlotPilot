@@ -7,7 +7,7 @@ from infrastructure.runtime.data_directory_environment import (
     DataDirectoryEnvironmentSettings,
     LEGACY_PROD_DATA_DIR_ENV,
     PLOTPILOT_PROD_DATA_DIR_ENV,
-    TAURI_APP_IDENTIFIER,
+    TAURI_APP_IDENTIFIER as TAURI_APP_IDENTIFIER,
 )
 
 logger = logging.getLogger(__name__)

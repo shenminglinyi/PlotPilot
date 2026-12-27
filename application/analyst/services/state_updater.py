@@ -475,7 +475,6 @@ class StateUpdater:
         """
         try:
             # 获取 chapter_id（需要查询 story_nodes 表）
-            from domain.novel.value_objects.chapter_id import ChapterId
 
             # 简化实现：直接使用数据库连接查询
             # 实际项目中应该通过 chapter_repository 获取

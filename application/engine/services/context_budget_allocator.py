@@ -14,13 +14,11 @@
 当 Token 预算紧张时，从 T3 → T2 → T1 逐层挤压，T0 绝对保护。
 """
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from application.engine.dtos.scene_director_dto import SceneDirectorInput, coerce_scene_director
 
 from domain.novel.value_objects.novel_id import NovelId
-from domain.novel.value_objects.chapter_id import ChapterId
 from engine.core.entities.story import StoryPhase
 from domain.novel.repositories.foreshadowing_repository import ForeshadowingRepository
 from domain.novel.repositories.chapter_repository import ChapterRepository
@@ -68,6 +66,9 @@ from application.engine.services.context_slot_providers import (
 )
 from application.core.async_bridge import run_coroutine_sync
 from infrastructure.ai.prompt_registry import get_prompt_registry
+
+if TYPE_CHECKING:
+    from application.engine.services.memory_engine import MemoryEngine
 
 logger = logging.getLogger(__name__)
 
@@ -984,7 +985,6 @@ class ContextBudgetAllocator:
             if sorted_subtext:
                 lines.append("\n【伏笔手账本·待兑现疑问】")
                 for entry in sorted_subtext[:5]:  # 最多 5 个
-                    importance = getattr(entry, 'importance', 'medium')
                     suggested = getattr(entry, 'suggested_resolve_chapter', None)
                     
                     status_mark = ""

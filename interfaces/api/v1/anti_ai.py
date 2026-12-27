@@ -14,12 +14,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from application.audit.services.anti_ai_audit import get_anti_ai_auditor, AntiAIAuditReport
+from application.audit.services.anti_ai_audit import get_anti_ai_auditor
 from application.engine.rules.allowlist_manager import get_allowlist_manager, AllowlistRule
 from application.engine.rules.positive_framing_rules import POSITIVE_FRAMING_MAP
 from infrastructure.ai.prompt_registry import get_prompt_registry

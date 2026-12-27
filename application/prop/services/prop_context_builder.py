@@ -66,7 +66,7 @@ class PropContextBuilder:
             state_note = p.display_state()
             lines.append(f"- {p.name}（{holder_note}）: {state_note}")
             if p.lifecycle_state == LifecycleState.DAMAGED:
-                lines.append(f"  ⚠ 已损毁，需描述损毁后的表现")
+                lines.append("  ⚠ 已损毁，需描述损毁后的表现")
         return "\n".join(lines)
 
     def _build_suggestions(self, all_props: List[Prop], chapter: int) -> str:

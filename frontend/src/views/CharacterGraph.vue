@@ -26,7 +26,7 @@
 import { Back, Network } from '@/components/icons'
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NPageHeader, NButton, NSpace, NIcon } from 'naive-ui'
+import { NButton, NSpace, NIcon } from 'naive-ui'
 import {
   Refresh as RefreshOutline,
 } from '@/components/icons'

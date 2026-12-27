@@ -86,7 +86,7 @@ class ChapterGenerationProtocol:
             system_parts.append(context)
 
         if fact_lock:
-            system_parts.append(f"\n━━━ 记忆引擎铁律 ━━━\n" + fact_lock)
+            system_parts.append("\n━━━ 记忆引擎铁律 ━━━\n" + fact_lock)
 
         system_prompt = "\n\n".join(system_parts)
 
@@ -95,7 +95,7 @@ class ChapterGenerationProtocol:
 
         # 构建 user prompt
         user_parts = [
-            f"「本章你要讲的这段故事」\n",
+            "「本章你要讲的这段故事」\n",
             outline,
             "\n━━ 写的时候记住 ━━\n",
             "• 别平均使力。冲突爆发的地方多写两百字也值得，过渡的地方一笔带过就行。",
@@ -151,7 +151,6 @@ class ChapterGenerationProtocol:
         Returns:
             如果需要刷新则返回刷新指令，否则返回 None
         """
-        from application.engine.rules.stream_ac_scanner import StreamScanResult
 
         # 转换为 StreamScanResult
         results = []

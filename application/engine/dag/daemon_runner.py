@@ -17,7 +17,7 @@ from typing import Any, Dict, Optional
 from application.engine.dag.engine import DAGEngine, DAGExecutionError
 from application.engine.dag.event_aggregator import NodeEventAggregator
 from application.engine.dag.ipc_adapter import IPCAdapter
-from application.engine.dag.models import DAGDefinition, DAGRunResult
+from application.engine.dag.models import DAGDefinition
 from application.engine.dag.validator import DAGValidator
 from application.engine.dag.version_manager import DAGVersionManager
 from infrastructure.engine.dag_environment import DAGEnvironmentSettings
@@ -144,7 +144,7 @@ class DAGDaemonRunner:
 
         # 使用 engine 的 run_from_node 语义
         # 实际断点续写由 LangGraph Checkpointer 处理
-        dag_result = await self._engine.run(dag, initial_state, thread_id)
+        await self._engine.run(dag, initial_state, thread_id)
         logger.info(f"DAG 断点续写完成: novel={novel_id}")
 
     async def _build_initial_state(self, novel_id: str) -> Dict[str, Any]:

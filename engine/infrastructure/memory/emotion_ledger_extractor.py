@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 from application.ai.llm_json_extract import parse_llm_json_to_dict
 from domain.ai.services.llm_service import GenerationConfig

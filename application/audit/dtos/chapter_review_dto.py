@@ -1,7 +1,6 @@
 """Chapter Review 数据传输对象"""
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass

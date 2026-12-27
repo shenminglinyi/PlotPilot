@@ -757,7 +757,6 @@ import {
   characterDraftKey,
   createEmptyRelationship,
   formatCharacterDescriptionForSave,
-  formatRelationship,
   mapCharacterToEditable,
   mapGeneratedCharacterToEditable,
   serializeRelationships,
@@ -778,7 +777,6 @@ import {
   updatePlotField,
   validateEditablePlotOutline,
   type PlotOutlineProgressItem,
-  type PlotOutlineProgressState,
   type PlotOutlineStatus,
 } from '@/onboarding/plotOutlineModel'
 import { useAIInvocationStore } from '@/stores/aiInvocationStore'
@@ -791,7 +789,6 @@ import {
 import BibleLocationsGraphPreview from './BibleLocationsGraphPreview.vue'
 import WizardSkeleton from './WizardSkeleton.vue'
 import {
-  clearWizardUiCache,
   isPlotOutlineCacheFresh,
   markWizardCompleted,
   readWizardUiCache,
@@ -997,11 +994,6 @@ const activeField = ref('')
 const arrivedFields = ref<Set<string>>(new Set())
 const sseAbortController = ref<AbortController | null>(null)
 const worldbuildingRawStream = ref('')
-
-const styleConventionDisplay = computed(() => {
-  if (styleText.value) return styleText.value
-  return styleConventionFromBible(bibleData.value)
-})
 
 /** 世界观维度卡片（用于生成完后的折叠面板） */
 const wbDimensionCards = computed(() => {

@@ -15,10 +15,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
 
-from engine.core.entities.story import StoryId, StoryPhase
+from engine.core.entities.story import StoryPhase
 from engine.core.value_objects.checkpoint import (
     Checkpoint, CheckpointId, CheckpointType, RETENTION_POLICY,
 )

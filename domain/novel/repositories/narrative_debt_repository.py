@@ -1,6 +1,6 @@
 """叙事债务仓储抽象接口"""
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import List
 from domain.novel.value_objects.narrative_debt import NarrativeDebt, DebtType
 
 

@@ -374,7 +374,6 @@ class MemoryEngine:
         for beat in state.completed_beats:
             ch = beat.get("chapter", "?")
             summary = beat.get("summary", "")
-            beat_id = beat.get("beat_id", "")
             lines.append(f"   [第{ch}章] {summary}")
         lines.append(
             "\n如果你需要'回顾'这些事件，用角色的回忆/一句话带过，不要重新展开写。"

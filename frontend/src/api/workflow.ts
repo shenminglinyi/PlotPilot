@@ -3,7 +3,6 @@
  */
 import { WIZARD_STEP_TIMEOUT_MS } from '@/constants/wizard'
 import { apiClient, resolveHttpUrl } from './config'
-import type { JobStatusResponse } from '../types/api'
 
 export interface StorylineMilestoneDTO {
   order: number
@@ -834,14 +833,6 @@ export const workflowApi = {
   /** POST /api/v1/novels/{novel_id}/plot-arc（body 含 key_points 等，见后端 CreatePlotArcRequest） */
   createPlotArc: (novelId: string, data: { key_points: PlotPointDTO[] }) =>
     apiClient.post<PlotArcDTO>(`/novels/${novelId}/plot-arc`, data) as unknown as Promise<PlotArcDTO>,
-
-  /** GET /api/v1/jobs/{job_id} — JobStatusIndicator 使用 */
-  getJobStatus: (jobId: string) =>
-    apiClient.get<JobStatusResponse>(`/jobs/${jobId}`) as unknown as Promise<JobStatusResponse>,
-
-  /** POST /api/v1/jobs/{job_id}/cancel — JobStatusIndicator 使用 */
-  cancelJob: (jobId: string) =>
-    apiClient.post<{ ok: boolean }>(`/jobs/${jobId}/cancel`, {}) as unknown as Promise<{ ok: boolean }>,
 
   // ============================================================================
   // 新增：大纲规划、章节审稿、续写大纲

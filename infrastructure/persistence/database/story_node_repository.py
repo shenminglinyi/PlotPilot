@@ -8,8 +8,11 @@ import logging
 from contextlib import closing, contextmanager, nullcontext
 from hashlib import sha256
 from pathlib import Path
-from typing import Callable, List, Optional, Union
+from typing import TYPE_CHECKING, Callable, List, Optional, Union
 from datetime import datetime
+
+if TYPE_CHECKING:
+    from infrastructure.persistence.database.connection import DatabaseConnection
 
 logger = logging.getLogger(__name__)
 

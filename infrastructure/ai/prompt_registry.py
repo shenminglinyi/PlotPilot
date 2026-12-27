@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional
 
 from domain.ai.value_objects.prompt import Prompt
 from infrastructure.ai.prompt_manager import (
@@ -17,7 +17,7 @@ from infrastructure.ai.prompt_manager import (
 from infrastructure.ai.prompt_template_engine import (
     PromptTemplateEngine,
     RenderResult,
-    ValidationResult,
+    ValidationResult as ValidationResult,
     VariableSchema,
     get_template_engine,
 )

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import List, Set
+from typing import List
 
 from application.engine.dag.validator import ValidationResult
 

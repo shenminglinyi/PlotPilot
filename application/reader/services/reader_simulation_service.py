@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict
 
 from application.ai.structured_json_pipeline import (
     parse_and_repair_json,
@@ -24,7 +24,6 @@ from application.ai.structured_json_pipeline import (
 )
 from application.reader.schema import (
     ReaderSimulationLlmPayload,
-    SingleReaderFeedbackPayload,
 )
 from application.ai.trace_context import ensure_trace
 from application.reader.dtos.reader_feedback_dto import (

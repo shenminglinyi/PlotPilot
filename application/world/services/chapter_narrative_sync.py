@@ -1494,8 +1494,6 @@ def _auto_generate_plot_point(
         if prev_tension is None:
             return  # 第一章不生成剧情点
 
-        tension_diff = abs(tension_score - prev_tension)
-
         # 判断是否需要生成剧情点
         should_generate = False
         point_type = PlotPointType.RISING_ACTION

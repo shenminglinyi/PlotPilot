@@ -11,11 +11,10 @@
 - 战斗触发关键词太少
 """
 import logging
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import Dict, List, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from application.engine.theme.theme_agent import ThemeAgent, ThemeSkill
-    from application.engine.services.context_builder import ContextBuilder, Beat
 
 logger = logging.getLogger(__name__)
 

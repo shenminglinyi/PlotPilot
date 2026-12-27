@@ -1,7 +1,6 @@
 """Novel 数据传输对象"""
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
-from datetime import datetime
+from typing import Any, Dict, List, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from domain.novel.entities.novel import Novel

@@ -7,7 +7,7 @@
     config = get_config().themes.wuxia
     agent = GenericThemeAgent(config)
 """
-from typing import Dict, List, Optional
+from typing import Dict, List
 import yaml
 from pathlib import Path
 

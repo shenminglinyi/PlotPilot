@@ -23,6 +23,7 @@ volcengine-python-sdk[ark]>=1.0.0
 
 # ── 工具库 ──
 python-dotenv>=1.0.0
+concurrent-log-handler==0.9.31
 json-repair>=0.30.0
 PyYAML>=6.0.1
 

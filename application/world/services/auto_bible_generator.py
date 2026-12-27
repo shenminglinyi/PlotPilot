@@ -3,7 +3,7 @@ import logging
 import json
 import uuid
 import re
-from typing import Dict, Any, AsyncIterator, List
+from typing import Dict, Any, AsyncIterator
 from datetime import datetime
 from domain.ai.services.llm_service import LLMService, GenerationConfig
 from domain.ai.value_objects.prompt import Prompt
@@ -1133,7 +1133,6 @@ class AutoBibleGenerator:
         target_chapters: int,
     ) -> AsyncIterator[Dict[str, str]]:
         """Stream style convention tokens and return the final text."""
-        from infrastructure.ai.prompt_keys import BIBLE_STYLE_CONVENTION
         from infrastructure.ai.prompt_registry import get_prompt_registry
 
         variables = {

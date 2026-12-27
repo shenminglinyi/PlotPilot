@@ -1,11 +1,8 @@
 """Chapter 数据映射器"""
 import re
 from typing import Dict, Any
-from domain.novel.entities.chapter import Chapter, ChapterStatus
+from domain.novel.entities.chapter import Chapter
 from domain.novel.value_objects.novel_id import NovelId
-from domain.novel.value_objects.chapter_id import ChapterId
-from domain.novel.value_objects.word_count import WordCount
-from domain.novel.value_objects.chapter_content import ChapterContent
 
 
 class ChapterMapper:

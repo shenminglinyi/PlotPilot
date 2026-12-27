@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 from domain.novel.entities.novel import AutopilotStatus, NovelStage
 

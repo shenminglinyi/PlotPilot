@@ -585,7 +585,7 @@ class StateBootstrap:
         必须在 _load_bible / _load_snapshots / _load_chapters 之后调用。
         """
         try:
-            from application.codex.chronicles_service import build_chronicles_rows
+            from application.codex.chronicles_service import build_chronicles_rows, timeline_notes_from_bible
 
             bible = self._shared.get_bible(novel_id) or {}
             snapshots_raw = self._shared.get_snapshots(novel_id) or []
@@ -597,22 +597,7 @@ class StateBootstrap:
                 if c.id and c.number:
                     id_to_number[c.id] = c.number
 
-            # 提取 Bible timeline_notes
-            timeline_notes = bible.get("timeline_notes", []) if isinstance(bible, dict) else []
-
-            # 将 timeline_notes 转为 build_chronicles_rows 所需的元组格式
-            note_tuples = []
-            for n in timeline_notes:
-                if isinstance(n, dict):
-                    note_tuples.append((
-                        n.get("id", ""),
-                        n.get("time_point", "") or n.get("time", ""),
-                        n.get("event", "") or n.get("title", ""),
-                        n.get("description", ""),
-                    ))
-
-            rows = build_chronicles_rows(note_tuples, snapshots_raw, id_to_number)
-
+            rows = build_chronicles_rows(timeline_notes_from_bible(bible), snapshots_raw, id_to_number)
             self._shared.set_chronicles(novel_id, rows)
             return rows
 

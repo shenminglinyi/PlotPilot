@@ -11,7 +11,6 @@
 - 数据安全：队列中的命令在内存中排队，亚秒级落盘
 """
 import asyncio
-import json
 import logging
 import multiprocessing as mp
 import queue
@@ -380,7 +379,7 @@ class PersistenceQueue:
                         ) from e
                 else:
                     raise
-            except Exception as e:
+            except Exception:
                 # 非 DB 锁错误，不重试
                 raise
 
@@ -589,8 +588,6 @@ def register_persistence_handlers() -> None:
     def handle_upsert_chapter(payload: Dict) -> None:
         """处理章节内容更新"""
         try:
-            from domain.novel.value_objects.novel_id import NovelId
-            from domain.novel.entities.chapter import Chapter, ChapterStatus
             from infrastructure.persistence.database.connection import get_database
 
             db = get_database()

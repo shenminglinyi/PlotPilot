@@ -32,11 +32,11 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from domain.ai.services.llm_service import LLMService, GenerationConfig
+from domain.ai.services.llm_service import LLMService
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ from infrastructure.ai.prompt_keys import (
     CHAPTER_BRIDGE_CHECK as _BRIDGE_CHECK_NODE_KEY,
     CHAPTER_BRIDGE_FIX as _BRIDGE_FIX_NODE_KEY,
 )
-from infrastructure.ai.prompt_utils import PromptTemplateUnavailable, render_required_prompt
+from infrastructure.ai.prompt_utils import PromptTemplateUnavailable
 
 @dataclass(frozen=True)
 class ChapterContinuityPolicy:
@@ -548,7 +548,6 @@ class ChapterBridgeService:
         rest = stripped[actual_cut:]
 
         issues_text = "；".join(check_result.issues) if check_result.issues else "首段与前章衔接不紧密"
-        fix_hint = check_result.suggested_fix or "加强首段与前章的情绪/场景/悬念呼应"
 
         bridge_parts = []
         if prev_bridge.suspense_hook:

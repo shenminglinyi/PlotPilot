@@ -19,7 +19,6 @@ from typing import List, Optional, Dict, Any
 
 from engine.core.entities.story import StoryId
 from engine.core.value_objects.emotion_ledger import EmotionLedger
-from engine.core.entities.foreshadow import ForeshadowStatus
 
 
 @dataclass

@@ -31,12 +31,6 @@ const IMPORTANCE_META: Record<string, { label: string; tagType: ChapterElementTa
 export const CHAPTER_ELEMENT_TYPE_OPTIONS: ChapterElementOption[] = Object.entries(ELEMENT_TYPE_META)
   .map(([value, meta]) => ({ value, label: meta.label }))
 
-export const CHAPTER_ELEMENT_RELATION_TYPE_OPTIONS: ChapterElementOption[] = Object.entries(RELATION_TYPE_META)
-  .map(([value, meta]) => ({ value, label: meta.label }))
-
-export const CHAPTER_ELEMENT_IMPORTANCE_OPTIONS: ChapterElementOption[] = Object.entries(IMPORTANCE_META)
-  .map(([value, meta]) => ({ value, label: meta.label }))
-
 export function getChapterElementTypeLabel(type?: string | null): string {
   const key = String(type || '')
   return ELEMENT_TYPE_META[key]?.label ?? key

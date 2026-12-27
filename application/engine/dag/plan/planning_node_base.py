@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Dict
 
 from application.engine.dag.models import NodeResult, NodeStatus
 from application.engine.dag.plan.schema import ChapterExecutionPlan

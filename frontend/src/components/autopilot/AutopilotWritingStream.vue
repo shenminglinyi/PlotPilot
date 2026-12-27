@@ -116,7 +116,6 @@ const lastContentLength = ref(0)
 
 // 打字机效果
 const displayedText = ref('')
-const pendingText = ref('')
 let typewriterTimer: ReturnType<typeof setInterval> | null = null
 
 const isStreaming = computed(

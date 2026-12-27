@@ -1,5 +1,5 @@
 """向量检索门面，隔离异步调用"""
-from typing import List, Optional
+from typing import List
 
 from application.core.async_bridge import run_coroutine_sync
 from domain.ai.services.vector_store import VectorStore

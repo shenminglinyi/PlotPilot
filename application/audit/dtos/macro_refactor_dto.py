@@ -1,5 +1,5 @@
 """Macro Refactor DTOs"""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import List, Optional, Dict, Any
 from domain.novel.value_objects.character_state import BreakpointType
 

@@ -266,7 +266,7 @@ class PromptTemplateEngine:
 
         if use_jinja2:
             try:
-                from jinja2 import BaseLoader, StrictUndefined, Undefined
+                from jinja2 import BaseLoader, Undefined
                 from jinja2.sandbox import ImmutableSandboxedEnvironment
                 # 使用宽容的 Undefined：未定义变量不抛异常，保留原始文本
                 class SafeUndefined(Undefined):

@@ -6,20 +6,29 @@ from __future__ import annotations
 
 import logging
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from application.ai_invocation.autopilot.intents import AutopilotInvocationIntent
 from application.ai_invocation.autopilot.materializers import ChapterContextMaterializer
 from application.ai_invocation.autopilot.orchestrator import AutopilotInvocationOrchestrator
 from application.ai_invocation.autopilot.policy import AutopilotInvocationPolicyResolver
-from application.ai_invocation.autopilot.publisher import AutopilotSessionPublisher
 from domain.ai.services.llm_service import GenerationConfig
 from domain.novel.entities.novel import Novel, NovelStage, AutopilotStatus
 from domain.novel.entities.chapter import ChapterStatus
 from domain.novel.value_objects.novel_id import NovelId
-from domain.structure.story_node import StoryNode
 
 logger = logging.getLogger(__name__)
+
+_SENTENCE_ENDINGS = tuple("。！？…）】》\"'』」”’")
+
+
+def _interrupted_draft(content: str) -> str:
+    """停写时只去掉末尾的半句。若截断会丢掉六成以上正文，保留原稿。"""
+    text = content.strip()
+    if text.endswith(_SENTENCE_ENDINGS):
+        return text
+    last = max(text.rfind(mark) for mark in "。！？…")
+    return text[:last + 1] if last > len(text) * 0.4 else text
 
 
 def _get_autopilot_orchestrator(host: Any) -> AutopilotInvocationOrchestrator:
@@ -757,22 +766,7 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
                 logger.info(f"[{novel.novel_id}] 用户已停止，中断本章（节拍 {i + 1}/{len(beats)} 前）")
                 # 保存已完成的内容和节拍索引
                 if accumulated_content.strip():
-                    # 流式被中断时，最后一个节拍可能在句子中间被截断。
-                    # 截断到最近的句子边界，避免残篇以半句结尾落盘。
-                    safe_content = accumulated_content.strip()
-                    if not re.search(r'[。！？…）】》""\'』」]$', safe_content):
-                        last_ender = max(
-                            safe_content.rfind('。'),
-                            safe_content.rfind('！'),
-                            safe_content.rfind('？'),
-                            safe_content.rfind('…'),
-                        )
-                        if last_ender > len(safe_content) * 0.4:
-                            safe_content = safe_content[:last_ender + 1]
-                            logger.info(
-                                f"[{novel.novel_id}] 🔪 中断截断：{len(accumulated_content.strip())} "
-                                f"→ {len(safe_content)} 字（截至句尾）"
-                            )
+                    safe_content = _interrupted_draft(accumulated_content)
                     await write_content(safe_content, "draft")
                     novel.current_beat_index = i  # 记录当前节拍索引，下次从断点继续
                     host._flush_novel(novel)
@@ -1059,9 +1053,7 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
     beats_completion_ratio = beats_completed_count / max(total_beats_count, 1)
 
     # 检测内容是否完整（以句号等结束符结尾）
-    import re
-    ending_pattern = r'[。！？…）】》"\'』」]$'
-    content_complete = bool(re.search(ending_pattern, chapter_content.strip()))
+    content_complete = chapter_content.rstrip().endswith(_SENTENCE_ENDINGS)
 
     # 主阈值：72% 以下视为「明显未写满」；88% 视为「字数达标」
     min_word_threshold = int(target_word_count * 0.72)
@@ -1089,9 +1081,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
                 f"(字数 {actual_word_count}，约 {int(actual_word_count / target_word_count * 100)}%)"
             )
             should_complete = True
-            completion_reason = (
-                f"节拍完成+内容完整 (字数 {int(actual_word_count / target_word_count * 100)}%)"
-            )
         elif all_beats_exhausted_no_progress and actual_word_count > 0:
             # 节拍已全部耗尽，本轮无法产出新内容。
             # 优先策略：清除现有 draft 内容，重置节拍索引，下一轮从第 0 拍重新生成。
@@ -1123,9 +1112,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
                     f"({actual_word_count}/{target_word_count})，强制放行以打破死循环"
                 )
                 should_complete = True
-                completion_reason = (
-                    f"重写{MAX_REWRITE}次后强制放行 ({int(actual_word_count / target_word_count * 100)}%)"
-                )
         else:
             logger.warning(
                 f"[{novel.novel_id}] 第 {chapter_num} 章字数不足：{actual_word_count} 字 "
@@ -1137,7 +1123,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
             return
     else:
         should_complete = False
-        completion_reason = ""
 
     if not should_complete:
         # 字数达标：无节拍或节拍全部有产出才可放行（避免只写了前几拍就停）
@@ -1151,11 +1136,9 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
                 )
             else:
                 should_complete = True
-                completion_reason = f"字数达标 ({int(actual_word_count / target_word_count * 100)}%)"
         elif total_beats_count == 0 and content_complete and actual_word_count >= min_word_threshold:
             # 降级：无节拍拆分时仅看字数与句末完整
             should_complete = True
-            completion_reason = f"单段生成+内容完整 ({int(actual_word_count / target_word_count * 100)}%)"
         elif (
             has_high_energy_beat
             and content_complete
@@ -1164,7 +1147,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
         ):
             # 高能章：仍须写满全部节拍，且不低于 72%
             should_complete = True
-            completion_reason = f"高能节拍+全拍完成+内容完整 ({int(actual_word_count / target_word_count * 100)}%)"
             logger.info(
                 f"[{novel.novel_id}] 高能豁免放行：爽点章全拍完成，{actual_word_count} 字"
             )
@@ -1175,7 +1157,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
             and beats_completion_ratio >= 1.0
         ):
             should_complete = True
-            completion_reason = f"悬念收尾+全拍完成 ({int(actual_word_count / target_word_count * 100)}%)"
             logger.info(
                 f"[{novel.novel_id}] 悬念章全拍完成放行，{actual_word_count} 字"
             )
@@ -1185,7 +1166,6 @@ async def run_legacy_writing(host: Any, novel: Novel, *, session=None) -> None:
             and actual_word_count >= min_word_threshold
         ):
             should_complete = True
-            completion_reason = f"节拍完成+内容完整 ({int(actual_word_count / target_word_count * 100)}%)"
             logger.info(
                 f"[{novel.novel_id}] 弹性放行：所有节拍已有产出，{actual_word_count} 字"
             )

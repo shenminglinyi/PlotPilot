@@ -134,7 +134,6 @@ async def build_workbench_context_bundle(
     SQLite WAL 模式下，跨进程写操作会持有锁，同步读取会被阻塞。
     """
     import asyncio
-    from concurrent.futures import ThreadPoolExecutor
 
     # 使用共享线程池（与 SSE 相同）
     loop = asyncio.get_running_loop()
@@ -173,16 +172,7 @@ async def build_workbench_context_bundle(
             logger.warning("workbench-context: novel_snapshots unreadable: %s", e)
             snapshots_raw = []
 
-        raw_rows = build_chronicles_rows(notes_tuples, snapshots_raw, id_to_number)
-        chronicle_rows: List[Dict[str, Any]] = []
-        for r in raw_rows:
-            chronicle_rows.append(
-                {
-                    "chapter_index": r["chapter_index"],
-                    "story_events": list(r["story_events"]),
-                    "snapshots": list(r["snapshots"]),
-                }
-            )
+        chronicle_rows = build_chronicles_rows(notes_tuples, snapshots_raw, id_to_number)
 
         # —— 故事线 · 弧光 ——
         storylines = storyline_manager.repository.get_by_novel_id(NovelId(novel_id))

@@ -2,10 +2,9 @@
 
 整合所有子项目组件，实现完整的章节生成流程。
 """
-import asyncio
 import logging
 import re
-from typing import Tuple, Dict, Any, AsyncIterator, Optional, List, Callable, Awaitable
+from typing import TYPE_CHECKING, Tuple, Dict, Any, AsyncIterator, Optional, List
 from application.engine.services.context_builder import ContextBuilder
 from application.analyst.services.state_extractor import StateExtractor
 from application.analyst.services.state_updater import StateUpdater
@@ -31,6 +30,11 @@ from application.workflows.beat_continuation import format_prior_draft_for_promp
 from application.workflows.prose_discipline import build_prose_discipline_block
 
 from application.core.chapter_target_limits import clamp_chapter_target_words
+
+if TYPE_CHECKING:
+    from application.analyst.services.voice_fingerprint_service import VoiceFingerprintService
+    from application.audit.services.cliche_scanner import ClicheHit, ClicheScanner
+    from application.engine.services.memory_engine import MemoryEngine
 
 logger = logging.getLogger(__name__)
 
@@ -620,10 +624,10 @@ class AutoNovelGenerationWorkflow:
         if not outline or not outline.strip():
             raise ValueError("outline cannot be empty")
 
-        logger.info(f"========================================")
+        logger.info("========================================")
         logger.info(f"开始生成章节: 小说={novel_id}, 章节={chapter_number}")
         logger.info(f"大纲: {outline[:100]}...")
-        logger.info(f"========================================")
+        logger.info("========================================")
 
         # ★ V6: 缓存当前 novel_id/chapter_number 供 _build_prompt 中 MemoryEngine 使用
         self._current_novel_id = novel_id
@@ -642,7 +646,6 @@ class AutoNovelGenerationWorkflow:
         logger.info(f"上下文已构建: {len(context)} 字符, 约 {context_tokens} tokens")
 
         logger.info("阶段 3: 生成 - 两阶段（剧本 → 正文）")
-        config = GenerationConfig()
         target_words = self._resolve_target_chapter_words(novel_id)
 
         # 阶段 3a: 生成六模块导演剧本
@@ -676,12 +679,12 @@ class AutoNovelGenerationWorkflow:
             logger.info(f"俗套扫描: 检测到 {len(style_warnings)} 个俗套句式")
 
         # Phase 5: Review - 返回结果
-        logger.info(f"阶段 5: 完成 - 章节生成完成")
+        logger.info("阶段 5: 完成 - 章节生成完成")
         token_count = context_tokens
         logger.info(f"总计: {len(content)} 字符, {token_count} tokens")
-        logger.info(f"========================================")
+        logger.info("========================================")
         logger.info(f"章节生成完成: 小说={novel_id}, 章节={chapter_number}")
-        logger.info(f"========================================")
+        logger.info("========================================")
 
         return GenerationResult(
             content=content,
@@ -729,9 +732,9 @@ class AutoNovelGenerationWorkflow:
             if not outline or not outline.strip():
                 raise ValueError("outline cannot be empty")
 
-            logger.info(f"========================================")
+            logger.info("========================================")
             logger.info(f"开始流式生成章节: 小说={novel_id}, 章节={chapter_number}")
-            logger.info(f"========================================")
+            logger.info("========================================")
 
             yield {"type": "phase", "phase": "planning"}
             yield {"type": "phase", "phase": "context"}
@@ -747,7 +750,6 @@ class AutoNovelGenerationWorkflow:
             context_tokens = bundle["context_tokens"]
             logger.info(f"上下文已构建: {len(context)} 字符, 约 {context_tokens} tokens")
 
-            config = GenerationConfig()
             chunk_count = 0
             target_words = self._resolve_target_chapter_words(novel_id)
 
@@ -834,11 +836,11 @@ class AutoNovelGenerationWorkflow:
             token_count = context_tokens
             output_tokens = int(len(content) / 1.5)  # 预估输出 token
             total_tokens = token_count + output_tokens
-            logger.info(f"========================================")
+            logger.info("========================================")
             logger.info(f"流式章节生成完成: 小说={novel_id}, 章节={chapter_number}")
             logger.info(f"  输出: {len(content)} 字符, 约 {output_tokens} tokens")
             logger.info(f"  总计: 约 {total_tokens} tokens (上下文 {token_count} + 输出 {output_tokens})")
-            logger.info(f"========================================")
+            logger.info("========================================")
 
             yield {
                 "type": "done",
@@ -985,7 +987,6 @@ class AutoNovelGenerationWorkflow:
         prev_actual_tension = None
         try:
             from interfaces.api.dependencies import get_chapter_repository
-            from domain.novel.value_objects.novel_id import NovelId as NId
             chapter_repo = get_chapter_repository()
             db = chapter_repo.db if hasattr(chapter_repo, 'db') else None
             if db is not None and chapter_number > 1:

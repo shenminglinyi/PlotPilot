@@ -5,7 +5,6 @@ from typing import Any, Dict, List
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 
 from ..responses import ErrorResponse
 

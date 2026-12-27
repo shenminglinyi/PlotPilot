@@ -58,17 +58,15 @@ from interfaces.daemon_manager import AutopilotDaemonManager
 from interfaces.runtime import BackendLifecycle, get_backend_lifecycle_settings
 from interfaces.runtime_state import (
     _get_shared_state,
-    get_shared_novel_state,
+    get_shared_novel_state as get_shared_novel_state,
     shutdown_shared_state,
-    update_shared_novel_state,
+    update_shared_novel_state as update_shared_novel_state,
 )
 
 APP_RELEASE_VERSION = settings.release_version
 BACKEND_BUILD_ID = settings.build_id
 STARTUP_TIME = time.time()
 
-log_level = parse_log_level(settings.log_level)
-log_file = settings.log_file
 log_startup_banner(
     logger,
     title="PlotPilot service is starting",

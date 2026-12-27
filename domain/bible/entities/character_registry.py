@@ -1,6 +1,5 @@
 from typing import Dict, List, Optional
 from collections import defaultdict
-import re
 
 from domain.shared.base_entity import BaseEntity
 from domain.bible.entities.character import Character

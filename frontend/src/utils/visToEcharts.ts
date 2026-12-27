@@ -2,7 +2,7 @@
  * vis-network to ECharts Graph Converter
  *
  * Converts vis-network data structures to ECharts Graph format.
- * Used for migrating existing components (Cast.vue, CastGraphCompact.vue, KnowledgeTripleGraph.vue)
+ * Used for migrating existing components
  * from vis-network to ECharts.
  */
 

@@ -45,9 +45,6 @@ export const useDAGStore = defineStore('dag', () => {
   const isLoading = ref(false)
   const error = ref<string | null>(null)
 
-  // ─── 视图切换（AutopilotDashboard 使用） ───
-  const viewMode = ref<'card' | 'dag'>('card')
-
   // ─── 计算属性：Vue Flow 节点数据 ───
   const vueFlowNodes = computed(() => {
     if (!dagDefinition.value) return []
@@ -282,28 +279,6 @@ export const useDAGStore = defineStore('dag', () => {
     selectedNodeId.value = nodeId
   }
 
-  function switchView(mode: 'card' | 'dag') {
-    viewMode.value = mode
-  }
-
-  /** 更新节点运行参数（NodeEditorDrawer 使用，DAG 本身不提供编辑 UI） */
-  async function updateNodeConfig(novelId: string, nodeId: string, config: Record<string, unknown>) {
-    try {
-      // ★ 暂时直接更新内存中的 DAG 定义（不走数据库）
-      const node = dagDefinition.value?.nodes.find(n => n.id === nodeId)
-      if (node && dagDefinition.value) {
-        // 合并配置
-        if (config.temperature !== undefined) node.config.temperature = config.temperature as number
-        if (config.max_tokens !== undefined) node.config.max_tokens = config.max_tokens as number | null
-        if (config.timeout_seconds !== undefined) node.config.timeout_seconds = config.timeout_seconds as number
-        if (config.max_retries !== undefined) node.config.max_retries = config.max_retries as number
-        if (config.model_override !== undefined) node.config.model_override = config.model_override as string | null
-      }
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : '更新节点配置失败'
-    }
-  }
-
   function resetNodeStates() {
     nodeStates.value.clear()
     edgeFlows.value.clear()
@@ -332,7 +307,6 @@ export const useDAGStore = defineStore('dag', () => {
     selectedNodeId,
     isLoading,
     error,
-    viewMode,
 
     // Computed
     vueFlowNodes,
@@ -344,10 +318,8 @@ export const useDAGStore = defineStore('dag', () => {
     loadDAG,
     loadNodeTypeRegistry,
     toggleNode,
-    updateNodeConfig,
     handleSSEEvent,
     selectNode,
-    switchView,
     resetNodeStates,
     loadNodePromptLive,
   }
