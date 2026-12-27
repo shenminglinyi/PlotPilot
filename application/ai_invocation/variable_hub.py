@@ -538,9 +538,16 @@ class VariableResolver:
             if not self._is_snapshot_value_present(snapshot_value):
                 continue
             definition = self._repository.get_definition(binding.variable_key) if binding and binding.variable_key else None
+            # Older packages bind the fully qualified setup key directly. Retain
+            # variable_key for provenance while exposing the same short name as the template.
+            snapshot_alias = alias
+            if binding and alias == binding.variable_key and alias in VARIABLE_KEY_ALIASES:
+                short = alias.rsplit(".", 1)[-1]
+                if short not in binding_by_alias and aliases.get(short) == value:
+                    snapshot_alias = short
             snapshot_items.append(
                 self._snapshot_item(
-                    alias,
+                    snapshot_alias,
                     snapshot_value,
                     binding,
                     "variable_hub",
@@ -683,6 +690,8 @@ class VariableResolver:
             for item in snapshot_items
             if str(item.get("variable_key") or item.get("key") or "")
         }
+        for key in tuple(seen_keys):
+            seen_keys.update(VARIABLE_KEY_ALIASES.get(key, ()))
         try:
             current_values = self._repository.list_current_values(context_key)  # type: ignore[attr-defined]
         except Exception:
