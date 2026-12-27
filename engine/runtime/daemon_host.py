@@ -1436,21 +1436,20 @@ class DaemonHostMixin:
         return current_content, current_result
 
 
-    def _legacy_auditing_tasks_and_voice(
+    async def _legacy_auditing_tasks_and_voice(
         self,
         novel: Novel,
         chapter_num: int,
         content: str,
         chapter_id: ChapterId,
     ) -> Dict[str, Any]:
-        """无统一管线时：VOICE + extract_bundle（单次 LLM 叙事/三元组/伏笔）入队 + 同步文风（可能与队列内 VOICE 重复）。"""
-        for task_type in [TaskType.VOICE_ANALYSIS, TaskType.EXTRACT_BUNDLE]:
-            self.background_task_service.submit_task(
-                task_type=task_type,
-                novel_id=novel.novel_id,
-                chapter_id=chapter_id,
-                payload={"content": content, "chapter_number": chapter_num},
-            )
+        """降级路径只入队一次叙事同步，文风在此处直接评分。"""
+        await self.background_task_service.submit_task(
+            task_type=TaskType.EXTRACT_BUNDLE,
+            novel_id=novel.novel_id,
+            chapter_id=chapter_id,
+            payload={"content": content, "chapter_number": chapter_num},
+        )
         if self.voice_drift_service and content:
             try:
                 return self.voice_drift_service.score_chapter(

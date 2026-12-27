@@ -185,7 +185,7 @@ async def test_last_chapter_audit_publishes_review_and_skips_post_stop_generatio
     host.aftermath_pipeline = None
     host._score_voice_only = AsyncMock(return_value={})
     host._apply_voice_rewrite_loop = AsyncMock(return_value=(content, {}))
-    host._legacy_auditing_tasks_and_voice = Mock(return_value={})
+    host._legacy_auditing_tasks_and_voice = AsyncMock(return_value={})
     host._run_anti_ai_audit = AsyncMock(return_value=None)
     host._publish_audit_event = Mock()
     host._extract_chapter_bridge = AsyncMock()

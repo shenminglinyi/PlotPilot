@@ -71,3 +71,39 @@ background_tasks:
         assert all(not worker.is_alive() for worker in service._workers)
     finally:
         reload_config()
+
+
+async def test_queue_waits_for_capacity_and_drains_on_shutdown(monkeypatch):
+    import asyncio
+    import threading
+    from application.engine.services import background_task_service as tasks
+
+    monkeypatch.setattr(tasks, "get_background_task_settings",
+                        lambda: BackgroundTaskSettings(worker_count=1, queue_max_size=1))
+    started, resume = threading.Event(), threading.Event()
+    seen = []
+
+    async def execute(self, task):
+        seen.append(task.payload)
+        started.set()
+        resume.wait(timeout=3)
+
+    monkeypatch.setattr(BackgroundTaskService, "_execute_task_async", execute)
+    service = BackgroundTaskService()
+
+    async def submit(i):
+        await service.submit_task(tasks.TaskType.EXTRACT_BUNDLE, "book", "chapter", i)
+
+    try:
+        await submit(1)
+        assert await asyncio.to_thread(started.wait, 2)
+        await submit(2)
+        third = asyncio.create_task(submit(3))
+        await asyncio.sleep(0)
+        assert not third.done()
+        resume.set()
+        await asyncio.wait_for(third, 2)
+    finally:
+        resume.set()
+        service.shutdown()
+    assert seen == [1, 2, 3]

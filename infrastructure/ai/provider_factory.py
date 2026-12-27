@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
+import threading
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import AsyncIterator, Optional
@@ -99,7 +100,18 @@ class DynamicLLMService(LLMService):
 
     def __init__(self, factory: Optional[LLMProviderFactory] = None):
         self.factory = factory or LLMProviderFactory()
-        self._providers: dict[str, _ProviderEntry] = {}
+        # API 和后台工作线程各自持有事件循环，异步 HTTP 连接不能跨线程借用。
+        self._local = threading.local()
+
+    @property
+    def _providers(self) -> dict[str, _ProviderEntry]:
+        if not hasattr(self._local, "providers"):
+            self._local.providers = {}
+        return self._local.providers
+
+    async def close_worker_clients(self) -> None:
+        """工作线程退出前，在其原事件循环上清理本线程的连接池。"""
+        await self.aclose()
 
     @asynccontextmanager
     async def _acquire_provider(self, config: GenerationConfig) -> AsyncIterator[LLMService]:

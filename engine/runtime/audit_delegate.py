@@ -403,11 +403,11 @@ async def run_chapter_audit(host: Any, novel: Novel) -> None:
             )
         except Exception as e:
             logger.warning(f"[{novel.novel_id}] 章后管线失败（降级旧逻辑）：{e}")
-            drift_result = host._legacy_auditing_tasks_and_voice(
+            drift_result = await host._legacy_auditing_tasks_and_voice(
                 novel, chapter_num, content, chapter_id
-        )
+            )
     else:
-        drift_result = host._legacy_auditing_tasks_and_voice(
+        drift_result = await host._legacy_auditing_tasks_and_voice(
             novel, chapter_num, content, chapter_id
         )
 

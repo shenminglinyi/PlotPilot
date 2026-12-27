@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import wraps
 from uuid import uuid4
 from weakref import WeakValueDictionary
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Any, Dict, List, Optional, Tuple
@@ -306,19 +306,6 @@ class _LightChapter:
         self.status = status or ChapterStatus.DRAFT
         self.word_count = WordCount(0)
         self.content = None
-
-
-async def _is_client_disconnected() -> bool:
-    """检测 SSE 客户端是否已断开连接。
-
-    通过短暂让出事件循环控制权，让 uvicorn 检测底层 socket 状态。
-    如果客户端已断开，后续 yield 会触发 CancelledError 或 ConnectionReset。
-    """
-    try:
-        await asyncio.sleep(0)
-    except asyncio.CancelledError:
-        return True
-    return False
 
 
 def _stage_name_zh(stage: str) -> str:
@@ -1645,6 +1632,7 @@ async def reset_circuit_breaker(novel_id: str):
 @router.get("/{novel_id}/log-stream", include_in_schema=False)
 async def autopilot_log_stream(
     novel_id: str,
+    request: Request,
     after_seq: int = Query(0, ge=0, description="仅推送 seq 大于该值的守护进程日志行；重连时传入上次最后一条 seq"),
 ):
     """
@@ -1706,7 +1694,7 @@ async def autopilot_log_stream(
                     break
 
                 # 客户端断开检测
-                if await _is_client_disconnected():
+                if await request.is_disconnected():
                     logger.debug("SSE log stream client disconnected: novel=%s", novel_id)
                     break
 
@@ -2081,7 +2069,7 @@ async def autopilot_log_stream(
 
 
 @router.get("/{novel_id}/chapter-stream")
-async def autopilot_chapter_stream(novel_id: str):
+async def autopilot_chapter_stream(novel_id: str, request: Request):
     """SSE 实时推送正在写作的章节内容（优化版 v2）
 
     推送事件类型：
@@ -2133,7 +2121,7 @@ async def autopilot_chapter_stream(novel_id: str):
                     break
 
                 # 客户端断开检测
-                if await _is_client_disconnected():
+                if await request.is_disconnected():
                     logger.debug("SSE chapter stream client disconnected: novel=%s", novel_id)
                     break
                 # 🔥 加超时保护：DB 被锁时 2 秒超时，避免线程池被阻塞线程耗尽
@@ -2330,7 +2318,7 @@ async def autopilot_chapter_stream(novel_id: str):
 
 
 @router.get("/{novel_id}/events")
-async def autopilot_events(novel_id: str):
+async def autopilot_events(novel_id: str, request: Request):
     """SSE 实时状态推送（每 3 秒，带 2 秒 DB 查询超时保护）。"""
     novel_repo = get_novel_repository()
     chapter_repo = get_chapter_repository()
@@ -2345,7 +2333,7 @@ async def autopilot_events(novel_id: str):
                 if (loop.time() - start_time) > runtime_settings.sse_max_lifetime_seconds:
                     logger.info("SSE events stream reached max lifetime, closing: novel=%s", novel_id)
                     break
-                if await _is_client_disconnected():
+                if await request.is_disconnected():
                     break
 
                 # 🔥 防御性编程：SSE tick 也加 2 秒超时，防止 DB 锁阻塞线程池

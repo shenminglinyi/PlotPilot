@@ -150,3 +150,22 @@ async def test_upsert_behavior(vector_store):
     assert len(results) == 1
     assert results[0]["id"] == "vec1"
     assert results[0]["payload"]["text"] == "更新文本"
+
+
+async def test_rewrites_never_hide_live_vectors_or_retain_empty_indexes(vector_store, temp_dir):
+    await vector_store.create_collection("book", 2)
+    await vector_store.insert("book", "a", [0, 0], {})
+    await vector_store.insert("book", "b", [1, 1], {})
+    await vector_store.insert("book", "a", [3, 3], {})
+    # The deleted a is closer than either live item.
+    assert [x["id"] for x in await vector_store.search("book", [0, 0], 1)] == ["b"]
+    for revision in range(120):
+        await vector_store.insert("book", "a", [2, 2], {"revision": revision})
+        assert vector_store.collections["book"]["index"].ntotal <= 4
+    reopened = ChromaDBVectorStore(temp_dir)
+    assert (await reopened.search("book", [2, 2], 1))[0]["payload"]["revision"] == 119
+    for key in ("a", "b"):
+        await reopened.delete("book", key)
+    assert reopened.collections["book"]["index"].ntotal == 0
+    assert await reopened.compact_all() == 0
+    assert ChromaDBVectorStore(temp_dir).collections["book"]["index"].ntotal == 0

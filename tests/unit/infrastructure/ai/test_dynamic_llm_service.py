@@ -177,3 +177,22 @@ async def test_cache_invalidates_when_credentials_or_options_change(update):
             assert not old.closed
     assert old.closed
     await service.aclose()
+
+
+async def test_worker_owns_and_closes_only_its_connections():
+    import asyncio
+    factory = _FakeFactory([_profile("one", model="demo")])
+    factory.create_from_profile = lambda profile: _FakeProvider(profile.id)
+    service = DynamicLLMService(factory)
+
+    async def run_worker():
+        async with service._acquire_provider(GenerationConfig()) as client:
+            pass
+        await service.close_worker_clients()
+        return client
+
+    async with service._acquire_provider(GenerationConfig()) as main:
+        other = await asyncio.to_thread(lambda: asyncio.run(run_worker()))
+        assert other is not main and other.closed and not main.closed
+    await service.aclose()
+    assert main.closed

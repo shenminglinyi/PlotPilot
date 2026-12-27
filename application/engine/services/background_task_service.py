@@ -97,20 +97,19 @@ class BackgroundTaskService:
             self._workers.append(w)
         logger.info("BackgroundTaskService started with %d worker threads", self._settings.worker_count)
 
-    def submit_task(self, task_type, novel_id, chapter_id, payload):
-        """提交后台任务（非阻塞）"""
-        try:
-            task = BackgroundTask(
-                task_id=str(uuid.uuid4()),
-                task_type=task_type,
-                novel_id=novel_id,
-                chapter_id=chapter_id,
-                payload=payload
-            )
-            self._queue.put_nowait(task)
-            logger.debug(f"[BG] 任务已入队：{task_type.value}")
-        except queue.Full:
-            logger.warning(f"[BG] 后台任务队列已满，丢弃任务：{task_type.value}")
+    async def submit_task(self, task_type, novel_id, chapter_id, payload):
+        """队列饱和时向生产者施加背压，不阻塞事件循环或静默丢弃章末同步。"""
+        task = BackgroundTask(
+            task_id=str(uuid.uuid4()), task_type=task_type,
+            novel_id=novel_id, chapter_id=chapter_id, payload=payload,
+        )
+        while not self._stopping.is_set():
+            try:
+                self._queue.put_nowait(task)
+                return
+            except queue.Full:
+                await asyncio.sleep(0.1)
+        raise RuntimeError("后台任务服务已停止")
 
     def shutdown(self) -> None:
         """Signal worker threads to stop and wait briefly for their loops to exit."""
@@ -130,20 +129,29 @@ class BackgroundTaskService:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:
-            while not self._stopping.is_set():
+            while True:
                 try:
                     task = self._queue.get(timeout=self._settings.queue_get_timeout_seconds)
+                except queue.Empty:
+                    if self._stopping.is_set():
+                        break
+                    continue
+                try:
                     if task is None:
-                        self._queue.task_done()
                         break
                     loop.run_until_complete(self._execute_with_retry_async(task))
+                except Exception:
+                    logger.exception("[BG] Worker loop error")
+                finally:
                     self._queue.task_done()
-                except queue.Empty:
-                    continue
-                except Exception as e:
-                    logger.error(f"[BG] Worker loop error: {e}", exc_info=True)
         finally:
-            loop.close()
+            try:
+                close = getattr(self.llm_service, "close_worker_clients", None)
+                if close:
+                    loop.run_until_complete(close())
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            finally:
+                loop.close()
 
     async def _execute_with_retry_async(self, task, max_retries=None):
         """执行任务（带异步重试，不阻塞工作线程）"""

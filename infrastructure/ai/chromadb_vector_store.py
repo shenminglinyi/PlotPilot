@@ -215,9 +215,7 @@ class ChromaDBVectorStore(VectorStore):
                 await self.create_collection(collection, actual_dim)
                 coll = self.collections[collection]
 
-            # 如果 ID 已存在，先删除旧的
-            if id in coll["metadata"]:
-                await self.delete(collection, id)
+            # 追加成功后再替换映射。更新时不用先落盘一次删除中间态。
 
             # 添加到 FAISS 索引
             coll["index"].add(vec_array)
@@ -228,7 +226,7 @@ class ChromaDBVectorStore(VectorStore):
                 "idx": idx,
                 "payload": payload
             }
-
+            self._maybe_compact(collection)
             self._save_collection(collection)
         except Exception as e:
             raise Exception(f"Failed to insert vector: {str(e)}")
@@ -249,14 +247,21 @@ class ChromaDBVectorStore(VectorStore):
                 return []
 
             query_array = _as_vector_matrix(query_vector)
-            distances, indices = coll["index"].search(query_array, min(limit, coll["index"].ntotal))
-
-            # 构建 ID 到索引的反向映射
-            idx_to_id = {v["idx"]: k for k, v in coll["metadata"].items()}
+            # 已被替换的向量仍可能排在有效近邻之前，不能让它们占用返回名额。
+            live = len(coll["metadata"])
+            if limit <= 0 or not live:
+                return []
+            size = coll["index"].ntotal
+            k = min(limit, size)
+            idx_to_id = {v["idx"]: key for key, v in coll["metadata"].items()}
+            distances, indices = coll["index"].search(query_array, k)
+            if k < size and sum(int(i) in idx_to_id for i in indices[0]) < min(live, limit):
+                # 最坏情况下，所有失效向量都排在目标之前。最多再扫描一次。
+                distances, indices = coll["index"].search(query_array, min(size, limit + size - live))
 
             # 转换为统一格式
             output = []
-            for i, (dist, idx) in enumerate(zip(distances[0], indices[0])):
+            for dist, idx in zip(distances[0], indices[0]):
                 if idx == -1:  # FAISS 返回 -1 表示无效结果
                     continue
 
@@ -270,6 +275,8 @@ class ChromaDBVectorStore(VectorStore):
                         "payload": coll["metadata"][vec_id]["payload"]
                     })
 
+                    if len(output) == limit:
+                        break
             return output
         except Exception as e:
             raise Exception(f"Failed to search vectors: {str(e)}")
@@ -291,10 +298,8 @@ class ChromaDBVectorStore(VectorStore):
             coll = self.collections[collection]
             if id in coll["metadata"]:
                 del coll["metadata"][id]
-                self._save_collection(collection)
-
-                # 碎片整理：当 metadata 条目数 < 索引向量数的 50% 时触发重建
                 self._maybe_compact(collection)
+                self._save_collection(collection)
         except Exception as e:
             raise Exception(f"Failed to delete vector: {str(e)}")
 
@@ -347,7 +352,7 @@ class ChromaDBVectorStore(VectorStore):
         except Exception as e:
             raise Exception(f"Failed to delete collection: {str(e)}")
 
-    def _maybe_compact(self, collection: str) -> None:
+    def _maybe_compact(self, collection: str) -> bool:
         """碎片整理：当 metadata 条目数远小于 FAISS 索引向量数时，重建索引。
 
         delete() 只从 metadata 移除记录，FAISS 索引体积只增不减。
@@ -357,7 +362,7 @@ class ChromaDBVectorStore(VectorStore):
         index_backend = _get_vector_index_backend()
 
         if collection not in self.collections:
-            return
+            return False
 
         coll = self.collections[collection]
         metadata_count = len(coll["metadata"])
@@ -365,7 +370,7 @@ class ChromaDBVectorStore(VectorStore):
 
         # 碎片率阈值：索引向量数 > metadata 条目数的 2 倍
         if index_count == 0 or metadata_count >= index_count * 0.5:
-            return
+            return False
 
         _vector_renumber_log.info(
             "FAISS 碎片整理开始: collection=%s index_vectors=%d metadata_entries=%d",
@@ -375,8 +380,6 @@ class ChromaDBVectorStore(VectorStore):
         try:
             # 收集所有存活向量的 ID 和索引
             alive_entries = [(vid, entry) for vid, entry in coll["metadata"].items()]
-            if not alive_entries:
-                return
 
             # 提取存活向量
             dimension = coll["index"].d
@@ -395,24 +398,23 @@ class ChromaDBVectorStore(VectorStore):
 
             coll["index"] = new_index
             coll["metadata"] = new_metadata
-            self._save_collection(collection)
 
             _vector_renumber_log.info(
                 "FAISS 碎片整理完成: collection=%s old=%d new=%d",
                 collection, index_count, new_index.ntotal,
             )
+            return True
         except Exception as e:
             _vector_renumber_log.warning("FAISS 碎片整理失败（不影响功能）: collection=%s err=%s", collection, e)
+            return False
 
     async def compact_all(self) -> int:
         """对所有集合执行碎片整理。返回整理的集合数。"""
         count = 0
         for collection in list(self.collections.keys()):
-            try:
-                self._maybe_compact(collection)
+            if self._maybe_compact(collection):
+                self._save_collection(collection)
                 count += 1
-            except Exception:
-                pass
         return count
 
     async def list_collections(self) -> List[str]:
