@@ -148,3 +148,28 @@ async def test_bible_legacy_locations_stream_still_emits_incremental_location(mo
     assert '"type": "location"' in body
     assert '"name": "旧港城"' in body
     assert '"phase": "locations_done"' in body
+
+
+@pytest.mark.asyncio
+async def test_streaming_locations_keep_out_of_order_parents(monkeypatch):
+    from application.world.services.auto_bible_generator import AutoBibleGenerator
+    from interfaces.api import dependencies
+
+    novel = SimpleNamespace(id="n", title="book", premise="city", target_chapters=5)
+    monkeypatch.setattr(dependencies, "get_novel_service", lambda: SimpleNamespace(get_novel=lambda _: novel))
+    monkeypatch.setattr(bible, "_BIBLE_SETUP_NODE_BY_STAGE", {})
+    generator = _FakeBibleGenerator()
+    saved = []
+
+    async def locations(*_):
+        for i, (key, parent) in enumerate([("room", "house"), ("city", None), ("house", "city")]):
+            yield {"type": "location", "index": i, "content": {
+                "id": key, "name": key, "description": key, "parent_id": parent,
+            }}
+
+    generator._stream_generate_locations = locations
+    generator._prepare_locations_for_save = AutoBibleGenerator._prepare_locations_for_save.__get__(generator)
+    generator.bible_service.add_location = lambda **kw: saved.append((kw["location_id"], kw["parent_id"]))
+    chunks = [s async for s in bible._sse_bible_generator("n", "locations", generator, _FakeKnowledgeGenerator())]
+    assert saved == [("city", None), ("house", "city"), ("room", "house")]
+    assert any("locations_done" in chunk for chunk in chunks)

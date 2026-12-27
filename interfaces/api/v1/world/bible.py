@@ -946,27 +946,16 @@ async def _sse_bible_generator(
                         "index": idx,
                         "content": loc_data,
                     })
-                    # 即时落库
-                    prepared = bible_generator._prepare_locations_for_save(novel_id, [loc_data])
-                    for pd in prepared:
-                        try:
-                            bible_generator.bible_service.add_location(
-                                novel_id=novel_id,
-                                location_id=pd["location_id"],
-                                name=pd["name"],
-                                description=pd["description"],
-                                location_type=pd["location_type"],
-                                connections=pd.get("connections", []),
-                                parent_id=pd.get("parent_id"),
-                            )
-                            location_ids.append((pd["location_id"], pd))
-                        except Exception:
-                            pass
                 elif item["type"] == "chunk":
                     yield _sse_fmt("data", {
                         "type": "location_chunk",
                         "chunk": item["text"],
                     })
+
+            # Keep streaming previews, but resolve all parent IDs together.
+            for location in bible_generator._prepare_locations_for_save(novel_id, locs_payload):
+                bible_generator.bible_service.add_location(novel_id=novel_id, **location)
+                location_ids.append((location["location_id"], location))
 
             # 生成地点关系三元组
             if bible_generator.triple_repository and location_ids:
