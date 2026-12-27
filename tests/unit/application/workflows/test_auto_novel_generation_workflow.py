@@ -739,3 +739,31 @@ class TestStyleIntegration:
         assert len(done_event["style_warnings"]) == 1
         assert done_event["style_warnings"][0]["pattern"] == "熊熊系列"
         assert done_event["style_warnings"][0]["text"] == "熊熊烈火"
+
+
+@pytest.mark.asyncio
+async def test_rewrite_keeps_both_neighbours_and_guidance_in_both_stages(workflow):
+    from types import SimpleNamespace
+
+    from unittest.mock import Mock
+    repo = workflow.context_builder.chapter_repository = Mock()
+    repo.get_by_novel_and_number.side_effect = lambda book, n: SimpleNamespace(
+        content={9: "丢弃前缀" + "甲"*700 + "落锁", 11: "门已开" + "乙"*700 + "丢弃后缀"}[n]
+    )
+    workflow.context_builder.estimate_tokens.return_value = 500
+    prompts = []
+
+    async def capture(prompt, config):
+        prompts.append(prompt.user)
+        yield "正文"
+
+    workflow.llm_service.stream_generate = capture
+    events = [item async for item in workflow.generate_chapter_stream(
+        "novel-1", 10, "回家", regeneration_guidance="保留钥匙", script_prompt_template="剧本",
+        prose_prompt_template="正文",
+    )]
+    assert events[-1]["type"] == "done", events[-1]
+    assert len(prompts) == 2
+    for prompt in prompts:
+        assert "落锁" in prompt and "门已开" in prompt and "保留钥匙" in prompt
+        assert "丢弃" not in prompt

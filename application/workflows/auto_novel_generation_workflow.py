@@ -35,6 +35,13 @@ from application.core.chapter_target_limits import clamp_chapter_target_words
 logger = logging.getLogger(__name__)
 
 
+def _with_revision_instructions(prompt: Prompt, instructions: tuple[str, ...]) -> Prompt:
+    missing = [part for part in instructions if part and part not in prompt.user]
+    if not missing:
+        return prompt
+    return Prompt(system=prompt.system, user="\n\n".join([prompt.user, *missing]))
+
+
 def _beats_for_sse(beats: List[Any]) -> List[Dict[str, Any]]:
     """指挥器微观节拍 → SSE / done 载荷（与前端 StreamGeneratedBeat 对齐）。"""
     out: List[Dict[str, Any]] = []
@@ -394,7 +401,11 @@ class AutoNovelGenerationWorkflow:
                 gate_lines.append(f"- REQUIRED: {item}")
             if len(gate_lines) > 1:
                 context = "\n".join(gate_lines) + "\n\n" + context
+        revision_context = self._revision_context(novel_id, chapter_number)
         context_tokens = payload["token_usage"]["total"]
+        if revision_context:
+            context += "\n\n" + revision_context
+            context_tokens += self.context_builder.estimate_tokens(revision_context)
         style_summary = self._get_style_summary(novel_id)
         voice_anchors = ""
         try:
@@ -406,6 +417,7 @@ class AutoNovelGenerationWorkflow:
             "plot_tension": plot_tension,
             "context": context,
             "context_tokens": context_tokens,
+            "revision_context": revision_context,
             "style_summary": style_summary,
             "voice_anchors": voice_anchors,
             "evolution_gate": evolution_gate_report,
@@ -414,6 +426,25 @@ class AutoNovelGenerationWorkflow:
                 and any(v.get("level") == "blocking" for v in evolution_gate_report.get("violations", []))
             ),
         }
+
+    def _revision_context(self, novel_id: str, chapter_number: int) -> str:
+        """Read only immediate neighbours. Treat manuscript excerpts as quoted material."""
+        repo = getattr(self.context_builder, "chapter_repository", None)
+        if repo is None:
+            return ""
+        book = NovelId(novel_id)
+        following = repo.get_by_novel_and_number(book, chapter_number + 1)
+        opening = getattr(following, "content", None)
+        if not isinstance(opening, str) or not opening.strip():
+            return ""
+        previous = repo.get_by_novel_and_number(book, chapter_number - 1) if chapter_number > 1 else None
+        ending = getattr(previous, "content", "")
+        lines = ["【相邻章节原文，仅作衔接参考】"]
+        if isinstance(ending, str) and ending.strip():
+            lines.append(f"前章结尾：{ending.rstrip()[-600:]}")
+        lines.append(f"后章开头：{opening.lstrip()[:600]}")
+        lines.append("本章须承接前章，并在结尾为后章的人物、地点、时间和行动建立前提。不要提前写出后章事件或照抄相邻段落。")
+        return "\n".join(lines)
 
     def _resolve_target_chapter_words(self, novel_id: str) -> int:
         """每章目标字数：与作品设置 target_words_per_chapter 一致（工作流 / API 单章生成）。"""
@@ -619,6 +650,7 @@ class AutoNovelGenerationWorkflow:
             script=script,
             outline=outline,
             target_words=target_words,
+            context=bundle.get("revision_context", ""),
         )
         content = self._finalize_chapter_body_text(novel_id, raw_prose)
         logger.info(f"两阶段生成完成: 剧本 {len(script)} 字符, 正文 {len(content)} 字符")
@@ -721,6 +753,11 @@ class AutoNovelGenerationWorkflow:
                     logger.warning("无法创建档案 Provider %s，回退系统默认: %s", profile_id, exc)
 
             prompt_vars = prompt_variables or {}
+            guidance = (regeneration_guidance or "").strip()
+            revision = (
+                bundle.get("revision_context", ""),
+                "【作者本次改稿要求】\n" + guidance if guidance else "",
+            )
 
             # 两阶段流式生成：剧本 → 正文
             yield {"type": "phase", "phase": "script"}
@@ -736,6 +773,7 @@ class AutoNovelGenerationWorkflow:
                 style_summary=bundle["style_summary"],
                 llm_service=llm_service,
                 custom_template=script_prompt_template,
+                revision=revision,
                 custom_variables=prompt_vars,
             ):
                 script_parts.append(piece)
@@ -756,6 +794,7 @@ class AutoNovelGenerationWorkflow:
                 context=context,
                 llm_service=llm_service,
                 custom_template=prose_prompt_template,
+                revision=revision,
                 custom_variables=prompt_vars,
             ):
                 prose_parts.append(piece)
@@ -1406,6 +1445,7 @@ class AutoNovelGenerationWorkflow:
             },
         ).prompt
         config = GenerationConfig()
+        prompt = _with_revision_instructions(prompt, (context,))
         logger.info("  → 根据剧本生成正文 (node_key=%s)", _PROSE_FROM_SCRIPT_NODE_KEY)
         result = await self.llm_service.generate(prompt, config)
         prose = (result.content or "").strip()
@@ -1423,6 +1463,7 @@ class AutoNovelGenerationWorkflow:
         llm_service: Optional[LLMService] = None,
         custom_template: Optional[str] = None,
         custom_variables: Optional[Dict[str, Any]] = None,
+        revision: tuple[str, ...] = (),
     ) -> AsyncIterator[str]:
         """流式版本：生成六模块剧本，逐 token 产出。"""
         service = llm_service or self.llm_service
@@ -1438,7 +1479,7 @@ class AutoNovelGenerationWorkflow:
             if custom_variables:
                 vars_map.update(custom_variables)
             rendered = _render_template(custom_template, vars_map)
-            prompt = Prompt(system="", user=rendered)
+            prompt = Prompt(system="遵循作者提供的创作模板。", user=rendered)
             logger.info("  → 流式生成六模块剧本 (自定义模板)")
         else:
             prompt = get_prompt_gateway().render(
@@ -1454,6 +1495,7 @@ class AutoNovelGenerationWorkflow:
             ).prompt
             logger.info("  → 流式生成六模块剧本 (node_key=%s)", _SCRIPT_GEN_NODE_KEY)
         config = GenerationConfig()
+        prompt = _with_revision_instructions(prompt, revision)
         async for piece in service.stream_generate(prompt, config):
             yield piece
 
@@ -1466,6 +1508,7 @@ class AutoNovelGenerationWorkflow:
         llm_service: Optional[LLMService] = None,
         custom_template: Optional[str] = None,
         custom_variables: Optional[Dict[str, Any]] = None,
+        revision: tuple[str, ...] = (),
     ) -> AsyncIterator[str]:
         """流式版本：根据剧本生成正文，逐 token 产出。"""
         service = llm_service or self.llm_service
@@ -1479,7 +1522,7 @@ class AutoNovelGenerationWorkflow:
             if custom_variables:
                 vars_map.update(custom_variables)
             rendered = _render_template(custom_template, vars_map)
-            prompt = Prompt(system="", user=rendered)
+            prompt = Prompt(system="遵循作者提供的创作模板。", user=rendered)
             logger.info("  → 流式生成正文 (自定义模板)")
         else:
             prompt = get_prompt_gateway().render(
@@ -1493,6 +1536,7 @@ class AutoNovelGenerationWorkflow:
             ).prompt
             logger.info("  → 流式生成正文 (node_key=%s)", _PROSE_FROM_SCRIPT_NODE_KEY)
         config = GenerationConfig()
+        prompt = _with_revision_instructions(prompt, revision)
         async for piece in service.stream_generate(prompt, config):
             yield piece
 
