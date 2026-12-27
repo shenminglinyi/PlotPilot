@@ -222,3 +222,29 @@ def test_legacy_profile_is_recognized_and_roundtrips_atomically(tmp_path, monkey
         assert service.get_config() == config
     finally:
         db.close()
+
+
+def test_token_edit_preserves_key_only_for_same_endpoint(tmp_path, monkeypatch):
+    from infrastructure.persistence.database.connection import DatabaseConnection
+
+    db = DatabaseConnection(str(tmp_path / "profiles.db"))
+    service = LLMControlService()
+    monkeypatch.setattr(service, "_db", lambda: db)
+    profile = LLMProfile(id="p", name="model", api_key="one", model="test", base_url="https://example.test/v1")
+    cfg = LLMControlConfig(profiles=[profile], active_profile_id="p")
+    try:
+        service.save_config(cfg)
+        profile.api_key = ""
+        profile.max_tokens = 2048
+        service.save_config(cfg)
+        active = service.get_config().profiles[0]
+        assert (active.max_tokens, active.api_key) == (2048, "one")
+        profile.base_url = "https://another.test/v1"
+        assert not service.save_config(cfg).profiles[0].api_key
+        profile.api_key = "second"
+        assert service.save_config(cfg).profiles[0].api_key == "second"
+        profile.clear_api_key = True
+        assert not service.save_config(cfg).profiles[0].api_key
+        assert not service.get_config().profiles[0].api_key
+    finally:
+        db.close()

@@ -23,6 +23,7 @@ export interface LLMProfile {
   protocol: LLMProtocol
   base_url: string
   api_key: string
+  clear_api_key?: boolean
   model: string
   temperature: number
   max_tokens: number

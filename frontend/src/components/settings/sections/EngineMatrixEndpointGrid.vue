@@ -16,10 +16,15 @@
       <small v-if="preset?.tags.includes('plan') || preset?.key === 'doubao-ark'">{{ preset.description }}</small>
     </label>
     <label class="wide">
-      <span>API Key</span>
-      <n-input v-model:value="profile.api_key" type="password" show-password-on="click"
+      <span class="model-label">API Key
+        <n-button text size="tiny" :disabled="busy" @click.prevent="profile.api_key = ''; profile.clear_api_key = true">
+          清除已存密钥
+        </n-button>
+      </span>
+      <n-input v-model:value="profile.api_key" @update:value="profile.clear_api_key = false" type="password" show-password-on="click"
         :input-props="{ autocomplete: 'new-password' }" :disabled="busy"
         :placeholder="task ? '同一协议和地址可留空，沿用主力密钥' : '填写当前服务商的密钥'" />
+      <small v-if="profile.clear_api_key">保存后将清除本档案的密钥。</small>
     </label>
     <div class="wide">
       <div class="model-label">
@@ -126,6 +131,7 @@ function clearCredentials() {
     message.info('网关已更换，请重新填写密钥和鉴权参数。可撤销更改。')
   }
   draft.api_key = ''
+  draft.clear_api_key = true
   draft.json.extra_headers = '{}'
   draft.json.extra_query = '{}'
 }

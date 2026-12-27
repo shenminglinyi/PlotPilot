@@ -58,6 +58,7 @@ class LLMProfile(BaseModel):
     protocol: LLMProtocol = 'openai'
     base_url: str = ''
     api_key: str = ''
+    clear_api_key: bool = Field(default=False, exclude=True)
     model: str = ''
     temperature: float = 0.7
     max_tokens: int = DEFAULT_PROFILE_MAX_TOKENS
@@ -354,6 +355,21 @@ class LLMControlService:
 
         # 设置需要写后立即可读。一次事务内替换所有档案，失败时保留原配置。
         with sqlite_writes_bypass_queue(), db.transaction() as conn:
+            # A blank field from a partial editor is not a request to revoke a key.
+            # Retain it only for the very same profile, protocol and resolved endpoint.
+            stored = {row["id"]: row for row in conn.execute(
+                "SELECT id, protocol, base_url, preset_key, api_key FROM llm_profiles"
+            )}
+            for profile in sanitized.profiles:
+                old = stored.get(profile.id)
+                if profile.clear_api_key:
+                    profile.api_key = ""
+                    profile.clear_api_key = False
+                elif old and not profile.api_key and old["protocol"] == profile.protocol:
+                    previous = LLMProfile(id=profile.id, name=profile.name, protocol=old["protocol"],
+                                          base_url=old["base_url"] or "", preset_key=old["preset_key"] or "")
+                    if self.resolve_profile(previous).base_url == self.resolve_profile(profile).base_url:
+                        profile.api_key = old["api_key"] or ""
             conn.execute("DELETE FROM llm_profiles")
             for key, value in (
                 ('active_profile_id', sanitized.active_profile_id or ''),
