@@ -1,10 +1,11 @@
 """Anthropic LLM 提供商实现"""
+import inspect
 import json
 import logging
 from typing import Any, AsyncIterator
 
 import httpx
-from anthropic import Anthropic, AsyncAnthropic
+from anthropic import Anthropic, AsyncAnthropic, DefaultHttpxClient, DefaultAsyncHttpxClient
 
 from infrastructure.ai.url_utils import uses_minimax_bearer
 from domain.ai.services.llm_service import GenerationConfig, GenerationResult
@@ -16,6 +17,16 @@ from .base import BaseProvider
 from .model_resolution import require_resolved_model_id
 
 logger = logging.getLogger(__name__)
+
+
+def _sdk_options(method, payload: dict[str, Any]) -> dict[str, Any]:
+    """SDK 1.x 从方法签名移除了 temperature，兼容网关仍从 JSON 读取它。"""
+    params = inspect.signature(method).parameters
+    if "temperature" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return payload
+    options = payload.copy()
+    options["extra_body"] = {"temperature": options.pop("temperature"), **options.get("extra_body", {})}
+    return options
 
 
 def _json_response_instruction(response_format: dict[str, Any]) -> str:
@@ -115,10 +126,12 @@ class AnthropicProvider(BaseProvider):
         if base:
             official_client_kw["base_url"] = base
 
-        # SDK 内置 httpx 默认 trust_env=True，会走系统 HTTP(S)_PROXY，本机代理 TLS 常导致 ConnectError。
-        _sdk_timeout = build_httpx_timeout(settings.http_timeout_settings)
-        self._http_client_sync = httpx.Client(timeout=_sdk_timeout, trust_env=False, verify=gateway_ssl_context())
-        self._http_client_async = httpx.AsyncClient(timeout=_sdk_timeout, trust_env=False, verify=gateway_ssl_context())
+        # SDK 0.x 和 1.x 使用不同 HTTP 库。让 SDK 构造对应的连接池和超时对象。
+        limits = settings.http_timeout_settings
+        timeout = (limits.connect_timeout, limits.read_timeout, limits.write_timeout, limits.pool_timeout)
+        client_options = dict(timeout=timeout, trust_env=False, verify=gateway_ssl_context())
+        self._http_client_sync = DefaultHttpxClient(**client_options)
+        self._http_client_async = DefaultAsyncHttpxClient(**client_options)
         self.client = Anthropic(**official_client_kw, http_client=self._http_client_sync)
         self.async_client = AsyncAnthropic(**official_client_kw, http_client=self._http_client_async)
         # The SDK reads both credentials from the environment independently.
@@ -157,7 +170,8 @@ class AnthropicProvider(BaseProvider):
         try:
             _, create_kwargs = self._build_message_request(prompt, config)
             # 使用 async_client 避免阻塞 asyncio 事件循环
-            response = await self.async_client.messages.create(**create_kwargs)
+            create = self.async_client.messages.create
+            response = await create(**_sdk_options(create, create_kwargs))
 
             # 防御性检查：验证 content 列表非空
             if not response.content:
@@ -283,7 +297,8 @@ class AnthropicProvider(BaseProvider):
         """通过官方 SDK 流式读取，网关断开 raw SSE 时作为回退。"""
         model_id, payload = self._build_message_request(prompt, config, stream=False)
         logger.info("[Stream] Falling back to SDK stream for model=%s", model_id)
-        async with self.async_client.messages.stream(**payload) as stream:
+        open_stream = self.async_client.messages.stream
+        async with open_stream(**_sdk_options(open_stream, payload)) as stream:
             async for text in stream.text_stream:
                 if text:
                     yield text

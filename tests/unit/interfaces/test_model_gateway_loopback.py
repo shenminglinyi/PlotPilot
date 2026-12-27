@@ -89,3 +89,21 @@ def test_embedding_save_read_and_probe(gateway, tmp_path, monkeypatch):
                    for path, _, body in seen)
     finally:
         db.close_all()
+
+
+async def test_anthropic_sdk_messages_and_fallback_stream(gateway):
+    base, seen = gateway
+    provider = AnthropicProvider(Settings(api_key="dummy", default_model="demo", base_url=base,
+                                          extra_body={"top_p": 0.8}))
+    prompt, config = Prompt(system="系统", user="测试"), GenerationConfig(temperature=0.3)
+    try:
+        assert (await provider.generate(prompt, config)).content == "正文"
+        assert "".join([s async for s in provider._stream_via_sdk(prompt, config)]) == "正文"
+        assert "".join([s async for s in provider.stream_generate(prompt, config)]) == "正文"
+    finally:
+        await provider.aclose()
+    assert provider._http_client_sync.is_closed and provider._http_client_async.is_closed
+    assert len(seen) == 3
+    for path, _, body in seen:
+        assert path == "/v1/messages"
+        assert body["temperature"] == 0.3 and body["top_p"] == 0.8
