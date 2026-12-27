@@ -38,6 +38,10 @@ class EmbeddingConfigModel(BaseModel):
             "model_path": self.model_path,
         }
 
+    def to_api_dict(self) -> Dict[str, Any]:
+        """Expose the same persisted fields for both reads and writes."""
+        return self.model_dump(exclude={"id"})
+
     @classmethod
     def from_row(cls, row: Dict[str, Any]) -> "EmbeddingConfigModel":
         return cls(
@@ -170,11 +174,7 @@ class EmbeddingConfigService:
 
     def to_api_dict(self) -> Dict[str, Any]:
         """返回 API 友好的字典格式。"""
-        cfg = self.get_config()
-        result = cfg.to_dict()
-        result["created_at"] = cfg.created_at
-        result["updated_at"] = cfg.updated_at
-        return result
+        return self.get_config().to_api_dict()
 
 
 # ── 单例 ──────────────────────────────────────────────
