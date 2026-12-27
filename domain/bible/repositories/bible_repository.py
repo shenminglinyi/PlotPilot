@@ -7,6 +7,10 @@ from domain.novel.value_objects.novel_id import NovelId
 class BibleRepository(ABC):
     """Bible 仓储接口"""
 
+    def set_author_style(self, novel_id: NovelId, content: str) -> None:
+        """Update only the author's contract, leaving other aggregate data intact."""
+        raise NotImplementedError
+
     @abstractmethod
     def save(self, bible: Bible) -> None:
         """保存 Bible"""

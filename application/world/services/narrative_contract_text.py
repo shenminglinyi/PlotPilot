@@ -3,6 +3,7 @@
 供 ContextBudgetAllocator、DAG ctx_blueprint 等复用，避免各处重复拼接。"""
 from __future__ import annotations
 
+from domain.bible.entities.style_note import effective_style_notes
 from typing import Dict, List, Optional
 
 from domain.bible.entities.bible import Bible
@@ -108,7 +109,7 @@ def format_style_notes_for_prompt(bible: Optional[Bible]) -> str:
         return ""
 
     lines: List[str] = ["【文风与叙述公约】"]
-    for sn in notes:
+    for sn in effective_style_notes(notes):
         cat = (getattr(sn, "category", None) or "").strip()
         content = (getattr(sn, "content", None) or "").strip()
         if not content:

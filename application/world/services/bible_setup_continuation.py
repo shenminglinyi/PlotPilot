@@ -173,8 +173,13 @@ def bible_worldbuilding_handler(context: ContinuationContext) -> Mapping[str, An
             daily_life=normalized.get("daily_life"),
         )
     bible = bible_service.ensure_bible_for_novel(novel_id)
+    from domain.bible.entities.style_note import AUTHOR_STYLE
+
     style_notes = bible.style_notes
-    if style:
+    author_style = next((note.content for note in style_notes if note.category == AUTHOR_STYLE), None)
+    if author_style:
+        result["style"] = author_style
+    elif style:
         style_notes = [
             StyleNoteDTO(
                 id=f"{novel_id}-style-1",

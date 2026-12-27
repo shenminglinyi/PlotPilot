@@ -1965,29 +1965,8 @@ async function saveWorldbuildingEdits(): Promise<boolean> {
     }
     await worldbuildingApi.updateWorldbuilding(props.novelId, wbData as any)
 
-    // 保存文风公约。世界观主数据已写入 Worldbuilding V2；Bible.world_settings
-    // 只保留用户/系统补充的零散规则，不再承载五维世界观。
-    const existing = await bibleApi.getBible(props.novelId)
-    if (styleText.value) {
-      await bibleApi.updateBible(props.novelId, {
-        characters: existing.characters || [],
-        world_settings: existing.world_settings || [],
-        locations: existing.locations || [],
-        timeline_notes: existing.timeline_notes || [],
-        style_notes: [{
-          id: `${props.novelId}-style-1`,
-          category: '文风公约',
-          content: styleText.value,
-        }],
-      })
-    } else {
-      await bibleApi.updateBible(props.novelId, {
-        characters: existing.characters || [],
-        world_settings: existing.world_settings || [],
-        locations: existing.locations || [],
-        timeline_notes: existing.timeline_notes || [],
-        style_notes: existing.style_notes || [],
-      })
+    if (styleText.value.trim()) {
+      await bibleApi.setAuthorStyle(props.novelId, styleText.value.trim())
     }
     return true
   } catch (e) {

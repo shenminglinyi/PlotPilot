@@ -224,6 +224,9 @@ export const bibleApi = {
    * Bulk update entire bible
    * PUT /api/v1/bible/novels/{novelId}/bible
    */
+  setAuthorStyle: (novelId: string, content: string) =>
+    apiClient.put<{ content: string }>('/bible/novels/' + encodeURIComponent(novelId) + '/bible/author-style', { content }),
+
   updateBible: (
     novelId: string,
     data: {

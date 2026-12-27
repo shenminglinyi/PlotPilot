@@ -1,4 +1,5 @@
 """Bible 数据传输对象"""
+from domain.bible.entities.style_note import effective_style_notes
 from dataclasses import dataclass, field
 from typing import List, Optional, Any, TYPE_CHECKING, Dict
 
@@ -222,7 +223,7 @@ class BibleDTO:
             style_notes=[StyleNoteDTO.from_domain(n) for n in bible.style_notes],
             style="\n\n".join(
                 str(getattr(note, "content", "") or "").strip()
-                for note in bible.style_notes
+                for note in effective_style_notes(bible.style_notes)
                 if str(getattr(note, "content", "") or "").strip()
             ),
         )

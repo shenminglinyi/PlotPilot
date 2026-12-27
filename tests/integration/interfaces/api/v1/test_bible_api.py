@@ -228,3 +228,22 @@ def test_character_append_preserves_existing_relationships_and_runtime_state(tes
         service.add_character(book, f"extra-{i}", f"路人{i}", "配角")
     assert _test_db.fetch_all("SELECT id FROM unified_character_relationships WHERE character_id='first'") == [original]
     assert _test_db.fetch_one("SELECT last_updated_chapter FROM unified_characters WHERE id='first'")["last_updated_chapter"] == 9
+
+
+def test_author_style_keeps_character_state_and_takes_priority_in_prompt(test_bible):
+    from application.world.services.narrative_contract_text import format_style_notes_for_prompt
+    from domain.novel.value_objects.novel_id import NovelId
+
+    book = "test-novel-bible"
+    url = f"/api/v1/bible/novels/{book}/bible"
+    service = get_test_bible_service()
+    service.add_character(book, "c1", "甲", "主角", relationships=["乙"])
+    service.add_style_note(book, "generated", "文风公约", "生成的风格")
+    for text in ["修仙故事，避免升级打脸", "第一人称，克制留白"]:
+        assert client.put(url + "/author-style", json={"content": text}).status_code == 200
+    assert client.get(url).json()["style"] == text
+    bible = service.bible_repository.get_by_novel_id(NovelId(book))
+    assert len(bible.style_notes) == 2
+    assert bible.characters[0].relationships
+    prompt = format_style_notes_for_prompt(bible)
+    assert text in prompt and "生成的风格" not in prompt

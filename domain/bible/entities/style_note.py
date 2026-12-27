@@ -17,3 +17,12 @@ class StyleNote:
             raise ValueError("StyleNote category cannot be empty")
         if not self.content or not self.content.strip():
             raise ValueError("StyleNote content cannot be empty")
+
+
+AUTHOR_STYLE = "作者文风公约"
+
+
+def effective_style_notes(notes):
+    """An explicit author contract supersedes generated notes without erasing them."""
+    author = [note for note in notes if getattr(note, "category", "") == AUTHOR_STYLE]
+    return author or notes

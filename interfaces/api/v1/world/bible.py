@@ -263,6 +263,10 @@ class TimelineNoteData(BaseModel):
     description: str = Field(..., description="描述")
 
 
+class AuthorStyleRequest(BaseModel):
+    content: str = Field(min_length=1)
+
+
 class StyleNoteData(BaseModel):
     """风格笔记数据"""
     id: str = Field(..., description="笔记 ID")
@@ -1230,6 +1234,14 @@ async def add_timeline_note(
         )
     except EntityNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.put("/novels/{novel_id}/bible/author-style")
+def update_author_style(novel_id: str, request: AuthorStyleRequest, service: BibleService = Depends(get_bible_service)):
+    if not request.content.strip():
+        raise HTTPException(status_code=422, detail="请填写文风公约")
+    service.set_author_style(novel_id, request.content)
+    return {"content": request.content.strip()}
 
 
 @router.post("/novels/{novel_id}/bible/style-notes", response_model=BibleDTO)

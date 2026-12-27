@@ -1,5 +1,5 @@
 /**
- * 市场向「文风公约」预设（用户不可自填底层 Prompt，仅选模板）。
+ * 市场向「文风公约」预设（作者可编辑模板内容）。
  * 与后端生成链路配合时，梗概 + 赛道/世界观已在建档时写入 novel.premise。
  */
 export interface MarketStylePreset {
@@ -12,36 +12,6 @@ export interface MarketStylePreset {
 
 function normalizeStyleText(text: string): string {
   return (text || '').replace(/\s+/g, '').trim()
-}
-
-function styleHeading(text: string): string {
-  const t = (text || '').trim()
-  const bracket = t.match(/^【文风公约[·:：-]?([^】]+)】/)
-  if (bracket?.[1]) return bracket[1].trim()
-  const plain = t.match(/^文风(?:承袭|采用|偏向|定位)?([^：:；;，,。]{2,12})/)
-  return plain?.[1]?.trim() || ''
-}
-
-function scorePreset(styleNotes: string, preset: MarketStylePreset): number {
-  const normalized = normalizeStyleText(styleNotes)
-  const heading = styleHeading(styleNotes)
-  const body = normalizeStyleText(preset.body)
-  if (!normalized) return 0
-  if (normalized === body) return 1000
-  if (normalized.startsWith(body.slice(0, Math.min(body.length, 30)))) return 900
-
-  let score = 0
-  for (const alias of preset.aliases) {
-    const a = normalizeStyleText(alias)
-    if (!a) continue
-    if (normalizeStyleText(heading).includes(a)) score += 120
-    if (normalized.includes(a)) score += 45
-  }
-  for (const keyword of preset.keywords) {
-    const k = normalizeStyleText(keyword)
-    if (k && normalized.includes(k)) score += 18
-  }
-  return score
 }
 
 export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
@@ -96,9 +66,6 @@ export const MARKET_STYLE_PRESETS: MarketStylePreset[] = [
 ]
 
 export function matchPresetValue(styleNotes: string): string | null {
-  const scored = MARKET_STYLE_PRESETS
-    .map(preset => ({ preset, score: scorePreset(styleNotes, preset) }))
-    .sort((a, b) => b.score - a.score)
-  const best = scored[0]
-  return best && best.score >= 45 ? best.preset.value : null
+  const text = normalizeStyleText(styleNotes)
+  return MARKET_STYLE_PRESETS.find(preset => normalizeStyleText(preset.body) === text)?.value ?? null
 }

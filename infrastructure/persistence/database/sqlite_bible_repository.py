@@ -127,6 +127,20 @@ class SqliteBibleRepository(BibleRepository):
             conn.rollback()
             raise
 
+    def set_author_style(self, novel_id: NovelId, content: str) -> None:
+        from domain.bible.entities.style_note import AUTHOR_STYLE
+
+        now = self._now()
+        with self.db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO bible_style_notes (id, novel_id, category, content, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(id) DO UPDATE SET content=excluded.content, updated_at=excluded.updated_at
+                   WHERE bible_style_notes.novel_id=excluded.novel_id""",
+                (f"{novel_id.value}-author-style", novel_id.value, AUTHOR_STYLE, content, now, now),
+            )
+            conn.execute("UPDATE bibles SET updated_at=? WHERE novel_id=?", (now, novel_id.value))
+
     def append_character(self, bible: Bible, character: Any) -> None:
         """Append without replacing other characters, their relationships or runtime state."""
         now = self._now()

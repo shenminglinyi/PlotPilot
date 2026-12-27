@@ -488,6 +488,10 @@ class BibleService:
 
         return BibleDTO.from_domain(bible)
 
+    def set_author_style(self, novel_id: str, content: str) -> None:
+        self.ensure_bible_for_novel(novel_id)
+        self.bible_repository.set_author_style(NovelId(novel_id), content.strip())
+
     def add_style_note(
         self,
         novel_id: str,

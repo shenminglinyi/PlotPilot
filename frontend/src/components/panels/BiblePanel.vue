@@ -39,20 +39,19 @@
     <div class="pp-panel-content bible-body">
 
       <!-- 创作契约 -->
-      <div v-if="hasBookLock" class="pp-section">
+      <div class="pp-section">
         <div class="pp-section-header">
           <div class="wb-icon-badge">
             <n-icon size="14"><LockClosedOutline /></n-icon>
           </div>
           <span class="pp-section-label">创作契约</span>
-          <n-tag size="tiny" :bordered="false" type="info">引导锁定</n-tag>
+          <n-tag v-if="hasBookLock" size="tiny" :bordered="false" type="info">建档信息</n-tag>
           <n-button
-            v-if="hasStyleNotesDetail"
             size="tiny"
             secondary
             @click="openStylePresetModal"
             style="margin-left:auto"
-          >更换文风</n-button>
+          >选择模板</n-button>
         </div>
         <div class="pp-section-body">
           <div class="bible-contract-grid">
@@ -69,7 +68,9 @@
             </div>
           </div>
 
-          <!-- 文风公约卡片 -->
+          <n-input v-model:value="state.style_notes" type="textarea" :autosize="{ minRows: 4, maxRows: 12 }"
+            aria-label="作者文风公约" placeholder="填写你的文风公约。保存后将优先用于后续写作。" />
+
           <div v-if="hasStyleNotesDetail" class="bible-style-card">
             <div class="bible-style-card-header">
               <div class="bible-style-icon"><component :is="stylePresetIcon" /></div>
@@ -298,7 +299,7 @@ const stylePresetTag = computed(() => {
   return {
     matched: false,
     hasText: true,
-    label: '文风公约已锁定',
+    label: '作者文风公约',
     tagType: 'default' as const,
   }
 })
@@ -350,9 +351,9 @@ const fromApiFormat = (bible: any) => {
           description: l.description || '',
         }))
       : [],
-    style_notes: Array.isArray(bible.style_notes) && bible.style_notes.length > 0
+    style_notes: bible.style?.trim() || (Array.isArray(bible.style_notes) && bible.style_notes.length > 0
       ? bible.style_notes.map((n: StyleNoteDTO) => n.content).join('\n\n')
-      : '',
+      : ''),
   }
 }
 
@@ -386,22 +387,11 @@ const toApiFormat = (data: any) => {
   return { characters, world_settings: [], locations, timeline_notes: [], style_notes }
 }
 
-function styleNotesWithCreationDefault(styleNotes: string): string {
-  const t = (styleNotes || '').trim()
-  if (t) return styleNotes
-  const v = MARKET_STYLE_PRESETS[0]?.value ?? 'xianxia_hot'
-  const p = MARKET_STYLE_PRESETS.find((x) => x.value === v)
-  return p?.body ?? ''
-}
-
 /** 并行阶段内解析 Bible；404 时自动 create 后再拉一次 */
 async function fetchBibleStateForPanel(slug: string): Promise<ReturnType<typeof emptyState>> {
   try {
     const bible = await bibleApi.getBible(slug)
-    let ui = fromApiFormat(bible)
-    if (!matchPresetValue(ui.style_notes) && !(ui.style_notes || '').trim()) {
-      ui = { ...ui, style_notes: styleNotesWithCreationDefault('') }
-    }
+    const ui = fromApiFormat(bible)
     return ui
   } catch (err: unknown) {
     if (getHttpStatus(err) !== 404) throw err
@@ -412,10 +402,7 @@ async function fetchBibleStateForPanel(slug: string): Promise<ReturnType<typeof 
       return emptyState()
     }
     const bible = await bibleApi.getBible(slug)
-    let ui = fromApiFormat(bible)
-    if (!matchPresetValue(ui.style_notes) && !(ui.style_notes || '').trim()) {
-      ui = { ...ui, style_notes: styleNotesWithCreationDefault('') }
-    }
+    const ui = fromApiFormat(bible)
     return ui
   }
 }
@@ -461,7 +448,9 @@ const load = async (opts?: { preserveSurface?: boolean }) => {
 
     lockedGenre.value = g
     lockedWorld.value = w
+    if (!bibleUi.style_notes) bibleUi.style_notes = lockedWritingStyle.value
     state.value = bibleUi
+    savedStyle.value = bibleUi.style_notes
     premiseLock.value = pl
     syncJsonFromState()
   } catch (err: unknown) {
@@ -475,16 +464,19 @@ const load = async (opts?: { preserveSurface?: boolean }) => {
   }
 }
 
+const savedStyle = ref('')
 const save = async () => {
   saving.value = true
   try {
-    const payload = {
-      characters: state.value.characters.filter(c => (c.name || '').trim()),
-      locations: state.value.locations.filter(l => (l.name || '').trim()),
-      style_notes: state.value.style_notes,
+    const text = state.value.style_notes.trim()
+    if (text !== savedStyle.value.trim()) {
+      if (!text) {
+        message.warning('文风公约不能为空，请输入内容或选择模板。')
+        return
+      }
+      await bibleApi.setAuthorStyle(props.slug, text)
+      savedStyle.value = text
     }
-    const apiData = toApiFormat(payload)
-    await bibleApi.updateBible(props.slug, apiData)
 
     const k = await knowledgeApi.getKnowledge(props.slug)
     await knowledgeApi.updateKnowledge(props.slug, {
@@ -579,8 +571,7 @@ const applyStylePreset = async () => {
   state.value.style_notes = preset.body
   showStylePresetModal.value = false
 
-  // Auto-save after applying preset
-  await save()
+  message.info('已填入模板，可修改后保存。')
 }
 
 
