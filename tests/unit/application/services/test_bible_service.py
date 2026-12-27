@@ -2,6 +2,7 @@
 import pytest
 from unittest.mock import Mock
 from domain.bible.entities.bible import Bible
+from domain.bible.repositories.bible_repository import BibleRepository
 from domain.bible.entities.character import Character
 from domain.bible.entities.world_setting import WorldSetting
 from domain.bible.value_objects.character_id import CharacterId
@@ -16,7 +17,7 @@ class TestBibleService:
     @pytest.fixture
     def mock_repository(self):
         """创建 mock 仓储"""
-        return Mock()
+        return Mock(spec=BibleRepository)
 
     @pytest.fixture
     def service(self, mock_repository):

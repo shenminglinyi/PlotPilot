@@ -38,6 +38,10 @@ class SqliteBibleRepository(BibleRepository):
         conn.execute("DELETE FROM bible_timeline_notes WHERE novel_id = ?", (novel_id,))
         conn.execute("DELETE FROM bible_locations WHERE novel_id = ?", (novel_id,))
         conn.execute("DELETE FROM bible_world_settings WHERE novel_id = ?", (novel_id,))
+        conn.execute(
+            "DELETE FROM unified_character_relationships WHERE character_id IN "
+            "(SELECT id FROM unified_characters WHERE novel_id = ?)", (novel_id,),
+        )
         conn.execute("DELETE FROM unified_characters WHERE novel_id = ?", (novel_id,))
 
     def save(self, bible: Bible) -> None:
@@ -123,12 +127,19 @@ class SqliteBibleRepository(BibleRepository):
             conn.rollback()
             raise
 
+    def append_character(self, bible: Bible, character: Any) -> None:
+        """Append without replacing other characters, their relationships or runtime state."""
+        now = self._now()
+        with self.db.transaction() as conn:
+            self._save_unified_character(conn, bible.novel_id.value, character, now)
+            conn.execute("UPDATE bibles SET updated_at = ? WHERE id = ?", (now, bible.id))
+
     def _save_unified_character(self, conn, novel_id: str, char: Any, now: str) -> None:
         cid = char.character_id.value
         voice_profile = getattr(char, "voice_profile", None) or {}
         conn.execute(
             """
-            INSERT OR REPLACE INTO unified_characters (
+            INSERT INTO unified_characters (
                 id, novel_id, name, description, public_profile, hidden_profile,
                 reveal_chapter, gender, age, appearance, personality, background,
                 core_motivation, inner_lack, role, verbal_tic, idle_behavior, voice_style,
@@ -172,6 +183,7 @@ class SqliteBibleRepository(BibleRepository):
             ),
         )
 
+        seen = set()
         for i, rel in enumerate(char.relationships or []):
             rid = f"{cid}-rel-{i}-{uuid.uuid4().hex[:6]}"
             if isinstance(rel, str):
@@ -188,6 +200,10 @@ class SqliteBibleRepository(BibleRepository):
                 target_name = rel_dict.get("target", "") or ""
                 relation = rel_dict.get("relation", "") or ""
                 description = rel_dict.get("description", "") or ""
+            key = (target_name, relation, description)
+            if key in seen:
+                continue
+            seen.add(key)
             conn.execute(
                 """
                 INSERT INTO unified_character_relationships
@@ -204,34 +220,28 @@ class SqliteBibleRepository(BibleRepository):
         )
         return [dict(r) for r in rows]
 
-    def _rels_for_character(self, character_id: str) -> List[Dict[str, str]]:
-        rows = self.db.fetch_all(
-            """
-            SELECT target_name, relation, description
-            FROM unified_character_relationships
-            WHERE character_id = ?
-            ORDER BY id
-            """,
-            (character_id,),
-        )
-        return [
-            {
-                "target": r["target_name"],
-                "relation": r["relation"],
-                "description": r["description"],
-            }
-            for r in rows
-        ]
-
     def _to_mapper_dict(self, bible_id: str, novel_id: str) -> Dict[str, Any]:
         chars_out: List[Dict[str, Any]] = []
+        relationships = {}
+        for rel in self.db.fetch_all(
+            """
+            SELECT r.character_id, r.target_name, r.relation, r.description
+            FROM unified_character_relationships r JOIN unified_characters c ON c.id = r.character_id
+            WHERE c.novel_id = ?
+            GROUP BY r.character_id, r.target_name, r.relation, r.description
+            ORDER BY MIN(r.rowid)
+            """, (novel_id,),
+        ):
+            relationships.setdefault(rel["character_id"], []).append({
+                "target": rel["target_name"], "relation": rel["relation"], "description": rel["description"],
+            })
         for row in self._character_rows(novel_id):
             chars_out.append(
                 {
                     "id": row["id"],
                     "name": row["name"],
                     "description": row["description"] or "",
-                    "relationships": self._rels_for_character(row["id"]),
+                    "relationships": relationships.get(row["id"], []),
                     "role": row.get("role") or self._infer_role_from_description(row["description"] or ""),
                     "gender": row.get("gender") or "",
                     "age": row.get("age") or "",

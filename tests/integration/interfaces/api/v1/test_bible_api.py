@@ -212,3 +212,19 @@ class TestAddCharacter:
         char_names = [c["name"] for c in data["characters"]]
         assert "张三" in char_names
         assert "李四" in char_names
+
+
+def test_character_append_preserves_existing_relationships_and_runtime_state(test_bible):
+    service = get_test_bible_service()
+    book = "test-novel-bible"
+    relation = {"target": "乙", "relation": "同伴", "description": "故交"}
+    service.add_character(book, "first", "甲", "主角", relationships=[relation, relation])
+    conn = _test_db.get_connection()
+    conn.execute("UPDATE unified_characters SET last_updated_chapter=9 WHERE id='first'")
+    conn.commit()
+    original = _test_db.fetch_one("SELECT id FROM unified_character_relationships WHERE character_id='first'")
+    assert original
+    for i in range(10):
+        service.add_character(book, f"extra-{i}", f"路人{i}", "配角")
+    assert _test_db.fetch_all("SELECT id FROM unified_character_relationships WHERE character_id='first'") == [original]
+    assert _test_db.fetch_one("SELECT last_updated_chapter FROM unified_characters WHERE id='first'")["last_updated_chapter"] == 9

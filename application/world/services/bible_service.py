@@ -188,8 +188,12 @@ class BibleService:
             active_wounds=list(active_wounds or []),
         )
         bible.add_character(character)
-        self.bible_repository.save(bible)
-        self._sync_to_unified_characters(novel_id, bible)
+        append = getattr(self.bible_repository, "append_character", None)
+        if append is not None:
+            append(bible, character)
+        else:
+            self.bible_repository.save(bible)
+            self._sync_to_unified_characters(novel_id, bible)
 
         return BibleDTO.from_domain(bible)
 
