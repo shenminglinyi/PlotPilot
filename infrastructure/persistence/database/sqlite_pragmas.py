@@ -13,6 +13,7 @@ from application.core.config.config_loader import get_config
 class SQLitePragmaSettings:
     busy_timeout_ms: int = 30000
     wal_autocheckpoint: int = 1000
+    journal_size_limit: int = 16 * 1024 * 1024
     synchronous: str = "NORMAL"
     temp_store: str = "MEMORY"
     mmap_size: int = 268435456
@@ -58,6 +59,10 @@ def get_sqlite_pragma_settings() -> SQLitePragmaSettings:
             _section_value(wal_cfg, "auto_checkpoint", SQLitePragmaSettings.wal_autocheckpoint),
             SQLitePragmaSettings.wal_autocheckpoint,
         ),
+        journal_size_limit=max(0, _as_int(
+            _section_value(wal_cfg, "journal_size_limit", SQLitePragmaSettings.journal_size_limit),
+            SQLitePragmaSettings.journal_size_limit,
+        )),
         synchronous=_as_sqlite_keyword(
             _section_value(perf_cfg, "synchronous", SQLitePragmaSettings.synchronous),
             SQLitePragmaSettings.synchronous,
@@ -88,6 +93,7 @@ def apply_standard_pragmas(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute(f"PRAGMA busy_timeout={settings.busy_timeout_ms}")
     conn.execute(f"PRAGMA wal_autocheckpoint={settings.wal_autocheckpoint}")
+    conn.execute(f"PRAGMA journal_size_limit={settings.journal_size_limit}")
     conn.execute(f"PRAGMA synchronous={settings.synchronous}")
     conn.execute(f"PRAGMA temp_store={settings.temp_store}")
     conn.execute(f"PRAGMA mmap_size={settings.mmap_size}")

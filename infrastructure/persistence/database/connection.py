@@ -443,7 +443,7 @@ class DatabaseConnection:
     - 应用关闭时 close_all() 清理所有线程连接
     """
 
-    # WAL checkpoint 阈值：每 N 次写操作触发一次 PRAGMA wal_checkpoint(TRUNCATE)
+    # WAL checkpoint 阈值：每 N 次写操作尝试非阻塞 checkpoint
     _WAL_CHECKPOINT_INTERVAL = 20
 
     def __init__(self, db_path: str):
@@ -667,7 +667,7 @@ class DatabaseConnection:
         logger.info("All database connections closed (%d, skip_checkpoint=%s)", len(connections), skip_checkpoint)
 
     def _maybe_checkpoint(self) -> None:
-        """定期 WAL checkpoint：每 _WAL_CHECKPOINT_INTERVAL 次写操作触发 TRUNCATE。"""
+        """定期 WAL checkpoint：活跃读事务存在时只推进可回收的页，不阻塞写线程。"""
         with self._write_counter_lock:
             self._write_counter += 1
             if self._write_counter < self._WAL_CHECKPOINT_INTERVAL:
@@ -675,8 +675,8 @@ class DatabaseConnection:
             self._write_counter = 0
         try:
             conn = self.get_connection()
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            logger.debug("WAL checkpoint triggered (interval=%d)", self._WAL_CHECKPOINT_INTERVAL)
+            _, pages, flushed = conn.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+            logger.debug("WAL checkpoint pages=%d flushed=%d", pages, flushed)
         except Exception as e:
             logger.debug("WAL checkpoint skipped: %s", e)
 

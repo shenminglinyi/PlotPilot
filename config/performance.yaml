@@ -112,6 +112,7 @@ database:
 
   wal:
     auto_checkpoint: 100
+    journal_size_limit: 16777216  # WAL reset retention in bytes
     checkpoint_interval: 20  # 每 20 次写操作
 
   performance:

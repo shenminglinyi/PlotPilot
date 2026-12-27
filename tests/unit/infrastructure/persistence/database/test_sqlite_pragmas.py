@@ -71,6 +71,7 @@ database:
 
             assert conn.execute("PRAGMA busy_timeout").fetchone()[0] == 2345
             assert conn.execute("PRAGMA wal_autocheckpoint").fetchone()[0] == 88
+            assert conn.execute("PRAGMA journal_size_limit").fetchone()[0] == 16 * 1024 * 1024
             assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         finally:
             conn.close()
@@ -151,3 +152,17 @@ database:
         assert settings.micro_transaction_yield_seconds == pytest.approx(0.025)
     finally:
         reload_config()
+
+
+def test_periodic_checkpoint_never_requests_exclusive_truncation(tmp_path):
+    from infrastructure.persistence.database.connection import DatabaseConnection
+
+    db = DatabaseConnection(str(tmp_path / "write.db"))
+    sql = []
+    try:
+        db.get_connection().set_trace_callback(sql.append)
+        for _ in range(db._WAL_CHECKPOINT_INTERVAL):
+            db._maybe_checkpoint()
+        assert sql == ["PRAGMA wal_checkpoint(PASSIVE)"]
+    finally:
+        db.close()
