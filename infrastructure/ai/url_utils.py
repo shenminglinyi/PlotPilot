@@ -51,7 +51,7 @@ def openai_api_for(
     if url.hostname == 'api.openai.com':
         return 'openai_responses'
     if url.hostname == 'api.deepseek.com' and model.strip().lower().startswith(
-        ('deepseek-flash', 'deepseek-v4-flash', 'deepseek-v4-pro')
+        ('deepseek-v4-flash', 'deepseek-v4-pro')
     ):
         return 'openai_responses'
     return 'openai_chat'

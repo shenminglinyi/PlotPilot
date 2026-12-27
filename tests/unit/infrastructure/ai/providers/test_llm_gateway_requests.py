@@ -60,6 +60,9 @@ def requests(monkeypatch):
     ("https://api.openai.com/v1", "gpt-5", "", "/v1/responses"),
     ("https://api.openai.com/v1", "gpt-5", "openai_chat", "/v1/chat/completions"),
     ("https://api.deepseek.com/v1", "deepseek-v4-flash", "", "/responses"),
+    ("https://api.deepseek.com/v1", "deepseek-flash", "", "/v1/chat/completions"),
+    ("https://api.deepseek.com/v1", "deepseek-flash", "openai_responses", "/responses"),
+    ("https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-pro-260628", "", "/api/v3/chat/completions"),
     ("https://api.deepseek.com/v1", "deepseek-chat", "", "/v1/chat/completions"),
 ])
 async def test_probe_stream_and_generate_use_same_api(requests, base, model, api, path):
