@@ -59,22 +59,12 @@ def expected_files(version: str) -> dict[Path, str]:
         "Cargo.lock",
     )
 
-    settings_path = ROOT / "interfaces" / "api" / "settings.py"
-    settings = settings_path.read_text(encoding="utf-8")
-    settings = replace_once(
-        settings,
-        r'^APP_RELEASE_VERSION = "[^"]+"$',
-        f'APP_RELEASE_VERSION = "{version}"',
-        "backend settings",
-    )
-
     return {
         package_path: json.dumps(package, ensure_ascii=False, indent=2) + "\n",
         package_lock_path: json.dumps(package_lock, ensure_ascii=False, indent=2) + "\n",
         tauri_path: json.dumps(tauri, ensure_ascii=False, indent=2) + "\n",
         cargo_path: cargo,
         cargo_lock_path: cargo_lock,
-        settings_path: settings,
     }
 
 

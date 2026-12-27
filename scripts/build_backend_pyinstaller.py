@@ -5,8 +5,8 @@
 Windows 产物: plotpilot-backend.exe
 macOS / Linux 产物: plotpilot-backend（无后缀）
 
-前置：在专用 venv 中安装依赖（文档推荐 Python 3.12 + `.venv-nsis`）：
-  pip install -r requirements-nsis.txt 与 pyinstaller。
+前置：在专用 venv 中安装依赖（Python 3.14 `.venv-nsis`）：
+  pip install -r requirements-freeze.txt
 
 用法:
   python scripts/build_backend_pyinstaller.py
@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,6 @@ from pathlib import Path
 
 PROJ_ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = PROJ_ROOT / "scripts" / "tauri_backend_launcher.py"
-SELF_SCRIPT = Path(__file__).resolve()
 REQ_NSIS = PROJ_ROOT / "requirements-nsis.txt"
 DIST_ROOT = PROJ_ROOT / "out" / "tauri"
 BUNDLE_DIR = DIST_ROOT / "plotpilot-backend"
@@ -44,13 +44,20 @@ def frozen_binary_filename() -> str:
 
 EXE_PATH = BUNDLE_DIR / frozen_binary_filename()
 
-PROMPTS_SRC = PROJ_ROOT / "infrastructure" / "ai" / "prompts"
-PROMPT_PACKAGES_SRC = PROJ_ROOT / "infrastructure" / "ai" / "prompt_packages"
-TAXONOMY_SRC = PROJ_ROOT / "shared" / "taxonomy"
-MIGRATIONS_DIR = (
-    PROJ_ROOT / "infrastructure" / "persistence" / "database" / "migrations"
+# Single source for PyInstaller collection and cache invalidation.
+PACKAGES = ("interfaces", "application", "domain", "infrastructure")
+RESOURCES = (
+    "official-plugins",
+    "infrastructure/ai/prompts",
+    "infrastructure/ai/prompt_packages",
+    "shared/taxonomy",
+    "infrastructure/persistence/database/migrations",
+    "infrastructure/persistence/database/schema.sql",
 )
-SCHEMA_SQL = PROJ_ROOT / "infrastructure" / "persistence" / "database" / "schema.sql"
+EXTRA_INPUTS = (
+    "load_env.py", "scripts/start_daemon.py", "scripts/tauri_backend_launcher.py",
+    "scripts/build_backend_pyinstaller.py", "requirements-nsis.txt", "requirements-freeze.txt",
+)
 
 # 与运行时强相关的第三方包，交给 PyInstaller 整包收集子模块
 COLLECT_ALL = [
@@ -106,75 +113,52 @@ EXCLUDED_BUNDLE_TOP_LEVELS = {
     "transformers",
 }
 
-FINGERPRINT_SOURCE_DIRS = [
-    PROJ_ROOT / "interfaces",
-    PROJ_ROOT / "application",
-    PROJ_ROOT / "domain",
-    PROJ_ROOT / "infrastructure",
-    TAXONOMY_SRC,
-]
+def _fingerprint(root: Path = PROJ_ROOT) -> str:
+    """Inputs to the native freeze only. VERSION is refreshed before every bundle."""
+    files = {root / path for path in EXTRA_INPUTS}
+    for package in PACKAGES:
+        files.update((root / package).rglob("*.py"))
+    for resource in RESOURCES:
+        path = root / resource
+        if path.is_file():
+            files.add(path)
+        elif path.is_dir():
+            files.update(p for p in path.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
 
-FINGERPRINT_SUFFIXES = {
-    ".py",
-    ".json",
-    ".yaml",
-    ".yml",
-    ".toml",
-    ".txt",
-    ".md",
-    ".sql",
-    ".j2",
-    ".jinja",
-    ".jinja2",
-}
-
-FINGERPRINT_SKIP_PARTS = {
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-}
+    build_env = (sys.implementation.name, sys.version, sys.platform, platform.machine())
+    digest = hashlib.sha256(repr(build_env).encode())
+    for path in sorted(files):
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
-def _update_tree_fingerprint(h: "hashlib._Hash", root: Path) -> None:
-    if not root.exists():
-        return
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
+def _bundle_digest(bundle: Path) -> str:
+    """Check the complete tree, including dynamic libraries and macOS symlinks."""
+    digest = hashlib.sha256()
+    for path in sorted(bundle.rglob("*")):
+        rel = path.relative_to(bundle).as_posix()
+        if rel in (".gitkeep", ".freeze_stamp", "_internal/VERSION"):
             continue
-        if any(part in FINGERPRINT_SKIP_PARTS for part in path.parts):
+        if path.is_symlink():
+            value = b"L" + os.fsencode(os.readlink(path))
+        elif path.is_file():
+            with path.open("rb") as stream:
+                value = b"F" + hashlib.file_digest(stream, "sha256").digest()
+        else:
             continue
-        if path.suffix.lower() not in FINGERPRINT_SUFFIXES:
-            continue
-        rel = path.relative_to(PROJ_ROOT).as_posix()
-        h.update(rel.encode("utf-8"))
-        h.update(b"\0")
-        h.update(path.read_bytes())
-        h.update(b"\0")
+        digest.update(rel.encode() + b"\0" + value + b"\0")
+    return digest.hexdigest()
 
 
-def _fingerprint() -> str:
-    h = hashlib.sha256()
-    h.update(LAUNCHER.read_bytes())
-    h.update(SELF_SCRIPT.read_bytes())
-    if REQ_NSIS.is_file():
-        h.update(REQ_NSIS.read_bytes())
-    for source_dir in FINGERPRINT_SOURCE_DIRS:
-        _update_tree_fingerprint(h, source_dir)
-    return h.hexdigest()
-
-
-def _needs_build(force: bool) -> bool:
-    if force:
-        return True
-    if not EXE_PATH.is_file():
-        return True
-    if not STAMP_PATH.is_file():
-        return True
+def _cache_matches(fingerprint: str) -> bool:
     try:
-        return STAMP_PATH.read_text(encoding="utf-8").strip() != _fingerprint()
-    except OSError:
-        return True
+        if not EXE_PATH.is_file() or not (BUNDLE_DIR / "_internal").is_dir():
+            return False
+        stamp = STAMP_PATH.read_text(encoding="utf-8").splitlines()
+        return len(stamp) == 2 and stamp[0] == fingerprint and stamp[1] == _bundle_digest(BUNDLE_DIR)
+    except (OSError, UnicodeError):
+        return False
 
 
 def _run_pyinstaller() -> None:
@@ -204,7 +188,7 @@ def _run_pyinstaller() -> None:
     for pkg in COLLECT_ALL:
         cmd.extend(["--collect-all", pkg])
 
-    for pkg in ("interfaces", "application", "domain", "infrastructure"):
+    for pkg in PACKAGES:
         cmd.extend(["--collect-submodules", pkg])
 
     for mod in EXCLUDE_MODULES:
@@ -221,35 +205,12 @@ def _run_pyinstaller() -> None:
     ):
         cmd.extend(["--hidden-import", mod])
 
-    sep = os.pathsep
-    official_plugins = PROJ_ROOT / "official-plugins"
-    if official_plugins.is_dir():
-        cmd.extend(["--add-data", f"{official_plugins}{sep}official-plugins"])
-    if PROMPTS_SRC.is_dir():
-        cmd.extend(
-            ["--add-data", f"{PROMPTS_SRC}{sep}infrastructure/ai/prompts"]
-        )
-    if PROMPT_PACKAGES_SRC.is_dir():
-        cmd.extend(
-            ["--add-data", f"{PROMPT_PACKAGES_SRC}{sep}infrastructure/ai/prompt_packages"]
-        )
-    if TAXONOMY_SRC.is_dir():
-        cmd.extend(
-            ["--add-data", f"{TAXONOMY_SRC}{sep}shared/taxonomy"]
-        )
-
-    if MIGRATIONS_DIR.is_dir():
-        cmd.extend(
-            ["--add-data",
-                f"{MIGRATIONS_DIR}{sep}infrastructure/persistence/database/migrations",
-            ]
-        )
-    if SCHEMA_SQL.is_file():
-        cmd.extend(
-            ["--add-data",
-                f"{SCHEMA_SQL}{sep}infrastructure/persistence/database",
-            ]
-        )
+    for resource in RESOURCES:
+        source = PROJ_ROOT / resource
+        if not source.exists():
+            raise FileNotFoundError(source)
+        target = source if source.is_dir() else source.parent
+        cmd.extend(["--add-data", f"{source}{os.pathsep}{target.relative_to(PROJ_ROOT).as_posix()}"])
 
     cmd.append(str(LAUNCHER))
 
@@ -276,8 +237,6 @@ def _run_pyinstaller() -> None:
 
     if not EXE_PATH.is_file():
         raise RuntimeError(f"未生成 {EXE_PATH}")
-
-    _assert_optional_vector_modules_excluded()
 
 
 def _assert_optional_vector_modules_excluded() -> None:
@@ -327,30 +286,51 @@ def _restore_gitkeep() -> None:
         )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="PyInstaller 冻结 FastAPI 后端")
-    parser.add_argument("--force",
-        action="store_true",
-        help="忽略指纹缓存，强制重打",
-    )
-    args = parser.parse_args()
-
-    if not _needs_build(args.force):
-        print(f"[freeze] Cache hit，跳过 PyInstaller（{EXE_PATH}）")
-        return
-
-    _run_pyinstaller()
-    _restore_gitkeep()
-    # 在写入成功指纹前检验待分发的二进制，测试数据不进入用户目录。
+def _check_bundle() -> None:
+    _assert_optional_vector_modules_excluded()
+    version = (PROJ_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    if not version:
+        raise ValueError("VERSION is empty")
+    target = BUNDLE_DIR / "_internal" / "VERSION"
+    if target.is_symlink():
+        raise ValueError("Unexpected version file symlink")
+    target.write_text(version + "\n", encoding="utf-8", newline="\n")
     with tempfile.TemporaryDirectory(prefix="plotpilot-provider-check-") as temp:
         subprocess.run(
-            [str(EXE_PATH), "--check-providers"],
+            [str(EXE_PATH), "--check-providers", version],
             cwd=temp,
             env={**os.environ, "PLOTPILOT_PROD_DATA_DIR": temp},
             check=True,
             timeout=90,
         )
-    STAMP_PATH.write_text(_fingerprint() + "\n", encoding="utf-8")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="PyInstaller 冻结 FastAPI 后端")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--force", action="store_true", help="忽略缓存，强制重打")
+    mode.add_argument("--fingerprint", action="store_true", help="仅输出冻结输入的指纹")
+    mode.add_argument("--reuse-only", action="store_true", help="仅校验并复用现有后端，失败时退出")
+    args = parser.parse_args()
+    fingerprint = _fingerprint()
+    if args.fingerprint:
+        print(fingerprint)
+        return
+    if not args.force and _cache_matches(fingerprint):
+        try:
+            _check_bundle()
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"[freeze] 缓存校验失败: {exc}", file=sys.stderr)
+        else:
+            print(f"[freeze] 已验证并复用 {EXE_PATH}")
+            return
+    if args.reuse_only:
+        raise SystemExit("没有匹配且可用的后端缓存")
+
+    _run_pyinstaller()
+    _restore_gitkeep()
+    _check_bundle()
+    STAMP_PATH.write_text(f"{fingerprint}\n{_bundle_digest(BUNDLE_DIR)}\n", encoding="utf-8")
     print(f"[freeze] 完成: {EXE_PATH}")
 
 

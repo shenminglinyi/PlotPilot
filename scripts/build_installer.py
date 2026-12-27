@@ -58,7 +58,7 @@ def _warn_if_bundle_exceeds_nsis_limits() -> None:
     gib = size / (1024**3)
     print_warning(
         f"冻结后端目录约 {gib:.2f} GiB，NSIS 可能无法完成打包（mmap 错误）。"
-        "请使用仅安装 requirements-nsis.txt 的干净 Python/venv 再运行本脚本，"
+        "请使用仅安装 requirements-freeze.txt 的干净 Python/venv 再运行本脚本，"
         "避免把本机 torch 等重型包装进 PyInstaller。"
     )
 
@@ -118,112 +118,20 @@ def print_info(text):
 # ══════════════════════════════════════════════
 # 步骤 1: 检查环境
 # ══════════════════════════════════════════════
-def check_environment():
-    """检查构建环境是否就绪"""
+def check_environment() -> bool:
+    """Tauri 的原生 CLI 随 npm 依赖安装，无需再从源码编译。"""
     print_step(1, "检查构建环境")
-
-    checks = []
-
-    # 检查 Node.js
-    try:
-        result = subprocess.run(["node", "--version"], capture_output=True, text=True)
-        if result.returncode == 0:
-            print_success(f"Node.js: {result.stdout.strip()}")
-            checks.append(True)
-        else:
-            print_error("Node.js 未安装或不在 PATH 中")
-            checks.append(False)
-    except FileNotFoundError:
-        print_error("Node.js 未安装")
-        checks.append(False)
-
-    # 检查 npm
-    try:
-        result = subprocess.run(["npm", "--version"], capture_output=True, text=True, shell=True)
-        if result.returncode == 0:
-            print_success(f"npm: {result.stdout.strip()}")
-            checks.append(True)
-        else:
-            print_error("npm 未安装")
-            checks.append(False)
-    except Exception as e:
-        print_error(f"npm 检查失败: {e}")
-        checks.append(False)
-
-    # 检查 Rust
-    try:
-        result = subprocess.run(["rustc", "--version"], capture_output=True, text=True)
-        if result.returncode == 0:
-            print_success(f"Rust: {result.stdout.strip()}")
-            checks.append(True)
-        else:
-            print_error("Rust 未安装")
-            checks.append(False)
-    except FileNotFoundError:
-        print_error("Rust 未安装 (访问 https://rustup.rs/ 安装)")
-        checks.append(False)
-
-    # 检查 Tauri CLI
-    try:
-        result = subprocess.run(["cargo", "tauri", "--version"], capture_output=True, text=True)
-        if result.returncode == 0:
-            print_success(f"Tauri CLI: {result.stdout.strip()}")
-            checks.append(True)
-        else:
-            print_warning("Tauri CLI 未安装，尝试安装...")
-            install_result = subprocess.run(
-                ["cargo", "install", "tauri-cli", "--version", "^2.0"],
-                capture_output=True, text=True
-            )
-            if install_result.returncode == 0:
-                print_success("Tauri CLI 安装成功")
-                checks.append(True)
-            else:
-                print_error("Tauri CLI 安装失败")
-                checks.append(False)
-    except FileNotFoundError:
-        print_error("Cargo 未安装")
-        checks.append(False)
-
-    # PyInstaller（冻结后端）
-    try:
-        pi = subprocess.run(
-            [sys.executable, "-m", "PyInstaller", "--version"],
-            capture_output=True,
-            text=True,
-        )
-        if pi.returncode == 0:
-            print_success(f"PyInstaller: {pi.stdout.strip()}")
-            checks.append(True)
-        else:
-            print_error("PyInstaller 不可用，请执行: pip install pyinstaller")
-            checks.append(False)
-    except Exception as e:
-        print_error(f"PyInstaller 检查失败: {e}")
-        checks.append(False)
-
-    # 运行时依赖（供 PyInstaller 分析，与 requirements-nsis 一致）
-    try:
-        im = subprocess.run(
-            [sys.executable, "-c", "import fastapi, uvicorn"],
-            capture_output=True,
-            text=True,
-        )
-        if im.returncode == 0:
-            print_success("当前 Python 已安装 fastapi / uvicorn（与 requirements-nsis 对齐）")
-            checks.append(True)
-        else:
-            print_warning("当前 Python 缺少 fastapi 或 uvicorn，请先: pip install -r requirements-nsis.txt")
-            checks.append(True)
-    except Exception:
-        checks.append(True)
-
-    # 前 5 项：Node / npm / Rust / Tauri / PyInstaller
-    if len(checks) >= 5 and all(checks[:5]):
-        print_success("环境检查通过")
-        return True
-    print_error("环境检查失败，请安装缺失的依赖")
-    return False
+    for name in ("node", "npm", "rustc", "cargo"):
+        binary = shutil.which(name)
+        if not binary:
+            print_error(f"缺少 {name}，请检查 PATH")
+            return False
+        result = subprocess.run([binary, "--version"], capture_output=True, text=True)
+        if result.returncode:
+            print_error(f"未能运行 {name}")
+            return False
+        print_success(f"{name}: {result.stdout.strip()}")
+    return True
 
 # ══════════════════════════════════════════════
 # 步骤 2: 安装前端依赖
@@ -232,17 +140,19 @@ def install_frontend_deps():
     """安装前端依赖"""
     print_step(2, "安装前端依赖")
 
-    # 检查 node_modules 是否存在
-    if (FRONTEND_DIR / "node_modules").exists():
-        print_info("node_modules 已存在，跳过 npm install")
+    modules = FRONTEND_DIR / "node_modules"
+    if modules.exists():
+        if not (modules / "@tauri-apps/cli/tauri.js").is_file():
+            print_error("缺少项目 Tauri CLI，请在 frontend 目录用 npm ci 恢复依赖")
+            return False
+        print_info("复用现有前端依赖")
         return True
 
     result = subprocess.run(
-        ["npm", "install"],
+        [shutil.which("npm") or "npm", "ci", "--prefer-offline", "--no-fund", "--no-audit"],
         capture_output=True,
         text=True,
-        shell=True,
-        cwd=str(FRONTEND_DIR),
+        cwd=FRONTEND_DIR,
     )
     if result.returncode == 0:
         print_success("前端依赖安装完成")
@@ -255,43 +165,21 @@ def install_frontend_deps():
 # ══════════════════════════════════════════════
 # 步骤 3: 构建前端
 # ══════════════════════════════════════════════
-def build_frontend():
-    """构建前端生产版本"""
+def build_frontend() -> str | None:
+    """只编译一次。Tauri 打包时核对 dist 内容。"""
     print_step(3, "构建前端生产版本")
-
-    # 清理旧的构建产物
-    dist_dir = FRONTEND_DIR / "dist"
-    if dist_dir.exists():
-        shutil.rmtree(dist_dir)
-        print_info("清理旧的构建产物")
-
-    remove_pycaches(
-        [
-            PROJ_ROOT / "interfaces",
-            PROJ_ROOT / "application",
-            PROJ_ROOT / "domain",
-            PROJ_ROOT / "infrastructure",
-        ]
-    )
-
-    result = subprocess.run(
-        ["npm", "run", "build"],
-        capture_output=True,
-        text=True,
-        shell=True,
-        cwd=str(FRONTEND_DIR),
-    )
-    if result.returncode == 0:
-        print_success("前端构建完成")
-        # 显示构建产物大小
-        if dist_dir.exists():
-            total_size = sum(f.stat().st_size for f in dist_dir.rglob('*') if f.is_file())
-            print_info(f"构建产物大小: {total_size / (1024*1024):.1f} MB")
-        return True
-    else:
+    result = subprocess.run([shutil.which("npm") or "npm", "run", "build"], cwd=FRONTEND_DIR)
+    if result.returncode:
         print_error("前端构建失败")
-        print(result.stderr[-1000:])  # 打印最后1000字符
-        return False
+        return None
+    digest = subprocess.run(
+        ["node", "scripts/verify-prebuilt.mjs", "--digest"],
+        cwd=FRONTEND_DIR, stdout=subprocess.PIPE, text=True,
+    )
+    if digest.returncode:
+        print_error("前端产物校验失败")
+        return None
+    return digest.stdout.strip()
 
 # ══════════════════════════════════════════════
 # 步骤 4: PyInstaller 冻结后端
@@ -300,26 +188,15 @@ def build_frozen_backend(skip: bool) -> bool:
     """生成 Tauri 随包分发的冻结后端，详见 scripts/build_backend_pyinstaller.py。"""
     print_step(4, "PyInstaller 冻结后端")
 
-    exe_path = frozen_backend_exe_path()
+    command = [sys.executable, str(BUILD_BACKEND_SCRIPT)]
     if skip:
-        if not exe_path.is_file():
-            print_error(
-                f"已跳过冻结构建，但未找到 {exe_path}，请去掉 --skip-frozen-backend 后重试")
-            return False
-        print_success(f"已跳过冻结后端重建（使用现有 {exe_path}）")
-        _warn_if_bundle_exceeds_nsis_limits()
-        return True
-
-    if not BUILD_BACKEND_SCRIPT.is_file():
-        print_error(f"缺少 {BUILD_BACKEND_SCRIPT}")
-        return False
-
-    result = subprocess.run(
-        [sys.executable, str(BUILD_BACKEND_SCRIPT)],
-        cwd=str(PROJ_ROOT),
-    )
+        command.append("--reuse-only")
+    result = subprocess.run(command, cwd=PROJ_ROOT)
     if result.returncode != 0:
-        print_error("冻结后端构建失败")
+        if skip:
+            print_error("无法复用冻结后端，请去掉 --skip-frozen-backend 重新构建")
+        else:
+            print_error("冻结后端构建失败，请检查专用环境是否安装了 requirements-freeze.txt")
         return False
 
     exe_path = frozen_backend_exe_path()
@@ -334,19 +211,15 @@ def build_frozen_backend(skip: bool) -> bool:
 # ══════════════════════════════════════════════
 # 步骤 5: 构建 Tauri 应用
 # ══════════════════════════════════════════════
-def build_tauri():
-    """构建 Tauri 应用"""
+def build_tauri(frontend_digest: str) -> bool:
+    """与 CI 使用相同的 Tauri 前端校验和项目依赖。"""
     print_step(5, "构建 Tauri 应用")
-
-    # 使用 cargo tauri build 构建
     result = subprocess.run(
-        ["cargo", "tauri", "build"],
-        capture_output=False,  # 实时输出
-        text=True,
-        shell=True,
-        cwd=str(FRONTEND_DIR),
+        [shutil.which("npm") or "npm", "run", "tauri", "--", "build",
+         "--config", "src-tauri/tauri.ci.conf.json", "--", "--locked"],
+        cwd=FRONTEND_DIR,
+        env={**os.environ, "PLOTPILOT_DIST_SHA256": frontend_digest},
     )
-
     if result.returncode == 0:
         print_success("Tauri 应用构建完成")
         return True
@@ -421,6 +294,7 @@ def set_release_version(version: str) -> None:
 
 def clean_build():
     """清理构建产物"""
+    remove_pycaches([PROJ_ROOT / package for package in ("interfaces", "application", "domain", "infrastructure")])
     print_header("清理构建产物")
 
     # 不删除 node_modules：Windows 上原生 .node 常被编辑器/防病毒占用，rmtree 易失败；
@@ -489,7 +363,8 @@ def main():
         sys.exit(1)
 
     # 步骤 3: 构建前端
-    if not build_frontend():
+    frontend_digest = build_frontend()
+    if not frontend_digest:
         sys.exit(1)
 
     # 步骤 4: PyInstaller 冻结后端
@@ -503,7 +378,7 @@ def main():
         return
 
     # 步骤 5: 构建 Tauri 应用
-    if not build_tauri():
+    if not build_tauri(frontend_digest):
         sys.exit(1)
 
     # 步骤 6: 验证输出

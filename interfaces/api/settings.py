@@ -13,7 +13,8 @@ from infrastructure.ai.process_environment import (
 from infrastructure.ai.vector_store_environment import VectorStoreEnvironmentSettings
 
 
-APP_RELEASE_VERSION = "4.10.0"
+# PyInstaller preserves this relative layout under the onedir resource root.
+APP_RELEASE_VERSION = (Path(__file__).resolve().parents[2] / "VERSION").read_text(encoding="utf-8").strip()
 BACKEND_BUILD_ID = "build-20260209-1200-c4d2"
 API_V1_PREFIX = "/api/v1"
 NOVELS_API_PREFIX = f"{API_V1_PREFIX}/novels"

@@ -37,7 +37,6 @@ VERSION_MANIFESTS = (
     Path("frontend/src-tauri/Cargo.toml"),
     Path("frontend/src-tauri/Cargo.lock"),
     Path("frontend/src-tauri/tauri.conf.json"),
-    Path("interfaces/api/settings.py"),
 )
 
 

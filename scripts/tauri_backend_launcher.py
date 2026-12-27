@@ -102,7 +102,12 @@ def main() -> None:
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
     os.environ.setdefault("HF_DATASETS_OFFLINE", "1")
 
-    if sys.argv[1:] == ["--check-providers"]:
+    if sys.argv[1:2] == ["--check-providers"]:
+        if len(sys.argv) > 2:
+            from interfaces.api.settings import APP_RELEASE_VERSION
+
+            if APP_RELEASE_VERSION != sys.argv[2]:
+                raise SystemExit(f"Backend version mismatch: {APP_RELEASE_VERSION} != {sys.argv[2]}")
         asyncio.run(_check_providers())
         return
 
