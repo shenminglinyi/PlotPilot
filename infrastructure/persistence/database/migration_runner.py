@@ -15,6 +15,14 @@ from infrastructure.persistence.database.sqlite_retry import (
 logger = logging.getLogger(__name__)
 
 
+def _ordered_migrations(directory: Path) -> list[Path]:
+    """Keep migration identities stable for existing databases."""
+    dependencies = {"add_macro_diagnosis_context_patch.sql": "add_macro_diagnosis_results.sql"}
+    return sorted(directory.glob("*.sql"), key=lambda path: (
+        dependencies.get(path.name, path.name), path.name in dependencies
+    ))
+
+
 def apply_migration_files(conn: sqlite3.Connection, migrations_dir: Path) -> None:
     """Apply SQL migrations idempotently using the existing tracking table."""
     retry_settings = get_sqlite_retry_settings()
@@ -64,7 +72,7 @@ def apply_migration_files(conn: sqlite3.Connection, migrations_dir: Path) -> Non
         return
 
     new_migrations = 0
-    for migration_path in sorted(migrations_dir.glob("*.sql")):
+    for migration_path in _ordered_migrations(migrations_dir):
         migration_file = migration_path.name
         if migration_file in applied:
             continue
@@ -111,7 +119,7 @@ def apply_migration_files_legacy(
         )
         return
 
-    for migration_path in sorted(migrations_dir.glob("*.sql")):
+    for migration_path in _ordered_migrations(migrations_dir):
         migration_file = migration_path.name
         try:
             migration_sql = migration_path.read_text(encoding="utf-8")
