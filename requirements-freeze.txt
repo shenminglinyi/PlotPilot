@@ -1,0 +1,3 @@
+# Desktop build tools. Updating this file invalidates the native backend cache.
+-r requirements-nsis.txt
+pyinstaller==6.22.3

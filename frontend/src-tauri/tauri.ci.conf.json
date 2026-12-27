@@ -1,0 +1,5 @@
+{
+  "build": {
+    "beforeBuildCommand": "node scripts/verify-prebuilt.mjs"
+  }
+}

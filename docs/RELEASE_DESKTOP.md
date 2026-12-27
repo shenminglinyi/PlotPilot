@@ -14,18 +14,18 @@
 
 ## 发布架构
 
-发布入口是 `.github/workflows/release.yml`，由 `v*` 标签触发：
+推送 `v*` 标签时，`.github/workflows/release.yml` 按以下顺序发布。
 
-1. `prepare` 校验版本与签名 Secret，创建或复用 Draft Release。
-2. `build` 在三个原生 runner 上并行构建冻结后端和 Tauri 包：
-   - `windows-latest`：Windows x64 / NSIS；
-   - `macos-latest`：Apple Silicon；
-   - `macos-15-intel`：Intel Mac。
-3. macOS 必须构建 `app,dmg`。`dmg` 是给用户安装的，`app` target 才会生成 updater 使用的 `.app.tar.gz` 和签名。
-4. `publish` 下载 Draft 中的全部资产，由 `scripts/build_updater_manifest.py` 生成公开下载 URL，再由 `scripts/validate_updater_manifest.py` 校验版本、平台键、资产和签名。
-5. 只有三个构建和最终校验全部成功，Release 才从 Draft 切换为 Latest。
+1. `prepare` 检查版本、发布文案和签名密钥，创建或复用草稿。与此同时，`frontend` 在 Linux 只构建一次前端，保存归档和文件树 SHA-256。
+2. Windows x64、Apple Silicon 和 Intel Mac 分别校验共享前端，再使用本机后端和 Rust 工具链并行打包。Windows 构建 NSIS，macOS 同时构建 `app,dmg`，以生成安装包、更新归档和签名。
+3. `publish` 下载草稿中的产物，生成 `latest.json`，核对六个平台键、三份更新签名和九个文件的名称与显示名。三端成功且校验通过后才公开为 Latest。
 
-这种设计保证单个平台失败时不会公开半成品，也避免并行 Tauri Action 争抢覆盖 `latest.json`。
+## 缓存与演练
+
+- `master` 有代码更新时自动预热三端缓存，纯文档和测试改动跳过。首次接入可在 Actions 的 Release desktop updater 页面选择 `master` 手动运行。手动运行只验证构建，不签名、创建草稿或发版。预热完成后再推标签，才能复用该次缓存。
+- 后端按平台、Python 环境、源码、依赖清单和内置资源匹配。命中后验证产物完整性，并用冻结程序检查实际版本和模型服务依赖。仅变更版本号时会刷新包内的 `VERSION`。校验失败时重新打包。
+- 依赖范围内有新版本需要主动纳入，或远端缓存损坏时，更新仓库变量 `PLOTPILOT_FREEZE_EPOCH` 并在 `master` 手动运行一次。可在三个任务的摘要里确认复用或重建状态。
+- 本地打包仍使用 `npm run build`。安装 `requirements-freeze.txt` 后，执行 `python scripts/build_backend_pyinstaller.py` 自动检查缓存。用 `--force` 强制重建，用 `--reuse-only` 验证已有后端。
 
 ## 密钥和 GitHub Secrets
 
@@ -61,7 +61,7 @@ python scripts/release_desktop.py prepare 4.8.2
 
 将本次说明写入 `docs/releases/<version>.md`，文件名不带 v。首行是以 `# ` 开头的发布标题，第二行留空，第三行用一行纯文本说明最重要的用户变化。应用内更新提示使用第三行，GitHub 发布页使用标题和第三行起的完整正文。下载链接中的版本号和文件名须与本次构建一致。
 
-工作流在没有版本说明时保留通用文案。若提供了文件但标题或摘要为空，发布会停止，草稿仍可检查。
+发布前运行 `python -m scripts.release_metadata 4.8.2` 校验文案。缺少说明、标题版本不符、摘要为空或安装链接不完整时，工作流会在创建草稿前停止。
 
 ### 1. 准备并同步版本
 
@@ -72,7 +72,7 @@ python scripts/sync_release_version.py
 python scripts/sync_release_version.py --check
 ```
 
-同步脚本会更新前端、Tauri、Cargo 和后端暴露的版本。不要只改 `package.json`。
+同步脚本会更新前端、Tauri 和 Cargo。后端直接读取 VERSION。不要只改 `package.json`。
 
 以上两条底层命令已包含在 `release_desktop.py prepare` 中，保留在这里用于单独排错。
 
@@ -94,7 +94,7 @@ cargo check --manifest-path frontend/src-tauri/Cargo.toml
 ```powershell
 git add -- VERSION frontend/package.json frontend/package-lock.json `
   frontend/src-tauri/Cargo.toml frontend/src-tauri/Cargo.lock `
-  frontend/src-tauri/tauri.conf.json interfaces/api/settings.py
+  frontend/src-tauri/tauri.conf.json docs/releases/4.8.2.md
 git commit -m "release: prepare 4.8.2"
 git push dev master
 ```
