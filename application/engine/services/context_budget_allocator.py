@@ -1058,31 +1058,35 @@ class ContextBudgetAllocator:
             return ""
         
         try:
-            kernel = self._get_character_kernel()
-            if kernel:
-                plan = kernel.plan_cast(
-                    novel_id,
-                    chapter_number,
-                    outline,
-                    scene_director=scene_director,
-                )
-                # Generation is allowed to auto-materialize the cast contract.
-                kernel.apply_cast_plan(plan)
-                locks = self._projection_locks_for_plan(novel_id, plan, tier="t0")
-                if not locks:
-                    locks = kernel.build_context_locks(novel_id, chapter_number, plan=plan).t0.strip()
-                parts = []
-                if locks:
-                    parts.append("【角色状态锚点】\n" + locks)
-                loc_hint = self._format_scene_location_hints(
-                    self.bible_repo.get_by_novel_id(NovelId(novel_id)),
-                    outline,
-                    scene_director,
-                )
-                if loc_hint:
-                    parts.append(loc_hint)
-                if parts:
-                    return "\n\n".join(parts)
+            try:
+                kernel = self._get_character_kernel()
+                if kernel:
+                    plan = kernel.plan_cast(
+                        novel_id,
+                        chapter_number,
+                        outline,
+                        scene_director=scene_director,
+                    )
+                    # Generation is allowed to auto-materialize the cast contract.
+                    kernel.apply_cast_plan(plan)
+                    locks = self._projection_locks_for_plan(novel_id, plan, tier="t0")
+                    if not locks:
+                        locks = kernel.build_context_locks(novel_id, chapter_number, plan=plan).t0.strip()
+                    parts = []
+                    if locks:
+                        parts.append("【角色状态锚点】\n" + locks)
+                    loc_hint = self._format_scene_location_hints(
+                        self.bible_repo.get_by_novel_id(NovelId(novel_id)),
+                        outline,
+                        scene_director,
+                    )
+                    if loc_hint:
+                        parts.append(loc_hint)
+                    if locks:
+                        return "\n\n".join(parts)
+
+            except Exception:
+                logger.warning("角色调度失败，改用本书人物档案 novel=%s", novel_id, exc_info=True)
 
             # 确保 novel_id 是正确的类型
             if isinstance(novel_id, str):

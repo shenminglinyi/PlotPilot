@@ -47,12 +47,32 @@ async def _run_chapter_aftermath(
     chapter_micro_beats: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     """与托管/守护进程同源的章后管线（叙事/向量、文风、KG；三元组与伏笔单次 LLM）。"""
-    await pipeline.run_after_chapter_saved(
-        novel_id,
-        chapter_number,
-        content,
-        chapter_micro_beats=chapter_micro_beats,
-    )
+    from uuid import uuid4
+    from application.engine.services.audit_snapshot import chapter_warnings
+    from application.engine.services.shared_state_repository import get_shared_state_repository
+
+    shared = get_shared_state_repository()
+    ticket = uuid4().hex
+    try:
+        shared.merge_raw_state(novel_id, manual_sync_ticket=ticket, manual_sync_result=None)
+    except Exception:
+        logger.warning("无法登记章后任务 novel=%s chapter=%s", novel_id, chapter_number)
+    try:
+        result = await pipeline.run_after_chapter_saved(
+            novel_id, chapter_number, content, chapter_micro_beats=chapter_micro_beats,
+        )
+    except Exception:
+        logger.exception("手动保存后的同步失败 novel=%s chapter=%s", novel_id, chapter_number)
+        result = {"narrative_sync_ok": False}
+    try:
+        # An older background task must not replace feedback for a more recent save.
+        current = shared.get_raw_state(novel_id) or {}
+        if current.get("manual_sync_ticket") == ticket:
+            shared.merge_raw_state(novel_id, manual_sync_result={
+                "chapter_number": chapter_number, "issues": chapter_warnings([], result or {}, None),
+            })
+    except Exception:
+        logger.warning("章后状态更新失败 novel=%s chapter=%s", novel_id, chapter_number)
 
 
 router = APIRouter(tags=["chapters"])

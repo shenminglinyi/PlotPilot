@@ -123,6 +123,9 @@
                   </div>
                 </div>
 
+                <n-alert v-if="manualSaveWarnings.length" type="warning" title="正文已保存，章后处理需要检查" role="status">
+                  <div v-for="warning in manualSaveWarnings" :key="warning.code">{{ warning.message }}</div>
+                </n-alert>
                 <div class="editor-body">
                   <div
                     class="editor-input-wrapper"
@@ -1163,6 +1166,10 @@ const writingPipelineStep = computed(() => {
   return Number.isFinite(ix) && ix >= 1 ? ix : null
 })
 /** 守护进程章末审阅快照（与 /autopilot/status 同源） */
+const manualSaveWarnings = computed(() => {
+  const sync = autopilotStatus.value?.manual_sync_result
+  return sync && sync.chapter_number === currentChapter.value?.number && Array.isArray(sync.issues) ? sync.issues : []
+})
 const autopilotChapterReview = computed(() => autopilotStatus.value?.last_chapter_audit ?? null)
 
 /** 在辅助撰稿且全托管运行中：只读，不可改稿与生成 */

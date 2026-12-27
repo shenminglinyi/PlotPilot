@@ -104,6 +104,14 @@ class ChapterReviewResult:
         }
 
 
+def _review_findings(data, field):
+    rows = data.get(field)
+    if not isinstance(rows, list):
+        return []
+    return [row for row in rows if isinstance(row, dict)
+            and isinstance(row.get("description"), str) and row["description"].strip()]
+
+
 class ChapterReviewService:
     """章节审稿服务"""
 
@@ -133,10 +141,15 @@ class ChapterReviewService:
         node_key = _REVIEW_PROMPT_KEYS.get(review_type, "")
         if not node_key:
             raise ValueError(f"未知审稿类型: {review_type}")
-        return get_prompt_gateway().render(
+        prompt = get_prompt_gateway().render(
             PromptContract(node_key=node_key, generation_profile="review_json"),
             variables,
         ).prompt
+        if review_type not in {"character", "timeline", "storyline", "foreshadowing"}:
+            return prompt
+        from domain.ai.value_objects.prompt import Prompt
+        return Prompt(system=prompt.system + "\n只报告能用原文和已知设定核实的具体问题。信息不足不算矛盾，无明确问题时返回空列表。",
+                      user=prompt.user)
 
     async def review_chapter(self, novel_id: str, chapter_number: int) -> ChapterReviewResult:
         """审稿章节"""
@@ -222,7 +235,7 @@ class ChapterReviewService:
             data, errs = parse_llm_json_to_dict(result.content)
 
             if data:
-                inconsistencies = data.get("inconsistencies", [])
+                inconsistencies = _review_findings(data, "inconsistencies")
                 for inconsistency in inconsistencies:
                     issues.append(ConsistencyIssue(
                         issue_type="character",
@@ -280,7 +293,7 @@ class ChapterReviewService:
             data, errs = parse_llm_json_to_dict(result.content)
 
             if data:
-                conflicts = data.get("conflicts", [])
+                conflicts = _review_findings(data, "conflicts")
                 for conflict in conflicts:
                     issues.append(ConsistencyIssue(
                         issue_type="timeline",
@@ -329,7 +342,7 @@ class ChapterReviewService:
         data, errs = parse_llm_json_to_dict(result.content)
 
         if data:
-            gaps = data.get("gaps", [])
+            gaps = _review_findings(data, "gaps")
             for gap in gaps:
                 issues.append(ConsistencyIssue(
                     issue_type="storyline",
@@ -385,7 +398,7 @@ class ChapterReviewService:
             data, errs = parse_llm_json_to_dict(result.content)
 
             if data:
-                missed_opportunities = data.get("missed_opportunities", [])
+                missed_opportunities = _review_findings(data, "missed_opportunities")
                 for opportunity in missed_opportunities:
                     issues.append(ConsistencyIssue(
                         issue_type="foreshadowing",

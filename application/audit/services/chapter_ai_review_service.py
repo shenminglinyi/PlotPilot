@@ -90,7 +90,10 @@ class ChapterAIReviewService:
         score = self._normalize_score(data.get("score"))
         summary = str(data.get("summary") or "").strip()
         raw_issues = data.get("issues") if isinstance(data.get("issues"), list) else []
-        issues = [self._normalize_issue(item) for item in raw_issues if isinstance(item, dict)]
+        issues = [
+            self._normalize_issue(item) for item in raw_issues
+            if isinstance(item, dict) and isinstance(item.get("description"), str) and item["description"].strip()
+        ]
         suggestions = self._normalize_suggestions(data.get("suggestions"))
 
         if any(issue.severity == "critical" for issue in issues):

@@ -90,3 +90,16 @@ async def test_chapter_ai_review_service_blocks_when_suggestions_missing():
             chapter_title="空建议",
             chapter_content="这是一段正文。",
         )
+
+
+def test_blank_critical_finding_cannot_veto_a_chapter():
+    from application.audit.services.chapter_review_service import _review_findings
+
+    empty = [{"severity": "critical", "description": "   "}, None]
+    assert not _review_findings({"is_consistent": False, "conflicts": empty}, "conflicts")
+    result = ChapterAIReviewService(FakeLLM({}))._normalize_result({
+        "status": "approved", "score": 91, "summary": "情节连贯",
+        "issues": empty, "suggestions": ["保留开头"],
+    })
+    assert result.status == "approved"
+    assert not result.issues

@@ -37,6 +37,7 @@ _WORKBENCH_CONTEXT_BACKFILL_ATTEMPTED_KEY = "_workbench_context_backfill_v2_atte
 
 # 守护进程经 _update_shared_state 写入、/status 需透出的运行时字段（不在 NovelState 模型内）
 _RUNTIME_STATUS_KEYS: tuple[str, ...] = (
+    "manual_sync_result",
     "writing_substep",
     "writing_substep_label",
     "total_beats",

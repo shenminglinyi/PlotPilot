@@ -2176,10 +2176,12 @@ async def sync_chapter_narrative_after_save(
             pending_foreshadows=pending_foreshadow_descs if pending_foreshadow_descs else None
         )
         summary = bundle.get("summary") or ""
+        flags["narrative_sync_ok"] = bool(summary.strip())
         key_events = bundle.get("key_events") or ""
         open_threads = bundle.get("open_threads") or ""
     except Exception as e:
         logger.warning("LLM 章末 bundle 失败 novel=%s ch=%s: %s", novel_id, chapter_number, e)
+        flags["narrative_sync_ok"] = False
         summary, key_events, open_threads = "", "", ""
         bundle = {"relation_triples": [], "foreshadow_hints": []}
 

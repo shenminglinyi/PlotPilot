@@ -77,6 +77,7 @@ export function buildAutopilotReactiveFingerprint(status: AutopilotStatusLike): 
     : ''
 
   return [
+    JSON.stringify(status.manual_sync_result ?? null),
     status.autopilot_status,
     status.current_stage,
     status.current_chapter_number,
