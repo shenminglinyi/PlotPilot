@@ -256,6 +256,7 @@ import {
 } from '@/components/icons'
 import { useWorkbenchResources } from '@/composables/useWorkbenchResources'
 import type { ForeshadowEntry } from '@/api/foreshadow'
+import { storyProgressPercent } from '@/domain/storyProgress'
 import NarrativeEvidencePanel from './NarrativeEvidencePanel.vue'
 import { characterPsycheApi, type CharacterPsycheDTO } from '@/api/engineCore'
 import { bibleApi, type CharacterDTO } from '@/api/bible'
@@ -310,7 +311,7 @@ const currentPhase = computed(() => normalizeStoryPhase(phase.value))
 
 const progressPct = computed(() => {
   const p = storyEvolution.value?.life_cycle?.progress ?? 0
-  return Math.round(p)
+  return storyProgressPercent(p)
 })
 
 const maxChapter = computed(() => storyEvolution.value?.chronotope?.max_chapter_in_book ?? 0)
