@@ -490,7 +490,8 @@ class AutoBibleGenerator:
         novel_id: str,
         premise: str,
         target_chapters: int,
-        stage: str = "all"
+        stage: str = "all",
+        *, novel=None,
     ) -> Dict[str, Any]:
         """生成并保存 Bible（支持分阶段）
 
@@ -582,7 +583,9 @@ class AutoBibleGenerator:
 
             # 基于已有世界观生成人物
             existing_worldbuilding = self._load_worldbuilding(novel_id)
-            bible_data = await self._generate_characters(premise, target_chapters, existing_worldbuilding)
+            bible_data = await self._generate_characters(
+                premise, target_chapters, existing_worldbuilding, novel=novel, novel_id=novel_id,
+            )
             chars_payload = bible_data.get("characters") or []
             if not chars_payload:
                 raise ValueError(
@@ -1156,26 +1159,46 @@ class AutoBibleGenerator:
         yield {"type": "done", "style": "".join(chunks).strip()}
 
     # 维度定义：key → (label, field_definitions)
-    async def _generate_characters(self, premise: str, target_chapters: int, worldbuilding: Dict[str, Any]) -> Dict[str, Any]:
-        """基于世界观生成人物"""
-        from application.world.services.narrative_contract_text import build_worldbuilding_prompt_fields
+    def _character_prompt(self, premise, target_chapters, worldbuilding, *, novel, novel_id) -> Prompt:
+        from application.world.services.narrative_contract_text import (
+            build_worldbuilding_prompt_fields, format_style_notes_for_prompt,
+        )
 
-        wb_fields = build_worldbuilding_prompt_fields(worldbuilding_slices=worldbuilding)
+        def locked(key: str) -> str:
+            return str(getattr(novel, f"locked_{key}", "") or "").strip()
 
-        prompt = _render_required_bible_prompt(
+        genre = locked("genre")
+        parts = [part.strip() for part in genre.split("/") if part.strip()]
+        bible = self.bible_service.get_bible_by_novel(novel_id) if novel_id else None
+        style = format_style_notes_for_prompt(bible)
+        return _render_required_bible_prompt(
             BIBLE_CHARACTERS,
             {
-                **wb_fields,
+                **build_worldbuilding_prompt_fields(worldbuilding_slices=worldbuilding),
                 "novel.premise": premise,
+                "novel.genre_major": parts[0] if parts else "",
+                "novel.genre_theme": parts[1] if len(parts) > 1 else "",
+                "novel.genre_label": genre,
+                "novel.world_preset": locked("world_preset"),
+                "novel.writing_style": locked("writing_style"),
+                "novel.special_requirements": locked("special_requirements"),
                 "premise": premise,
                 "target_chapters": target_chapters,
                 "worldbuilding.content": worldbuilding or {},
-                "worldbuilding.style": "",
-                "style_guide": "",
+                "worldbuilding.style": style,
+                "style_guide": style,
                 "existing_characters": "",
             },
         )
 
+    async def _generate_characters(
+        self, premise: str, target_chapters: int, worldbuilding: Dict[str, Any],
+        *, novel=None, novel_id: str = "",
+    ) -> Dict[str, Any]:
+        """基于世界观生成人物"""
+        prompt = self._character_prompt(
+            premise, target_chapters, worldbuilding, novel=novel, novel_id=novel_id,
+        )
         return await self._call_llm_and_parse_with_retry(prompt.system, prompt.user)
 
     # ── 流式人物生成 ──
@@ -1185,6 +1208,7 @@ class AutoBibleGenerator:
         premise: str,
         target_chapters: int,
         worldbuilding: Dict[str, Any],
+        *, novel=None, novel_id: str = "",
     ) -> AsyncIterator[Dict[str, Any]]:
         """流式生成人物：LLM 逐 token 输出，增量解析 JSON 数组，
         每解析完一个角色对象立即 yield 给调用方。
@@ -1194,21 +1218,8 @@ class AutoBibleGenerator:
             {"type": "chunk", "text": str}   — 原始 token（可选，用于调试/进度）
             {"type": "done", "count": int}   — 全部完成
         """
-        from application.world.services.narrative_contract_text import build_worldbuilding_prompt_fields
-
-        wb_fields = build_worldbuilding_prompt_fields(worldbuilding_slices=worldbuilding)
-        prompt = _render_required_bible_prompt(
-            BIBLE_CHARACTERS,
-            {
-                **wb_fields,
-                "novel.premise": premise,
-                "premise": premise,
-                "target_chapters": target_chapters,
-                "worldbuilding.content": worldbuilding or {},
-                "worldbuilding.style": "",
-                "style_guide": "",
-                "existing_characters": "",
-            },
+        prompt = self._character_prompt(
+            premise, target_chapters, worldbuilding, novel=novel, novel_id=novel_id,
         )
         config = GenerationConfig(max_tokens=4096, temperature=0.7)
 

@@ -341,7 +341,7 @@ async def generate_bible(
                 novel_id,
                 premise,
                 novel.target_chapters,
-                stage=stage
+                stage=stage, novel=novel,
             )
 
             # 构建 Bible 摘要供 Knowledge 生成使用
@@ -867,7 +867,7 @@ async def _sse_bible_generator(
             used_char_ids = set()
 
             async for item in bible_generator._stream_generate_characters(
-                premise, novel.target_chapters, existing_worldbuilding
+                premise, novel.target_chapters, existing_worldbuilding, novel=novel, novel_id=novel_id,
             ):
                 if item["type"] == "character":
                     char_data = item["content"]
