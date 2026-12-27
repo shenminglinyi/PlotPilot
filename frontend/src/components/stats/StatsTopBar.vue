@@ -21,6 +21,8 @@
       </template>
     </div>
     <div class="top-bar-actions">
+      <router-link v-if="!focus" class="pp-link" :to="{ path: '/plugins/character-candidates', query: { project: slug } }"
+        title="人物候选（实验）" aria-label="人物候选（实验）"><People /></router-link>
       <button class="pp-button focus" :aria-pressed="focus" :title="focus ? '退出专注写作' : '专注写作'" @click="$emit('focus')">
         <Focus />{{ focus ? '退出专注' : '专注写作' }}
       </button>
@@ -40,7 +42,7 @@ import { novelApi } from '@/api/novel'
 import GlobalLLMEntryButton from '@/components/global/GlobalLLMEntryButton.vue'
 import PromptPlazaEntryButton from '@/components/global/PromptPlazaEntryButton.vue'
 
-import { Refresh, Download, Settings, Focus, Pilot, ChevronDown, Prompt, Draft, BookOpen, Quill, Clipboard } from '@/components/icons'
+import { People, Refresh, Download, Settings, Focus, Pilot, ChevronDown, Prompt, Draft, BookOpen, Quill, Clipboard } from '@/components/icons'
 import BrandMark from '@/components/brand/BrandMark.vue'
 
 const props = defineProps<{

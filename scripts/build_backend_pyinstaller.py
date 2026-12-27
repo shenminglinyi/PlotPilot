@@ -222,6 +222,9 @@ def _run_pyinstaller() -> None:
         cmd.extend(["--hidden-import", mod])
 
     sep = os.pathsep
+    official_plugins = PROJ_ROOT / "official-plugins"
+    if official_plugins.is_dir():
+        cmd.extend(["--add-data", f"{official_plugins}{sep}official-plugins"])
     if PROMPTS_SRC.is_dir():
         cmd.extend(
             ["--add-data", f"{PROMPTS_SRC}{sep}infrastructure/ai/prompts"]

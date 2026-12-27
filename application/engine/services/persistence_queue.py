@@ -10,6 +10,7 @@
 - 一致性：所有写操作序列化，无锁竞争
 - 数据安全：队列中的命令在内存中排队，亚秒级落盘
 """
+import asyncio
 import json
 import logging
 import multiprocessing as mp
@@ -156,6 +157,32 @@ class PersistenceQueue:
         except Exception as e:
             logger.error(f"推入持久化队列失败: {e}")
             return False
+
+    async def execute_confirmed(self, command_type: str, payload: Dict, timeout: float = 5.0):
+        """Await the same writer as synchronous callers. Check the business ID after a timeout."""
+        if not self.is_consumer_running():
+            raise RuntimeError("Persistence writer is unavailable")
+        token = uuid4().hex
+        reply = Future()
+        with self._reply_lock:
+            if len(self._local_replies) >= 32:
+                raise RuntimeError("Persistence confirmed-command capacity reached")
+            if command_type not in self._handlers:
+                raise ValueError(f"Unknown persistence command: {command_type}")
+            self._local_replies[token] = reply
+
+        def release(_future):
+            with self._reply_lock:
+                self._local_replies.pop(token, None)
+
+        reply.add_done_callback(release)
+        try:
+            if not self.push(command_type, payload, command_id=token):
+                raise RuntimeError("Persistence queue is unavailable")
+        except Exception:
+            reply.cancel()
+            raise
+        return await asyncio.wait_for(asyncio.wrap_future(reply), timeout)
 
     def submit_and_wait(self, command_type: str, payload: dict, timeout: float):
         """API 进程等待本条命令被写入者执行，并取得执行结果。"""
@@ -458,6 +485,13 @@ def inject_persistence_queue(queue: mp.Queue) -> None:
 def register_persistence_handlers() -> None:
     """注册所有持久化处理器（主进程启动时调用）"""
     pq = get_persistence_queue()
+
+    def handle_plugin_pilot(payload: Dict):
+        from infrastructure.persistence.database.connection import get_database
+        from infrastructure.persistence.database.plugin_pilot_store import PilotStore
+        return PilotStore(get_database()).handle(payload)
+
+    pq.register_handler("plugin_pilot", handle_plugin_pilot)
 
     # ── 通用 SQL 执行器（CQRS 统一写入通道）──
     # 守护进程不再直接写 DB，所有写操作统一推 (sql, params) 到队列，
