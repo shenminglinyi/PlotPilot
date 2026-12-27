@@ -14,6 +14,8 @@ from datetime import datetime
 import logging
 
 from domain.novel.entities.chapter import Chapter
+from domain.novel.value_objects.novel_id import NovelId
+from domain.novel.value_objects.storyline_status import StorylineStatus
 from domain.novel.repositories.chapter_repository import ChapterRepository
 from domain.cast.repositories.cast_repository import CastRepository
 from domain.novel.repositories.timeline_repository import TimelineRepository
@@ -154,7 +156,8 @@ class ChapterReviewService:
     async def review_chapter(self, novel_id: str, chapter_number: int) -> ChapterReviewResult:
         """审稿章节"""
         ensure_trace(novel_id=novel_id, stage="audit.chapter.review", stage_label="章节审稿")
-        chapter = self.chapter_repo.get_by_number(novel_id, chapter_number)
+        book = NovelId(novel_id)
+        chapter = self.chapter_repo.get_by_novel_and_number(book, chapter_number)
         if not chapter:
             raise ValueError(f"Chapter {chapter_number} not found")
 
@@ -164,19 +167,19 @@ class ChapterReviewService:
         issues: List[ConsistencyIssue] = []
 
         # 1. 人物一致性检查
-        character_issues = await self._check_character_consistency(novel_id, chapter)
+        character_issues = await self._check_character_consistency(book, chapter)
         issues.extend(character_issues)
 
         # 2. 时间线一致性检查
-        timeline_issues = await self._check_timeline_consistency(novel_id, chapter)
+        timeline_issues = await self._check_timeline_consistency(book, chapter)
         issues.extend(timeline_issues)
 
         # 3. 故事线连贯性检查
-        storyline_issues = await self._check_storyline_consistency(novel_id, chapter)
+        storyline_issues = await self._check_storyline_consistency(book, chapter)
         issues.extend(storyline_issues)
 
         # 4. 伏笔使用检查
-        foreshadowing_issues = await self._check_foreshadowing_usage(novel_id, chapter)
+        foreshadowing_issues = await self._check_foreshadowing_usage(book, chapter)
         issues.extend(foreshadowing_issues)
 
         # 5. 生成改进建议
@@ -195,7 +198,7 @@ class ChapterReviewService:
 
     async def _check_character_consistency(
         self,
-        novel_id: str,
+        novel_id: NovelId,
         chapter: Chapter
     ) -> List[ConsistencyIssue]:
         """检查人物一致性"""
@@ -222,7 +225,10 @@ class ChapterReviewService:
                 "character",
                 {
                     "character_name": char_name,
-                    "character_profile": character.to_dict(),
+                    "character_profile": {
+                        "name": character.name, "aliases": character.aliases,
+                        "role": character.role, "traits": character.traits, "note": character.note,
+                    },
                     "chapter_content": chapter.content,
                 },
             )
@@ -241,7 +247,7 @@ class ChapterReviewService:
                         issue_type="character",
                         severity=inconsistency.get("severity", "warning"),
                         description=inconsistency.get("description", ""),
-                        location=f"Chapter {chapter.chapter_number}",
+                        location=f"Chapter {chapter.number}",
                         suggestion=inconsistency.get("suggestion")
                     ))
             else:
@@ -251,7 +257,7 @@ class ChapterReviewService:
 
     async def _check_timeline_consistency(
         self,
-        novel_id: str,
+        novel_id: NovelId,
         chapter: Chapter
     ) -> List[ConsistencyIssue]:
         """检查时间线一致性"""
@@ -263,18 +269,18 @@ class ChapterReviewService:
             return issues
 
         # 获取当前章节的时间线事件
-        current_events = [e for e in timeline_registry.events if e.chapter_number == chapter.chapter_number]
+        current_events = [e for e in timeline_registry.events if e.chapter_number == chapter.number]
 
         # 获取前置章节的时间线事件
-        previous_events = [e for e in timeline_registry.events if e.chapter_number < chapter.chapter_number]
+        previous_events = [e for e in timeline_registry.get_all_events_sorted() if e.chapter_number < chapter.number]
 
         # 使用 LLM 检查时间线冲突
         if current_events and previous_events:
             current_events_str = "\n".join(
-                f"- {e.description} ({e.time_type})" for e in current_events
+                f"- {e.event} ({e.timestamp})" for e in current_events
             )
             previous_events_str = "\n".join(
-                f"- {e.description} ({e.time_type})" for e in previous_events[-5:]
+                f"- {e.event} ({e.timestamp})" for e in previous_events[-5:]
             )
             prompt = self._render_review_prompt(
                 "timeline",
@@ -299,7 +305,7 @@ class ChapterReviewService:
                         issue_type="timeline",
                         severity=conflict.get("severity", "warning"),
                         description=conflict.get("description", ""),
-                        location=f"Chapter {chapter.chapter_number}",
+                        location=f"Chapter {chapter.number}",
                         suggestion=conflict.get("suggestion")
                     ))
             else:
@@ -309,21 +315,24 @@ class ChapterReviewService:
 
     async def _check_storyline_consistency(
         self,
-        novel_id: str,
+        novel_id: NovelId,
         chapter: Chapter
     ) -> List[ConsistencyIssue]:
         """检查故事线连贯性"""
         issues = []
 
         # 获取活跃的故事线
-        active_storylines = self.storyline_repo.get_active_storylines(novel_id)
+        active_storylines = [
+            line for line in self.storyline_repo.get_by_novel_id(novel_id)
+            if line.status == StorylineStatus.ACTIVE
+        ]
 
         if not active_storylines:
             return issues
 
         # 使用 LLM 检查故事线连贯性
         storylines_str = "\n".join(
-            f"- {s.name} ({s.storyline_type}): {s.progress_summary or '无进展摘要'}"
+            f"- {s.name} ({s.storyline_type.value}): {s.progress_summary or '无进展摘要'}"
             for s in active_storylines
         )
         prompt = self._render_review_prompt(
@@ -348,7 +357,7 @@ class ChapterReviewService:
                     issue_type="storyline",
                     severity=gap.get("severity", "suggestion"),
                     description=gap.get("description", ""),
-                    location=f"Chapter {chapter.chapter_number}",
+                    location=f"Chapter {chapter.number}",
                     suggestion=gap.get("suggestion")
                 ))
         else:
@@ -358,29 +367,28 @@ class ChapterReviewService:
 
     async def _check_foreshadowing_usage(
         self,
-        novel_id: str,
+        novel_id: NovelId,
         chapter: Chapter
     ) -> List[ConsistencyIssue]:
         """检查伏笔使用"""
         issues = []
 
         # 获取未回收的伏笔
-        unrevealed_foreshadowings = self.foreshadowing_repo.get_unrevealed(novel_id)
-
-        if not unrevealed_foreshadowings:
+        registry = self.foreshadowing_repo.get_by_novel_id(novel_id)
+        if not registry:
             return issues
 
-        # 使用向量检索找到相关伏笔
-        relevant_foreshadowings = self.vector_store.search(
-            query_text=chapter.content[:500],  # 使用章节开头作为查询
-            top_k=5
-        )
-
-        # 使用 LLM 检查伏笔是否被合理使用
-        if relevant_foreshadowings:
+        # 只审查本书已埋下的伏笔，优先即将到期的线索，避免跨书匹配或泄露未来章节。
+        planted = [
+            hint for hint in registry.get_unresolved()
+            if hint.planted_in_chapter <= chapter.number
+        ]
+        planted.sort(key=lambda hint: (
+            hint.suggested_resolve_chapter or float("inf"), -hint.planted_in_chapter,
+        ))
+        if planted:
             foreshadowings_str = "\n".join(
-                f"- {f.get('metadata', {}).get('description', '无描述')}"
-                for f in relevant_foreshadowings
+                f"- 第{hint.planted_in_chapter}章：{hint.description}" for hint in planted[:5]
             )
             prompt = self._render_review_prompt(
                 "foreshadowing",
@@ -404,7 +412,7 @@ class ChapterReviewService:
                         issue_type="foreshadowing",
                         severity="suggestion",
                         description=opportunity.get("description", ""),
-                        location=f"Chapter {chapter.chapter_number}",
+                        location=f"Chapter {chapter.number}",
                         suggestion=opportunity.get("suggestion")
                     ))
             else:
@@ -439,7 +447,7 @@ class ChapterReviewService:
             prompt = self._render_review_prompt(
                 "improvement",
                 {
-                    "chapter_number": chapter.chapter_number,
+                    "chapter_number": chapter.number,
                     "chapter_title": chapter.title,
                     "issues_list": issues_str,
                 },
