@@ -189,3 +189,38 @@ async def fetch_embedding_models(body: FetchModelsRequest):
     )
     result = await list_models(payload)
     return [m.id for m in result.items]
+
+
+@embedding_router.post("/test")
+async def test_embedding_connection(body: EmbeddingConfigUpdate):
+    """Use synthetic input only. Do not modify the config or the novel index."""
+    import asyncio
+    from infrastructure.ai.openai_embedding_service import OpenAIEmbeddingService
+    from infrastructure.ai.url_utils import is_local_openai_endpoint
+
+    if not body.model.strip() or not body.base_url.strip():
+        raise HTTPException(400, "请填写嵌入模型 ID 和 Base URL")
+    if not body.api_key.strip() and not is_local_openai_endpoint(body.base_url):
+        raise HTTPException(400, "请填写嵌入网关的 API Key")
+    phase = "单条"
+    service = None
+    try:
+        service = OpenAIEmbeddingService(body.api_key, body.base_url, body.model)
+        async with asyncio.timeout(25):
+            vector = await service.embed("PlotPilot test")
+            phase = "批量"
+            await service.embed_batch(["PlotPilot A", "PlotPilot B"])
+        return {"dimension": len(vector)}
+    except Exception as exc:
+        cause = exc.__cause__ or exc
+        status = getattr(cause, "status_code", None)
+        message = {
+            401: "密钥无效", 403: "没有模型访问权限", 404: "请检查 Base URL 和模型 ID",
+            429: "请求过多或配额不足",
+        }.get(status, "请检查服务地址、已加载的模型和向量格式")
+        if isinstance(exc, TimeoutError):
+            message = "连接超时，请检查本机服务或网络"
+        raise HTTPException(400, f"{phase}嵌入测试失败，{message}") from None
+    finally:
+        if service is not None:
+            await service.client.close()

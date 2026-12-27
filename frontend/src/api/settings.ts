@@ -71,6 +71,9 @@ export const settingsApi = {
   updateEmbeddingConfig: (data: EmbeddingConfig) =>
     apiClient.put<EmbeddingConfig>('/settings/embedding', data),
 
+  testEmbedding: (data: EmbeddingConfig) =>
+    apiClient.post<{ dimension: number }>('/settings/embedding/test', data),
+
   fetchEmbeddingModels: (data: { provider: string; api_key: string; base_url: string }) =>
     apiClient.post<string[]>('/settings/embedding/fetch-models', data),
 

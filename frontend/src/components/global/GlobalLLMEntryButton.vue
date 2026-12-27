@@ -42,7 +42,7 @@
                 :value="embeddingForm.mode === 'openai'"
                 @update:value="embeddingForm.mode = $event ? 'openai' : 'local'"
               />
-              <span class="emb-mode-label" :class="{ active: embeddingForm.mode === 'openai' }">云端模型</span>
+              <span class="emb-mode-label" :class="{ active: embeddingForm.mode === 'openai' }">兼容接口</span>
             </div>
 
             <!-- Local mode -->
@@ -132,6 +132,7 @@
 
             <!-- Cloud mode -->
             <div v-else class="emb-cloud-form">
+              <p>LM Studio 可填 http://127.0.0.1:1234/v1，本机未开启认证时可留空密钥。测试仅发送三条示例文本。</p>
               <n-form label-placement="left" label-width="100">
                 <n-form-item label="API Key">
                   <n-input
@@ -143,7 +144,7 @@
                 </n-form-item>
                 <n-form-item label="Base URL">
                   <n-input
-                    v-model:value="embeddingForm.base_url"
+                    :value="embeddingForm.base_url" @update:value="changeEndpoint"
                     placeholder="https://api.openai.com/v1"
                   />
                 </n-form-item>
@@ -160,7 +161,7 @@
                     <n-button
                       size="small"
                       :loading="fetchingEmbeddingModels"
-                      :disabled="!embeddingForm.api_key || !embeddingForm.base_url"
+                      :disabled="!canConnect"
                       @click="handleFetchEmbeddingModels"
                     >
                       获取列表
@@ -170,7 +171,12 @@
               </n-form>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; margin-top: 16px">
+            <n-alert v-if="notice" :type="notice.type">{{ notice.text }}</n-alert>
+            <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 16px">
+              <n-button v-if="embeddingForm.mode === 'openai'" :loading="testing"
+                :disabled="!canConnect || !embeddingForm.model.trim()" @click="testEmbedding">
+                测试连接
+              </n-button>
               <n-button
                 type="primary"
                 :loading="embeddingSaving"
@@ -191,7 +197,8 @@
 import { Warning as PpWarning } from '@/components/icons'
 import { Pilot } from '@/components/icons'
 defineExpose({ open: openPanel })
-import { ref, watch } from 'vue'
+import { isLocalGateway } from '../workbench/llmProfiles'
+import { computed, ref, watch } from 'vue'
 import { NModal, NButton, NSwitch, NForm, NFormItem, NInput, NSelect, NSpin, NAlert, NProgress } from 'naive-ui'
 import { settingsApi, type EmbeddingConfig, type ExtensionsStatus, type InstallEvent } from '../../api/settings'
 import LLMControlPanel from '../workbench/LLMControlPanel.vue'
@@ -233,7 +240,7 @@ async function checkExtensionsStatus() {
   try {
     extensionsStatus.value = await settingsApi.getExtensionsStatus()
   } catch {
-    // 静默失败
+    // 扩展包状态与网关连接无关。
   } finally {
     extensionsChecking.value = false
   }
@@ -291,6 +298,35 @@ const embeddingForm = ref<EmbeddingConfig>({
   model_path: '',
 })
 
+const testing = ref(false)
+const notice = ref<{ type: 'success' | 'error', text: string }>()
+const canConnect = computed(() => {
+  const { base_url, api_key } = embeddingForm.value
+  return !!base_url.trim() && (!!api_key.trim() || isLocalGateway(base_url))
+})
+let revision = 0
+watch(embeddingForm, () => { revision++; notice.value = undefined }, { deep: true, flush: 'sync' })
+
+function changeEndpoint(base: string) {
+  if (base === embeddingForm.value.base_url) return
+  embeddingForm.value.base_url = base
+  embeddingForm.value.api_key = ''
+  embeddingModelOptions.value = []
+}
+
+async function testEmbedding() {
+  const requested = revision
+  testing.value = true
+  try {
+    const { dimension } = await settingsApi.testEmbedding({ ...embeddingForm.value })
+    if (revision === requested) notice.value = { type: 'success', text: '单条和批量测试通过，向量维度为 ' + dimension }
+  } catch (err) {
+    if (revision === requested) notice.value = { type: 'error', text: err instanceof Error ? err.message : '嵌入连接失败，请检查网关和模型。' }
+  } finally {
+    testing.value = false
+  }
+}
+
 async function loadEmbeddingConfig() {
   embeddingLoading.value = true
   try {
@@ -300,7 +336,8 @@ async function loadEmbeddingConfig() {
       embeddingModelOptions.value = [{ label: cfg.model, value: cfg.model }]
     }
   } catch {
-    // 静默失败，使用默认值
+    notice.value = { type: 'error', text: '读取嵌入配置失败，请重新打开设置。' }
+    embeddingLoaded = false
   } finally {
     embeddingLoading.value = false
   }
@@ -311,14 +348,16 @@ async function handleSaveEmbedding() {
   try {
     const result = await settingsApi.updateEmbeddingConfig({ ...embeddingForm.value })
     embeddingForm.value = result
+    notice.value = { type: 'success', text: '嵌入配置已保存。' }
   } catch {
-    // 由 naive-ui form 处理错误提示
+    notice.value = { type: 'error', text: '保存失败，请检查嵌入配置。' }
   } finally {
     embeddingSaving.value = false
   }
 }
 
 async function handleFetchEmbeddingModels() {
+  const requested = revision
   fetchingEmbeddingModels.value = true
   try {
     const models = await settingsApi.fetchEmbeddingModels({
@@ -326,9 +365,11 @@ async function handleFetchEmbeddingModels() {
       api_key: embeddingForm.value.api_key,
       base_url: embeddingForm.value.base_url,
     })
+    if (revision !== requested) return
+    notice.value = undefined
     embeddingModelOptions.value = models.map((m: string) => ({ label: m, value: m }))
   } catch {
-    // 静默失败
+    if (revision === requested) notice.value = { type: 'error', text: '获取模型列表失败，也可直接输入模型 ID 并测试连接。' }
   } finally {
     fetchingEmbeddingModels.value = false
   }

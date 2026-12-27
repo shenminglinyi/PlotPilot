@@ -72,3 +72,13 @@ export function apiLabel(api: string) {
   }
   return labels[api] || api
 }
+
+export function isLocalGateway(base: string): boolean {
+  try {
+    const url = new URL(base)
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
+      ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && url.port !== '0'
+  } catch {
+    return false
+  }
+}

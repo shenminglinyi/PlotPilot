@@ -612,18 +612,13 @@ def get_embedding_service():
 
     try:
         if _mode == "openai":
-            live_settings = get_backend_settings()
-            key = _api_key or live_settings.embedding.api_key or live_settings.llm.openai_api_key or ""
-            if not key:
-                logger.warning("embedding mode=openai 但未配置 API Key，向量检索已禁用")
-                return None
             if not (_model or "").strip():
                 logger.warning("embedding mode=openai 但未配置模型 ID（model / EMBEDDING_MODEL），向量检索已禁用")
                 return None
             from infrastructure.ai.openai_embedding_service import OpenAIEmbeddingService
             logger.info("使用 OpenAI 嵌入服务 (DB配置): base_url=%s, model=%s", _base_url, _model)
             return OpenAIEmbeddingService(
-                api_key=key,
+                api_key=_api_key,
                 base_url=_base_url or None,
                 model=_model,
             )

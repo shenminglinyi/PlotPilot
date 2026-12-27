@@ -17,6 +17,7 @@ from infrastructure.ai.url_utils import (
     normalize_anthropic_base_url,
     normalize_gemini_base_url,
     normalize_openai_base_url,
+    is_local_openai_endpoint,
 )
 from infrastructure.persistence.database.connection import get_database
 from infrastructure.persistence.database.write_dispatch import sqlite_writes_bypass_queue
@@ -203,6 +204,15 @@ class LLMControlService:
                 default_model='',
                 description='适用于所有 OpenAI-compatible 网关：OpenAI、DeepSeek、Qwen、GLM、豆包、SiliconFlow、OpenRouter 等。',
                 tags=['custom', 'openai-compatible', 'domestic'],
+            ),
+            LLMPreset(
+                key='lm-studio',
+                label='LM Studio · 本机',
+                protocol='openai',
+                default_base_url='http://127.0.0.1:1234/v1',
+                default_model='',
+                description='启动本机服务后选择已加载的模型。未开启认证时可留空密钥。',
+                tags=['local', 'openai-compatible'],
             ),
             LLMPreset(
                 key='openai-official',
@@ -438,12 +448,15 @@ class LLMControlService:
     def resolve_profile(self, profile: LLMProfile) -> LLMProfile:
         profile = self._normalize_profile(profile)
         preset = self.get_preset_map().get(profile.preset_key)
-        if preset is None or preset.protocol != profile.protocol:
-            return profile
-        return profile.model_copy(update={
-            'base_url': profile.base_url or preset.default_base_url,
-            'model': profile.model or preset.default_model,
-        })
+        if preset and preset.protocol == profile.protocol:
+            profile = profile.model_copy(update={
+                'base_url': profile.base_url or preset.default_base_url,
+                'model': profile.model or preset.default_model,
+            })
+        if profile.protocol == 'openai' and not profile.api_key and is_local_openai_endpoint(profile.base_url):
+            # SDK requires a nonempty token. Never persist it or reuse a cloud key.
+            return profile.model_copy(update={'api_key': 'lm-studio'})
+        return profile
 
     @staticmethod
     def effective_api_id(profile: LLMProfile) -> str:

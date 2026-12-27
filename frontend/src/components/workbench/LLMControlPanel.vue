@@ -130,6 +130,7 @@ import {
   apiLabel, createProfile, extraFields, matchPreset, taskNames, toDraft, toProfile,
   type DraftConfig, type ProfileDraft,
 } from './llmProfiles'
+import { isLocalGateway } from './llmProfiles'
 
 const message = useMessage()
 const saved = ref<LLMControlPanelData>()
@@ -153,7 +154,7 @@ const hasKey = computed(() => {
   const profile = current.value
   const primary = main.value
   if (!profile || !primary) return false
-  if (profile.api_key.trim()) return true
+  if (profile.api_key.trim() || (profile.protocol === 'openai' && isLocalGateway(profile.base_url))) return true
   return task.value && primary.protocol === profile.protocol && Boolean(primary.api_key.trim())
     && (!profile.base_url.trim() || profile.base_url.trim() === primary.base_url.trim())
 })
@@ -298,7 +299,7 @@ async function save(activate: boolean) {
     }
     const activeId = activate ? current.value.id : config.active_profile_id
     const active = profiles.find(p => p.id === activeId)
-    if (activate && (!active?.model || !active.api_key)) throw new Error('启用前请填写 API Key 和模型 ID')
+    if (activate && (!active?.model || (!active.api_key && !(active.protocol === 'openai' && isLocalGateway(active.base_url))))) throw new Error('启用前请填写 API Key 和模型 ID')
     const previous = selectedId.value
     saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
     restore()

@@ -2,6 +2,7 @@
 from typing import List, Optional
 
 import httpx
+from infrastructure.ai.url_utils import is_local_openai_endpoint, normalize_openai_base_url
 from openai import AsyncOpenAI
 from domain.ai.services.embedding_service import EmbeddingService
 from infrastructure.ai.embedding_environment import EmbeddingEnvironmentSettings
@@ -28,11 +29,22 @@ class OpenAIEmbeddingService(EmbeddingService):
             ValueError: 如果 API Key 或模型 ID 未设置
         """
         env = EmbeddingEnvironmentSettings.from_env()
-        _api_key = api_key or env.api_key_with_openai_fallback
+        _base_url = normalize_openai_base_url(base_url or env.base_url)
+        _api_key = (api_key or "").strip()
         if not _api_key:
-            raise ValueError("EMBEDDING_API_KEY or OPENAI_API_KEY environment variable is required")
-
-        _base_url = base_url or env.base_url or None
+            if is_local_openai_endpoint(_base_url):
+                _api_key = "lm-studio"
+            elif _base_url == normalize_openai_base_url(env.base_url):
+                _api_key = env.api_key if _base_url else env.api_key_with_openai_fallback
+        if not _api_key:
+            if not _base_url:
+                raise ValueError("EMBEDDING_API_KEY or OPENAI_API_KEY environment variable is required")
+            raise ValueError("请填写嵌入网关的 API Key")
+        resolved = (model or env.model or "").strip()
+        if not resolved:
+            raise ValueError(
+                "未配置嵌入模型 ID：请在数据库 embedding 设置中填写 model，或设置环境变量 EMBEDDING_MODEL。"
+            )
         self._http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(env.http_timeout_settings),
             trust_env=False,
@@ -40,13 +52,9 @@ class OpenAIEmbeddingService(EmbeddingService):
         self.client = AsyncOpenAI(
             api_key=_api_key,
             base_url=_base_url,
+            max_retries=0,
             http_client=self._http_client,
         )
-        resolved = (model or env.model or "").strip()
-        if not resolved:
-            raise ValueError(
-                "未配置嵌入模型 ID：请在数据库 embedding 设置中填写 model，或设置环境变量 EMBEDDING_MODEL。"
-            )
         self.model = resolved
         self._dimension: int = 0
 

@@ -23,11 +23,24 @@ def normalize_openai_base_url(url: Optional[str]) -> Optional[str]:
     raw = url.strip()
     if '://' not in raw:
         raw = f'https://{raw}'
-    root = _strip_known_suffix(raw, ('/chat/completions', '/responses', '/completions', '/models'))
+    root = _strip_known_suffix(raw, ('/chat/completions', '/responses', '/completions', '/models', '/embeddings'))
     parsed = urlsplit(root)
     if not parsed.path and parsed.hostname in {"api.openai.com", "api.deepseek.com"}:
         root += '/v1'
     return root
+
+
+def is_local_openai_endpoint(url: Optional[str]) -> bool:
+    """Only loopback servers can opt out of a credential."""
+    try:
+        address = urlsplit(url or "")
+        return (
+            address.scheme in {"http", "https"}
+            and address.hostname in {"127.0.0.1", "localhost", "::1"}
+            and address.username is None and address.port != 0
+        )
+    except ValueError:
+        return False
 
 
 def openai_api_for(

@@ -23,7 +23,7 @@
       </span>
       <n-input v-model:value="profile.api_key" @update:value="profile.clear_api_key = false" type="password" show-password-on="click"
         :input-props="{ autocomplete: 'new-password' }" :disabled="busy"
-        :placeholder="task ? '同一协议和地址可留空，沿用主力密钥' : '填写当前服务商的密钥'" />
+        :placeholder="profile.protocol === 'openai' && isLocalGateway(profile.base_url) ? '本机服务未开启认证时可留空' : task ? '同一协议和地址可留空，沿用主力密钥' : '填写当前服务商的密钥'" />
       <small v-if="profile.clear_api_key">保存后将清除本档案的密钥。</small>
     </label>
     <div class="wide">
@@ -57,7 +57,7 @@ import {
   Refresh as RefreshOutline,
 } from '@/components/icons'
 import type { LLMPreset, LLMProtocol, ModelItem } from '@/api/llmControl'
-import { customPreset, matchPreset, parseExtra, type ProfileDraft } from '@/components/workbench/llmProfiles'
+import { isLocalGateway, customPreset, matchPreset, parseExtra, type ProfileDraft } from '@/components/workbench/llmProfiles'
 
 const profile = defineModel<ProfileDraft>({ required: true })
 const props = defineProps<{
@@ -131,7 +131,7 @@ function clearCredentials() {
     message.info('网关已更换，请重新填写密钥和鉴权参数。可撤销更改。')
   }
   draft.api_key = ''
-  draft.clear_api_key = true
+  draft.clear_api_key = false
   draft.json.extra_headers = '{}'
   draft.json.extra_query = '{}'
 }
