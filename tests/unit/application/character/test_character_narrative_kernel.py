@@ -129,3 +129,21 @@ def test_build_context_locks_maps_importance_to_tiers():
     assert "核心信念" in locks.t0
     assert "秦柔" in locks.t1
     assert "路远" in locks.t2
+
+
+def test_new_book_without_cast_returns_empty_context():
+    kernel = CharacterNarrativeKernel()
+    assert kernel.plan_cast("empty", 1).generated_context == ""
+    assert kernel.build_context_locks("empty", 1).combined() == ""
+
+
+def test_supplied_empty_plan_does_not_trigger_auto_cast(monkeypatch):
+    from application.character.dtos.character_narrative import ChapterCastPlan
+    from unittest.mock import Mock
+
+    kernel = CharacterNarrativeKernel()
+    schedule = Mock(side_effect=AssertionError("already scheduled"))
+    monkeypatch.setattr(kernel, "plan_cast", schedule)
+    plan = ChapterCastPlan(novel_id="manual", chapter_number=2)
+    assert not kernel.build_context_locks("manual", 2, plan=plan).combined()
+    schedule.assert_not_called()

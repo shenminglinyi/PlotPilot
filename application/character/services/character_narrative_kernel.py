@@ -212,13 +212,15 @@ class CharacterNarrativeKernel:
         *,
         plan: Optional[ChapterCastPlan] = None,
     ) -> CharacterContextLocks:
-        plan = plan or ChapterCastPlan(
-            novel_id=novel_id,
-            chapter_number=chapter_number,
-            slots=self.get_cast_slots(novel_id, chapter_number),
-        )
+        if plan is None:
+            slots = self.get_cast_slots(novel_id, chapter_number)
+            plan = (
+                ChapterCastPlan(novel_id=novel_id, chapter_number=chapter_number, slots=slots)
+                if slots else self.plan_cast(novel_id, chapter_number)
+            )
+        # An empty result is a valid plan for a new book. Never schedule it again.
         if not plan.slots:
-            plan = self.plan_cast(novel_id, chapter_number)
+            return CharacterContextLocks()
 
         bible = self._get_bible(novel_id)
         by_id = {self._char_id(c): c for c in (getattr(bible, "characters", []) or [])}
