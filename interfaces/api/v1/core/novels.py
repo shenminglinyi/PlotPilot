@@ -15,6 +15,7 @@ from interfaces.api.dependencies import (
     get_auto_knowledge_generator
 )
 from interfaces.api.urls import bible_generation_status_url
+from domain.novel.entities.novel import NovelStage
 from domain.shared.exceptions import EntityNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ class CreateNovelRequest(BaseModel):
 
 class UpdateStageRequest(BaseModel):
     """更新阶段请求"""
-    stage: str = Field(..., description="小说阶段")
+    stage: NovelStage = Field(..., description="小说阶段")
 
 
 class UpdateNovelRequest(BaseModel):
@@ -251,7 +252,7 @@ async def update_novel_stage(
         HTTPException: 如果小说不存在
     """
     try:
-        return service.update_novel_stage(novel_id, request.stage)
+        return service.update_novel_stage(novel_id, request.stage.value)
     except EntityNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
