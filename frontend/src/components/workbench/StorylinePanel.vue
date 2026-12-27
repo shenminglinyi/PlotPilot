@@ -11,10 +11,6 @@
         </p>
       </div>
       <n-space class="header-actions" :size="8" align="center" :wrap="false">
-        <n-radio-group v-model:value="viewMode" size="small" class="view-switcher">
-          <n-radio-button value="list">列表</n-radio-button>
-          <n-radio-button value="graph">分支图</n-radio-button>
-        </n-radio-group>
         <n-button
           class="panel-header-btn"
           size="small"
@@ -37,13 +33,8 @@
       </n-space>
     </header>
 
-    <!-- 分支图视图 -->
-    <div v-if="viewMode === 'graph'" class="panel-graph">
-      <StorylineGitGraph :slug="slug" :current-chapter="currentChapterNumber" />
-    </div>
-
     <!-- 列表视图（折叠面板模式） -->
-    <div v-else class="panel-content">
+    <div class="panel-content">
       <n-spin :show="loading">
         <n-empty
           v-if="storylines.length === 0"
@@ -179,21 +170,16 @@ import {
   getStorylineTypeTagType,
   isMainStoryline,
 } from '../../domain/storyline'
-import StorylineGitGraph from './StorylineGitGraph.vue'
 
 interface Props {
   slug: string
-  currentChapter?: number | null
 }
 
 const props = defineProps<Props>()
 const message = useMessage()
 
-/** 当前章节号（兼容 null/undefined） */
-const currentChapterNumber = computed(() => props.currentChapter ?? undefined)
 const dialog = useDialog()
 
-const viewMode = ref<'list' | 'graph'>('list')
 const loading = ref(false)
 const saving = ref(false)
 const storylines = ref<StorylineDTO[]>([])
@@ -415,14 +401,6 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.view-switcher {
-  flex-shrink: 0;
-}
-
-.view-switcher :deep(.n-radio-button) {
-  --padding: 0 10px;
-}
-
 /* ==================== 折叠面板样式 ==================== */
 .sl-collapse {
   padding: 4px 0;
@@ -567,11 +545,5 @@ onMounted(() => {
   color: var(--app-text-muted);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-}
-
-.panel-graph {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
 }
 </style>
