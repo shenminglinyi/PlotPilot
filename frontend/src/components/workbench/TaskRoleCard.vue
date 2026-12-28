@@ -12,11 +12,14 @@
       </div>
       <label v-if="!isMainRole" class="custom-toggle">
         <span>使用独立接口</span>
-        <n-switch size="small" :value="customEndpoint" :disabled="busy"
+        <n-switch :aria-label="title + '使用独立接口'" size="small" :value="customEndpoint" :disabled="busy"
           @update:value="emit('update:customEndpoint', $event)" />
       </label>
     </header>
 
+    <p v-if="!isMainRole && !customEndpoint && (profile.base_url || profile.api_key || profile.api_id || profile.use_legacy_chat_completions)" class="role-desc" role="status">
+      保存后将移除该任务的独立接口设置。保存前可重新打开开关恢复。
+    </p>
     <template v-if="isMainRole || !customEndpoint">
       <div class="shared-model-field">
         <span class="field-label">模型 ID</span>
@@ -147,6 +150,7 @@ const modelOptions = computed(() => {
 
 <style scoped>
 .role-card {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 10px;
   padding: 12px 14px;
@@ -228,7 +232,7 @@ const modelOptions = computed(() => {
   flex-wrap: wrap;
 }
 .model-input {
-  flex: 1 1 220px;
+  flex: 1 1 180px;
   min-width: 0;
 }
 .independent-actions {

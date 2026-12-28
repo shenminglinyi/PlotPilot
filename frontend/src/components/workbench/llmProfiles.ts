@@ -107,16 +107,27 @@ export function canConnectProfile(
   return (!roleNormUrl || roleNormUrl === mainNormUrl) && hasOwnCredentials(main)
 }
 
-export function hasCustomEndpoint(
-  role: Pick<LLMProfile, 'protocol' | 'base_url' | 'api_key'>,
-  main: Pick<LLMProfile, 'protocol' | 'base_url'> | undefined,
-): boolean {
-  if (!main) return Boolean(role.base_url.trim() || role.api_key.trim())
-  const roleNormUrl = normalizeGatewayUrl(role.base_url)
-  const mainNormUrl = normalizeGatewayUrl(main.base_url)
-  return role.protocol !== main.protocol
-    || Boolean(role.api_key.trim())
-    || (Boolean(roleNormUrl) && roleNormUrl !== mainNormUrl)
+// An explicit URL pins the task even if it currently matches the main gateway.
+export function hasCustomEndpoint(role: LLMProfile, main: LLMProfile | undefined): boolean {
+  return Boolean(role.base_url.trim() || role.api_key.trim() || role.api_id
+    || role.use_legacy_chat_completions
+    || (role.preset_key && role.preset_key !== customPreset)
+    || (main && role.protocol !== main.protocol))
+}
+
+export function prepareProfiles(
+  config: DraftConfig,
+  activeId: string | null,
+  customEndpoints: Record<string, boolean>,
+): LLMProfile[] {
+  const active = config.profiles.find(p => p.id === activeId)
+  return config.profiles.map(draft => {
+    const profile = toProfile(draft)
+    // Missing entries are regular saved profiles, never task overrides.
+    return active && profile.id !== activeId && customEndpoints[profile.id] === false
+      ? normalizeSharedTaskProfile(profile, active)
+      : profile
+  })
 }
 
 export function normalizeSharedTaskProfile(

@@ -117,7 +117,7 @@
             <n-alert v-if="feedback" :type="feedback.type" :show-icon="false" role="status">{{ feedback.text }}</n-alert>
             <footer>
               <span class="spacer" />
-              <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
+              <n-button v-if="dirty" text :disabled="busy" @click="restore()">撤销更改</n-button>
               <n-button type="primary" :loading="busyTarget === 'save'" :disabled="busy || !dirty" @click="save(false)">
                 保存全部配置
               </n-button>
@@ -168,7 +168,7 @@
                 <template #icon><n-icon><PulseOutline /></n-icon></template>测试连接
               </n-button>
               <span class="spacer" />
-              <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
+              <n-button v-if="dirty" text :disabled="busy" @click="restore()">撤销更改</n-button>
               <n-button v-if="!isMain && !task" secondary :disabled="busy || !dirty" @click="save(false)">仅保存</n-button>
               <n-button type="primary" :loading="busyTarget === 'save'"
                 :disabled="busy || (!dirty && (isMain || task))" @click="save(!isMain && !task)">
@@ -243,7 +243,7 @@ import {
   apiLabel,
   canConnectProfile,
   createProfile,
-  customPreset,
+  prepareProfiles,
   extraFields,
   hasCustomEndpoint,
   hasOwnCredentials,
@@ -279,7 +279,8 @@ const roleModels = ref<Record<string, ModelItem[]>>({})
 const customEndpoints = ref<Record<string, boolean>>({})
 
 const independent = computed(() => draft.value?.endpoint_mode === 'independent')
-const dirty = computed(() => JSON.stringify(draft.value) !== initial.value)
+const snapshot = () => JSON.stringify([draft.value, customEndpoints.value])
+const dirty = computed(() => snapshot() !== initial.value)
 const main = computed(() => draft.value?.profiles.find(p => p.id === draft.value?.active_profile_id))
 const current = computed(() => draft.value?.profiles.find(p => p.id === selectedId.value))
 const isMain = computed(() => Boolean(current.value && main.value && current.value.id === main.value.id))
@@ -337,13 +338,15 @@ function syncRoles(config: DraftConfig) {
   })
 }
 
-function initCustomEndpoints(config: DraftConfig) {
+function initCustomEndpoints(config: DraftConfig, preserve = false) {
   const primary = config.profiles.find(p => p.id === config.active_profile_id)
   const next: Record<string, boolean> = {}
   for (const id of taskIds.value) {
     if (!id) continue
     const role = config.profiles.find(p => p.id === id)
-    next[id] = role ? hasCustomEndpoint(role, primary) : false
+    next[id] = preserve && id in customEndpoints.value
+      ? customEndpoints.value[id]!
+      : Boolean(role && hasCustomEndpoint(role, primary))
   }
   customEndpoints.value = next
 }
@@ -357,7 +360,7 @@ function restore(preserveSharedModels = false) {
   syncRoles(config)
   initCustomEndpoints(config)
   draft.value = config
-  initial.value = JSON.stringify(config)
+  initial.value = snapshot()
   const nextMain = config.profiles.find(p => p.id === config.active_profile_id)
   const sameMainGateway = preserveSharedModels && prevMain && nextMain
     && prevMain.protocol === nextMain.protocol
@@ -392,7 +395,7 @@ function setMode(byTask: boolean) {
   draft.value.endpoint_mode = byTask ? 'independent' : 'unified'
   if (byTask) {
     syncRoles(draft.value)
-    initCustomEndpoints(draft.value)
+    initCustomEndpoints(draft.value, true)
   }
   select(main.value?.id ?? '')
   if (byTask) sharedModels.value = carryModels
@@ -406,21 +409,14 @@ function select(id: string) {
 }
 
 function toggleCustomEndpoint(roleId: string, enabled: boolean) {
+  const role = draft.value?.profiles.find(p => p.id === roleId)
+  if (enabled && role && !hasCustomEndpoint(role, undefined) && main.value) {
+    role.protocol = main.value.protocol
+  }
   customEndpoints.value[roleId] = enabled
   roleModels.value[roleId] = []
   roleFeedback.value[roleId] = undefined
-  if (!enabled && draft.value && main.value) {
-    const role = draft.value.profiles.find(p => p.id === roleId)
-    if (!role) return
-    const savedRole = saved.value?.config.profiles.find(p => p.id === roleId)
-    role.protocol = main.value.protocol
-    role.preset_key = customPreset
-    role.base_url = ''
-    role.api_key = ''
-    role.api_id = ''
-    role.use_legacy_chat_completions = false
-    role.clear_api_key = savedRole?.api_key ? true : undefined
-  }
+  // Keep the independent draft intact until save so the switch is reversible.
 }
 
 function addProfile(copy: boolean) {
@@ -545,23 +541,15 @@ async function save(activate: boolean) {
   busyTarget.value = 'save'
   feedback.value = undefined
   try {
-    let profiles = config.profiles.map(toProfile)
+    const activeId = activate ? current.value.id : config.active_profile_id
+    const profiles = prepareProfiles(config, activeId, customEndpoints.value)
     if (profiles.some(p => !taskIds.value.includes(p.id) && taskNames.includes(p.name)
       && !saved.value?.config.profiles.some(existing => existing.id === p.id && existing.name === p.name))) {
       throw new Error('经济模型和知识图谱模型是任务专用名称，请修改档案名称')
     }
-    const activeId = activate ? current.value.id : config.active_profile_id
     const active = profiles.find(p => p.id === activeId)
     if (activate && (!active?.model || !hasOwnCredentials(active))) {
       throw new Error('启用前请填写 API Key 和模型 ID')
-    }
-    if (config.endpoint_mode === 'independent' && !activate && active) {
-      profiles = profiles.map(profile => {
-        if (taskIds.value.includes(profile.id) && !customEndpoints.value[profile.id]) {
-          return normalizeSharedTaskProfile(profile, active)
-        }
-        return profile
-      })
     }
     const previous = selectedId.value
     saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
@@ -581,23 +569,6 @@ watch(
   (next, prev) => {
     if (prev && next[0] === prev[0] && next[1] === prev[1] && next[2] === prev[2]) return
     singleModels.value = []
-  },
-)
-
-watch(
-  () => main.value?.protocol,
-  (protocol) => {
-    if (!protocol || !draft.value) return
-    for (const id of taskIds.value) {
-      if (!id || customEndpoints.value[id]) continue
-      const role = draft.value.profiles.find(p => p.id === id)
-      if (role && role.protocol !== protocol) {
-        role.protocol = protocol
-        role.preset_key = customPreset
-        role.api_id = ''
-        role.use_legacy_chat_completions = false
-      }
-    }
   },
 )
 
