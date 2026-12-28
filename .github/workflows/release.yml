@@ -207,10 +207,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: frontend-${{ github.run_id }}
-          path: ${{ runner.temp }}
+          path: build/frontend-artifact
+      # Git Bash tar treats a Windows drive prefix in the archive name as a remote host.
       - name: Restore shared frontend
         shell: bash
-        run: tar -xf "$RUNNER_TEMP/frontend.tar" -C frontend
+        run: tar -xf build/frontend-artifact/frontend.tar -C frontend
 
       - name: Warm native dependencies without signing or publishing
         if: needs.prepare.outputs.release_id == ''
