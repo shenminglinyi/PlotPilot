@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -119,6 +120,17 @@ def test_prebuilt_hook_rejects_stale_frontend_files(tmp_path):
     (dist / "obsolete.js").write_text("old", encoding="utf-8")
     result = subprocess.run(cmd, env=env, capture_output=True, text=True)
     assert result.returncode != 0 and "differs from the verified build" in result.stderr
+
+
+def test_frontend_archive_uses_local_paths_on_every_runner():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+    steps = workflow["jobs"]["build"]["steps"]
+    download = next(step for step in steps if step.get("uses", "").startswith("actions/download-artifact"))
+    restore = next(step for step in steps if step.get("name") == "Restore shared frontend")
+    archive = download["with"]["path"] + "/frontend.tar"
+    # GNU tar interprets drive letters as remote hosts. Keep the archive workspace-relative.
+    assert not archive.startswith("/") and not any(c in archive for c in ":$\\")
+    assert shlex.split(restore["run"]) == ["tar", "-xf", archive, "-C", "frontend"]
 
 
 def test_shared_frontend_and_unsigned_cache_warmup():
