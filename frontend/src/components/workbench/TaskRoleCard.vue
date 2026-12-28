@@ -46,6 +46,7 @@
           </n-button>
         </div>
       </div>
+      <ThinkingMode :profile="profile" :busy="busy" />
     </template>
 
     <template v-else>
@@ -105,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import ThinkingMode from "@/components/workbench/ThinkingMode.vue"
 import { computed } from 'vue'
 import { Activity as PulseOutline } from '@/components/icons'
 import type { LLMPreset, ModelItem } from '@/api/llmControl'

@@ -91,6 +91,12 @@ class BaseStoryPipeline(ABC):
         Returns:
             PipelineResult: 管线最终输出
         """
+        from application.engine.services.streaming_bus import chapter_thinking
+
+        with chapter_thinking(ctx.novel_id):
+            return await self._run_chapter_steps(ctx)
+
+    async def _run_chapter_steps(self, ctx: PipelineContext) -> PipelineResult:
         self._step_log = []
         step_status: Dict[str, str] = {}
 

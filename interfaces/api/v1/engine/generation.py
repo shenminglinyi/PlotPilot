@@ -6,7 +6,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import StreamingResponse
+from interfaces.api.thinking_stream import GenerationResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from application.ai_invocation.contracts import ensure_invocation_contract
@@ -524,7 +524,7 @@ async def generate_chapter_stream(
         ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
+    return GenerationResponse(
         event_gen(),
         media_type="text/event-stream",
         headers={
@@ -570,7 +570,7 @@ async def hosted_write_stream(
         ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
+    return GenerationResponse(
         event_gen(),
         media_type="text/event-stream",
         headers={
@@ -663,7 +663,7 @@ async def suggest_main_plot_options_stream(
             logger.exception("suggest_main_plot_options_stream failed")
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)}, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
+    return GenerationResponse(
         event_gen(),
         media_type="text/event-stream",
         headers={
@@ -841,7 +841,7 @@ async def generate_plot_outline_stream(
             logger.exception("generate_plot_outline_stream failed")
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)}, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
+    return GenerationResponse(
         event_gen(),
         media_type="text/event-stream",
         headers={

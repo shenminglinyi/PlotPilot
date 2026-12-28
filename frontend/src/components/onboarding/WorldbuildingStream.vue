@@ -42,7 +42,8 @@ const items = computed(() => [
 ])
 const overrides = ref<Record<string, boolean>>({})
 function expanded(item: typeof items.value[number]) {
-  return overrides.value[item.key] ?? item.active
+  // Do not remove earlier rows from the layout as the active dimension advances.
+  return overrides.value[item.key] ?? (item.active || item.hasBody)
 }
 const preview = ref<HTMLElement[]>([])
 let follow = true
@@ -71,7 +72,7 @@ small { margin-left:auto; color:var(--app-text-muted); font-size:var(--font-size
 .active .dot { box-shadow:inset 0 0 0 4px var(--color-brand) }
 .active small { color:var(--color-brand) }
 .body { padding:0 18px 16px; font-size:var(--font-size-body); line-height:var(--line-height-reading); color:var(--app-text-secondary); overflow-wrap:anywhere; white-space:pre-wrap }
-.preview { max-height:10em; overflow:auto }
+.preview { max-height:10em; overflow:auto; scrollbar-gutter:stable; overflow-anchor:none }
 p { margin:8px 0 0 }
 b { display:block; color:var(--app-text-primary); font-size:var(--font-size-label) }
 i { display:inline-block; height:1em; width:2px; margin-left:3px; background:var(--color-brand); vertical-align:middle }

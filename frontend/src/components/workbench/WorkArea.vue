@@ -69,7 +69,20 @@
 
           <template #primary>
             <div class="work-main primary-desk-root">
-              <div v-if="!currentChapter" class="work-empty work-empty-prose">
+              <section v-if="proseTarget && !featureFlags.aiInvocationDebug" class="prose-live">
+                <header>
+                  <strong>第 {{ proseTarget.chapter }} 章 · {{ proseLiveText ? '正在撰写' : '等待正文' }}</strong>
+                  <span v-if="aiInvocationStore.pollWarning">{{ aiInvocationStore.pollWarning }}</span>
+                  <span v-else>{{ proseLiveText.length }} 字符</span>
+                  <n-button v-if="aiInvocationStore.needsRecovery" size="small" @click="reconnectProse">重新连接</n-button>
+                  <n-button v-else-if="aiInvocationStore.isGenerating" size="small" @click="stopProse">停止生成</n-button>
+                </header>
+                <div ref="liveProseEl" class="prose-live-content" @scroll="trackProseScroll">
+                  <template v-if="proseLiveText">{{ proseLiveText }}<span class="streaming-cursor">▎</span></template>
+                  <GenerationLines v-else />
+                </div>
+              </section>
+              <div v-else-if="!currentChapter" class="work-empty work-empty-prose">
                 <div class="work-empty-card">
                   <Quill :size="30" />
                   <strong>{{ chapters.length ? '选择章节开始撰写' : '写下第一章' }}</strong>
@@ -850,6 +863,7 @@ import ChapterWorkbenchShell from './ChapterWorkbenchShell.vue'
 import { useChapterDeskLayout } from '../../composables/useChapterDeskLayout'
 import { useDebouncedTask } from '../../composables/useDebouncedTask'
 import { useWorkbenchRefreshStore } from '../../stores/workbenchRefreshStore'
+import GenerationLines from '../generation/GenerationLines.vue'
 import { useAIInvocationStore } from '../../stores/aiInvocationStore'
 import { featureFlags } from '../../config/features'
 import { runtimePerformance } from '../../config/performance'
@@ -1650,13 +1664,53 @@ const handleReload = async () => {
   }
 }
 
+const proseTarget = ref<{ id: string; chapter: number }>()
+const liveProseEl = ref<HTMLElement>()
+const proseLiveText = computed(() => proseTarget.value?.id === aiInvocationStore.session?.id
+  ? aiInvocationStore.liveAttemptDisplay : '')
+let followProse = true
+let unsubscribeProse: (() => void) | undefined
+function trackProseScroll() {
+  const el = liveProseEl.value
+  if (el) followProse = el.scrollHeight - el.scrollTop - el.clientHeight < 32
+}
+watch(proseLiveText, () => {
+  const el = liveProseEl.value
+  if (el && followProse) el.scrollTop = el.scrollHeight
+}, { flush: 'post' })
+function releaseProse() {
+  unsubscribeProse?.()
+  unsubscribeProse = undefined
+  proseTarget.value = undefined
+}
+onBeforeUnmount(releaseProse)
+watch(() => props.slug, releaseProse)
+watch(() => aiInvocationStore.session?.id, id => {
+  if (id && proseTarget.value && id !== proseTarget.value.id) releaseProse()
+})
+async function stopProse() {
+  const attempt = aiInvocationStore.attempt
+  if (!attempt || attempt.session_id !== proseTarget.value?.id) return
+  try { await aiInvocationApi.stop(attempt.session_id, attempt.id) }
+  catch (err) { message.error(formatApiError(err, '停止失败')) }
+}
+async function reconnectProse() {
+  if (!proseTarget.value) return
+  try { await aiInvocationStore.open(proseTarget.value.id) }
+  catch (err) {
+    aiInvocationStore.needsRecovery = true
+    message.error(formatApiError(err, '连接失败'))
+  }
+}
+
 async function openProseInvocationForChapter(
   target: ProseGenerationChapterTarget,
   options?: {
     userRequirements?: string
   },
 ) {
-  if (generateInProgress.value) return
+  if (generateInProgress.value || proseTarget.value) return
+  const novel = props.slug
   const chapterNumber = target.number
   generatingChapterId.value = target.id
   generateInProgress.value = true
@@ -1664,7 +1718,8 @@ async function openProseInvocationForChapter(
     const payload = await aiInvocationApi.create({
       operation: 'chapter.generate.prose',
       node_key: 'chapter-prose-generation',
-      policy: featureFlags.aiInvocationDebug ? 'FULL_INTERACTIVE' : 'DIRECT',
+      // Prepare the session first. The store runs it headlessly unless manual review is enabled.
+      policy: 'FULL_INTERACTIVE',
       context: {
         novel_id: props.slug,
         chapter_number: chapterNumber,
@@ -1676,6 +1731,7 @@ async function openProseInvocationForChapter(
         user_requirements: options?.userRequirements || '',
       },
     })
+    if (novel !== props.slug) return
     if (props.chapters.some(ch => ch.number === chapterNumber)) {
       emit('selectChapter', chapterNumber, target.title || '')
     }
@@ -1689,9 +1745,20 @@ async function openProseInvocationForChapter(
       return
     }
     if (payload.session?.id) {
-      const stopListening = aiInvocationStore.onSessionUpdate(payload.session.id, (nextPayload) => {
-        if (nextPayload.session?.status !== 'completed') return
-        stopListening()
+      if (['failed', 'cancelled', 'blocked'].includes(payload.session.status)) {
+        message.error(payload.attempt?.error || '正文任务未能启动')
+        return
+      }
+      followProse = true
+      proseTarget.value = { id: payload.session.id, chapter: chapterNumber }
+      unsubscribeProse = aiInvocationStore.onSessionUpdate(payload.session.id, (nextPayload) => {
+        if (['failed', 'cancelled', 'blocked'].includes(nextPayload.session.status) || nextPayload.commit?.status === 'failed') {
+          releaseProse()
+          message.warning(nextPayload.attempt?.error || nextPayload.commit?.error || '正文生成已停止')
+          return
+        }
+        if (nextPayload.session.status !== 'completed') return
+        releaseProse()
         emit('selectChapter', chapterNumber, target.title || '')
         emit('chapterUpdated')
         if (currentChapter.value?.number === chapterNumber) {
@@ -2084,6 +2151,11 @@ defineExpose({ openGovernance, ensureAssistedMode, streamingChapterNumber, writi
 </script>
 
 <style scoped>
+.prose-live { display:flex; flex-direction:column; flex:1; min-height:0; gap:16px; padding:20px }
+.prose-live header { display:flex; gap:12px; align-items:center; color:var(--app-text-muted); font-size:var(--font-size-label) }
+.prose-live strong { margin-right:auto; color:var(--app-text-primary) }
+.prose-live-content { overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; line-height:var(--line-height-manuscript); color:var(--app-text-primary) }
+
 .work-area {
   container-type: inline-size;
   height: 100%;

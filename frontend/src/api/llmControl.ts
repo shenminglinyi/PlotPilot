@@ -16,6 +16,7 @@ export interface LLMPreset {
 export type OpenAIAPI = '' | 'openai_chat' | 'openai_responses'
 
 export interface LLMProfile {
+  thinking_mode?: 'off' | 'auto' | 'on'
   api_id: OpenAIAPI
   id: string
   name: string

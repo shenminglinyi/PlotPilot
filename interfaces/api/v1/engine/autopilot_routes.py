@@ -334,6 +334,7 @@ def _autopilot_status_zh(status: str) -> str:
 def _audit_event_message(event_type: str, data: Dict[str, Any]) -> str:
     """生成审计事件的消息文本"""
     messages = {
+        "model_thinking": lambda d: "模型思考中" if d.get("active") else "思考结束",
         "audit_start": lambda d: f"开始审计第 {d.get('chapter_number', '?')} 章（{d.get('word_count', 0)} 字）",
         "audit_voice_check": lambda d: "文风预检中...",
         "audit_voice_result": lambda d: (

@@ -2,6 +2,7 @@
 import { computed, watchEffect } from 'vue'
 import { NConfigProvider, NMessageProvider, NDialogProvider, zhCN, dateZhCN, darkTheme } from 'naive-ui'
 import AppSettingsModal from './components/settings/AppSettingsModal.vue'
+import { thinkingStreams } from './api/generationStream'
 import AppUpdateChecker from './components/global/AppUpdateChecker.vue'
 import AIInvocationReviewPanel from './components/ai-invocation/AIInvocationReviewPanel.vue'
 import { featureFlags } from './config/features'
@@ -98,6 +99,11 @@ watchEffect(() => {
         <AIInvocationReviewPanel v-if="featureFlags.aiInvocationDebug" />
         <AppSettingsModal />
         <AppUpdateChecker />
+        <Teleport to="body">
+          <div v-if="thinkingStreams.size" role="status" class="thinking-indicator">
+            <span aria-hidden="true">✦</span> 模型思考中{{ thinkingStreams.size > 1 ? ' × ' + thinkingStreams.size : '' }}
+          </div>
+        </Teleport>
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -116,4 +122,14 @@ watchEffect(() => {
   opacity: 0;
   transform: translateY(-4px);
 }
+</style>
+
+<style scoped>
+.thinking-indicator {
+  position:fixed; right:20px; bottom:20px; z-index:10000; pointer-events:none;
+  display:flex; align-items:center; gap:8px; padding:9px 15px; border-radius:20px;
+  background:var(--app-surface); color:var(--app-text-primary); border:1px solid var(--app-border);
+  font-size:var(--font-size-label); box-shadow:0 4px 18px #14254b18;
+}
+.thinking-indicator span { color:var(--color-brand) }
 </style>

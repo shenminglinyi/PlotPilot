@@ -78,6 +78,7 @@ class LLMProviderFactory:
             api_key=profile.api_key,
             base_url=profile.base_url or None,
             api_id=profile.api_id,
+            thinking_mode=profile.thinking_mode,
             timeout_seconds=profile.timeout_seconds,
             extra_headers=profile.extra_headers,
             extra_query=profile.extra_query,
@@ -318,9 +319,18 @@ class DynamicLLMService(LLMService):
         preview_parts: list[str] = []
         preview_chars = 0
         total_chars = 0
+        first_text_ms = None
+        chunk_count = 0
+        largest_chunk = 0
         try:
             async for chunk in provider.stream_generate(prompt, effective_config):
                 if chunk:
+                    if first_text_ms is None:
+                        first_text_ms = int((time.perf_counter() - started) * 1000)
+                        logger.info("LLM stream first text model=%s elapsed_ms=%d chars=%d",
+                                    model, first_text_ms, len(chunk))
+                    chunk_count += 1
+                    largest_chunk = max(largest_chunk, len(chunk))
                     response_parts.append(chunk)
                     total_chars += len(chunk)
                     if preview_chars < 320:
@@ -357,7 +367,11 @@ class DynamicLLMService(LLMService):
                 response_preview=preview_text("".join(preview_parts)),
                 response_full=content_for_hash,
                 latency_ms=int((time.perf_counter() - started) * 1000),
-                metadata={**request_metadata, "content_length": total_chars},
+                metadata={
+                    **request_metadata, "content_length": total_chars,
+                    "first_text_ms": first_text_ms, "chunk_count": chunk_count,
+                    "largest_chunk_chars": largest_chunk,
+                },
             )
 
     async def aclose(self) -> None:

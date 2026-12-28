@@ -36,6 +36,7 @@ class Settings:
     protocol: Optional[str] = None
     use_legacy_chat_completions: bool = False
     api_id: OpenAIAPI = ""
+    thinking_mode: str = "off"
 
     def __post_init__(self):
         """验证配置参数"""

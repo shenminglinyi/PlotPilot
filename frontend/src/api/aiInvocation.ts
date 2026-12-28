@@ -1,6 +1,7 @@
 ﻿import type { AxiosRequestConfig } from 'axios'
 
-import { apiClient } from './config'
+import { apiClient, resolveHttpUrl } from './config'
+import { readSse } from './generationStream'
 
 export type InvocationPolicy =
   | 'DIRECT'
@@ -218,6 +219,33 @@ export interface InvocationPromptDraftPreviewDTO {
 }
 
 export const aiInvocationApi = {
+  async follow(sessionId: string, attemptId: string, signal: AbortSignal, append: (text: string) => void) {
+    const url = resolveHttpUrl(`/api/v1/ai-invocations/${sessionId}/attempts/${attemptId}/stream`)
+    // The server sends a heartbeat every 10s even before the model produces text.
+    const connection = new AbortController()
+    const abort = () => connection.abort()
+    let watchdog: ReturnType<typeof setTimeout>
+    function arm() {
+      clearTimeout(watchdog)
+      watchdog = setTimeout(abort, 35000)
+    }
+    signal.throwIfAborted()
+    signal.addEventListener('abort', abort, { once: true })
+    arm()
+    try {
+      const res = await fetch(url, { signal: connection.signal, headers: { Accept: 'text/event-stream' }, cache: 'no-store' })
+      if (res.status === 204 || res.status === 404) return
+      if (!res.ok || !res.body) throw new Error('无法连接实时输出')
+      for await (const { data } of readSse(res.body, connection.signal, arm, sessionId)) {
+        if (signal.aborted || data.done) return
+        if (typeof data.text === 'string') append(data.text)
+      }
+      if (!signal.aborted) throw new Error('实时输出连接中断')
+    } finally {
+      clearTimeout(watchdog!)
+      signal.removeEventListener('abort', abort)
+    }
+  },
   stop(sessionId: string, attemptId: string) {
     return apiClient.post<{ stopped: boolean }>(`/ai-invocations/${sessionId}/attempts/${attemptId}/stop`)
   },

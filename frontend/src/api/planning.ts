@@ -1,3 +1,4 @@
+import { readSse } from './generationStream'
 /**
  * 统一的规划 API
  */
@@ -9,47 +10,6 @@ import { runtimePerformance } from '@/config/performance'
 function truncFeMsg(s: string, max: number): string {
   if (s.length <= max) return s
   return `${s.slice(0, max)}…`
-}
-
-/** 单次读里可能含多条 SSE；同步连续触发 onNode/onChapter 会被 Vue 批量合并成一次 DOM 更新，侧栏看起来像「一次性出来」。每节点后交出一帧。 */
-function yieldForIncrementalUi(): Promise<void> {
-  return new Promise((resolve) => {
-    requestAnimationFrame(() => resolve())
-  })
-}
-
-/** SSE 帧分隔：标准为 LF，部分运行栈用 CRLF；仅用 `\n\n` 会在 `\r\n\r\n` 下永远拆不出帧。 */
-function takeNextSseBlock(buffer: string): { block: string; rest: string } | null {
-  const lfIdx = buffer.indexOf('\n\n')
-  const crlfIdx = buffer.indexOf('\r\n\r\n')
-  let sep = -1
-  let sepLen = 2
-  if (lfIdx !== -1 && (crlfIdx === -1 || lfIdx <= crlfIdx)) {
-    sep = lfIdx
-    sepLen = 2
-  } else if (crlfIdx !== -1) {
-    sep = crlfIdx
-    sepLen = 4
-  }
-  if (sep < 0) return null
-  return {
-    block: buffer.slice(0, sep),
-    rest: buffer.slice(sep + sepLen),
-  }
-}
-
-/** 单条 SSE event 内：多行 `data:` 需用换行拼回（与 WHATWG / RFC 8895 一致），原先只取最后一行会截断长 JSON。 */
-function parseSseEventBlock(block: string): { eventType: string; dataStr: string } {
-  let eventType = 'message'
-  const dataLines: string[] = []
-  for (const line of block.split(/\r?\n/)) {
-    if (line.startsWith('event:')) {
-      eventType = line.startsWith('event: ') ? line.slice(7).trim() : line.slice(6).trim()
-    } else if (line.startsWith('data:')) {
-      dataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5).replace(/^\s/, ''))
-    }
-  }
-  return { eventType, dataStr: dataLines.join('\n') }
 }
 
 function macroSseWatchFeDebug(novelId: string, message: string, extra?: Record<string, unknown>): void {
@@ -269,76 +229,45 @@ export function streamMacroPlan(
         handlers.onError?.(`HTTP ${res.status}`)
         return
       }
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
       let lastStatusMsg = ''
       let feChunkEvents = 0
 
       macroPlanStreamFeDebug(novelId, 'GET macro/stream reader open')
-
-      const flush = async (buf: string): Promise<string> => {
-        let rest = buf
-        while (true) {
-          const taken = takeNextSseBlock(rest)
-          if (!taken) break
-          rest = taken.rest
-          const block = taken.block
-          const { eventType, dataStr } = parseSseEventBlock(block)
-          if (!dataStr) continue
-          try {
-            const data = JSON.parse(dataStr) as Record<string, unknown>
-            if (eventType === 'status') {
-              const msg = typeof data.message === 'string' ? data.message : ''
-              if (msg && msg !== lastStatusMsg) {
-                lastStatusMsg = msg
-                macroPlanStreamFeDebug(novelId, 'status phase update', {
-                  phase: data.phase,
-                  message: truncFeMsg(msg, 120),
-                })
-              }
-              handlers.onStatus?.(data as unknown as MacroStreamStatusEvent)
-            } else if (eventType === 'chunk') {
-              const t = data.text
-              if (typeof t === 'string' && t.length > 0) {
-                feChunkEvents++
-                if (feChunkEvents === 1 || feChunkEvents % 25 === 0) {
-                  macroPlanStreamFeDebug(novelId, `sse_chunk #${feChunkEvents} delta_chars`, {
-                    delta_chars: t.length,
-                  })
-                }
-                handlers.onChunk?.({ text: t })
-              }
-            } else if (eventType === 'node') {
-              const node = data as unknown as MacroStreamNodeEvent
-              macroPlanStreamFeDebug(novelId, 'node event', {
-                type: node.type,
-                title: truncFeMsg(node.title ?? '', 80),
-              })
-              handlers.onNode?.(node)
-              await yieldForIncrementalUi()
-            } else if (eventType === 'done') {
-              macroPlanStreamFeDebug(novelId, 'done received')
-              handlers.onDone?.(data as unknown as MacroStreamDoneEvent)
-            } else if (eventType === 'error') {
-              macroPlanStreamFeDebug(novelId, `error ${String(data.message ?? '')}`)
-              handlers.onError?.(String(data.message ?? '未知错误'))
-            }
-          } catch {
-            /* 忽略残缺行 */
+      for await (const { event: eventType, data } of readSse(res.body, ctrl.signal)) {
+        if (eventType === 'status') {
+          const msg = typeof data.message === 'string' ? data.message : ''
+          if (msg && msg !== lastStatusMsg) {
+            lastStatusMsg = msg
+            macroPlanStreamFeDebug(novelId, 'status phase update', {
+              phase: data.phase,
+              message: truncFeMsg(msg, 120),
+            })
           }
-        }
-        return rest
-      }
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (value) buffer += decoder.decode(value, { stream: true })
-        buffer = await flush(buffer)
-        if (done) {
-          buffer += decoder.decode()
-          buffer = await flush(buffer)
-          break
+          handlers.onStatus?.(data as unknown as MacroStreamStatusEvent)
+        } else if (eventType === 'chunk') {
+          const t = data.text
+          if (typeof t === 'string' && t.length > 0) {
+            feChunkEvents++
+            if (feChunkEvents === 1 || feChunkEvents % 25 === 0) {
+              macroPlanStreamFeDebug(novelId, `sse_chunk #${feChunkEvents} delta_chars`, {
+                delta_chars: t.length,
+              })
+            }
+            handlers.onChunk?.({ text: t })
+          }
+        } else if (eventType === 'node') {
+          const node = data as unknown as MacroStreamNodeEvent
+          macroPlanStreamFeDebug(novelId, 'node event', {
+            type: node.type,
+            title: truncFeMsg(node.title ?? '', 80),
+          })
+          handlers.onNode?.(node)
+        } else if (eventType === 'done') {
+          macroPlanStreamFeDebug(novelId, 'done received')
+          handlers.onDone?.(data as unknown as MacroStreamDoneEvent)
+        } else if (eventType === 'error') {
+          macroPlanStreamFeDebug(novelId, `error ${String(data.message ?? '')}`)
+          handlers.onError?.(String(data.message ?? '未知错误'))
         }
       }
     } catch (e) {
@@ -396,86 +325,55 @@ export function watchMacroPlanProgress(
         return
       }
       macroSseWatchFeInfo(novelId, 'client subscribed macro/progress/stream')
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
       let lastProgressSig: string | null = null
       let feChunkEvents = 0
       let feHeartbeatEvents = 0
-
-      const flush = async (buf: string): Promise<string> => {
-        let rest = buf
-        while (true) {
-          const taken = takeNextSseBlock(rest)
-          if (!taken) break
-          rest = taken.rest
-          const block = taken.block
-          const { eventType, dataStr } = parseSseEventBlock(block)
-          if (!dataStr) continue
-          try {
-            const data = JSON.parse(dataStr) as Record<string, unknown>
-            if (eventType === 'status') {
-              const st = String(data.status ?? data.phase ?? '')
-              const msg = String(data.message ?? '')
-              const sig = `${st}\u0000${msg}`
-              if (sig !== lastProgressSig) {
-                lastProgressSig = sig
-                macroSseWatchFeDebug(novelId, `progress status=${st} message=${truncFeMsg(msg, 120)}`)
-              }
-              handlers.onStatus?.(data as unknown as MacroProgressWatchStatusEvent)
-            } else if (eventType === 'chunk') {
-              const t = data.text
-              if (typeof t === 'string' && t.length > 0) {
-                feChunkEvents++
-                if (feChunkEvents === 1 || feChunkEvents % 25 === 0) {
-                  macroSseWatchFeDebug(novelId, `sse_chunk #${feChunkEvents} delta_chars=${t.length}`)
-                }
-                handlers.onChunk?.({ text: t })
-              }
-            } else if (eventType === 'heartbeat') {
-              const tk = data.tick
-              if (typeof tk === 'number') {
-                feHeartbeatEvents++
-                if (feHeartbeatEvents === 1 || feHeartbeatEvents % 5 === 0) {
-                  macroSseWatchFeDebug(novelId, `heartbeat tick=${tk} (fe recv #${feHeartbeatEvents})`)
-                }
-                handlers.onHeartbeat?.(tk)
-              }
-            } else if (eventType === 'node') {
-              const node = data as unknown as MacroStreamNodeEvent
-              macroSseWatchFeDebug(novelId, `node type=${node.type} title=${truncFeMsg(node.title ?? '', 80)}`)
-              handlers.onNode?.(node)
-              await yieldForIncrementalUi()
-            } else if (eventType === 'done') {
-              macroSseWatchFeDebug(novelId, 'emitted done event (received)')
-              handlers.onDone?.(data as unknown as MacroStreamDoneEvent)
-            } else if (eventType === 'terminal') {
-              const termStatus = String(data.status ?? '')
-              const termMsg = data.message != null ? String(data.message) : ''
-              macroSseWatchFeInfo(
-                novelId,
-                `terminal status=${termStatus} message=${truncFeMsg(termMsg, 160)}`,
-              )
-              handlers.onTerminal?.({
-                status: termStatus,
-                message: data.message != null ? String(data.message) : undefined,
-              })
-            }
-          } catch {
-            /* 残缺帧 */
+      for await (const { event: eventType, data } of readSse(res.body, ctrl.signal)) {
+        if (eventType === 'status') {
+          const st = String(data.status ?? data.phase ?? '')
+          const msg = String(data.message ?? '')
+          const sig = `${st}\u0000${msg}`
+          if (sig !== lastProgressSig) {
+            lastProgressSig = sig
+            macroSseWatchFeDebug(novelId, `progress status=${st} message=${truncFeMsg(msg, 120)}`)
           }
-        }
-        return rest
-      }
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (value) buffer += decoder.decode(value, { stream: true })
-        buffer = await flush(buffer)
-        if (done) {
-          buffer += decoder.decode()
-          buffer = await flush(buffer)
-          break
+          handlers.onStatus?.(data as unknown as MacroProgressWatchStatusEvent)
+        } else if (eventType === 'chunk') {
+          const t = data.text
+          if (typeof t === 'string' && t.length > 0) {
+            feChunkEvents++
+            if (feChunkEvents === 1 || feChunkEvents % 25 === 0) {
+              macroSseWatchFeDebug(novelId, `sse_chunk #${feChunkEvents} delta_chars=${t.length}`)
+            }
+            handlers.onChunk?.({ text: t })
+          }
+        } else if (eventType === 'heartbeat') {
+          const tk = data.tick
+          if (typeof tk === 'number') {
+            feHeartbeatEvents++
+            if (feHeartbeatEvents === 1 || feHeartbeatEvents % 5 === 0) {
+              macroSseWatchFeDebug(novelId, `heartbeat tick=${tk} (fe recv #${feHeartbeatEvents})`)
+            }
+            handlers.onHeartbeat?.(tk)
+          }
+        } else if (eventType === 'node') {
+          const node = data as unknown as MacroStreamNodeEvent
+          macroSseWatchFeDebug(novelId, `node type=${node.type} title=${truncFeMsg(node.title ?? '', 80)}`)
+          handlers.onNode?.(node)
+        } else if (eventType === 'done') {
+          macroSseWatchFeDebug(novelId, 'emitted done event (received)')
+          handlers.onDone?.(data as unknown as MacroStreamDoneEvent)
+        } else if (eventType === 'terminal') {
+          const termStatus = String(data.status ?? '')
+          const termMsg = data.message != null ? String(data.message) : ''
+          macroSseWatchFeInfo(
+            novelId,
+            `terminal status=${termStatus} message=${truncFeMsg(termMsg, 160)}`,
+          )
+          handlers.onTerminal?.({
+            status: termStatus,
+            message: data.message != null ? String(data.message) : undefined,
+          })
         }
       }
     } catch (e) {
@@ -553,51 +451,21 @@ export function streamActChapterPlan(
         handlers.onError?.(`HTTP ${res.status}`)
         return
       }
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
 
-      const flush = async (buf: string): Promise<string> => {
-        let rest = buf
-        while (true) {
-          const taken = takeNextSseBlock(rest)
-          if (!taken) break
-          rest = taken.rest
-          const block = taken.block
-          const { eventType, dataStr } = parseSseEventBlock(block)
-          if (!dataStr) continue
-          try {
-            const data = JSON.parse(dataStr) as Record<string, unknown>
-            if (eventType === 'status') {
-              handlers.onStatus?.(data as unknown as ActStreamStatusEvent)
-            } else if (eventType === 'chunk') {
-              const t = data.text
-              if (typeof t === 'string' && t.length > 0) {
-                handlers.onChunk?.({ text: t })
-              }
-            } else if (eventType === 'chapter') {
-              handlers.onChapter?.(data as unknown as ActStreamChapterEvent)
-              await yieldForIncrementalUi()
-            } else if (eventType === 'done') {
-              handlers.onDone?.(data as unknown as ActStreamDoneEvent)
-            } else if (eventType === 'error') {
-              handlers.onError?.(String(data.message ?? '未知错误'))
-            }
-          } catch {
-            /* 残缺块 */
+      for await (const { event: eventType, data } of readSse(res.body, ctrl.signal)) {
+        if (eventType === 'status') {
+          handlers.onStatus?.(data as unknown as ActStreamStatusEvent)
+        } else if (eventType === 'chunk') {
+          const t = data.text
+          if (typeof t === 'string' && t.length > 0) {
+            handlers.onChunk?.({ text: t })
           }
-        }
-        return rest
-      }
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (value) buffer += decoder.decode(value, { stream: true })
-        buffer = await flush(buffer)
-        if (done) {
-          buffer += decoder.decode()
-          buffer = await flush(buffer)
-          break
+        } else if (eventType === 'chapter') {
+          handlers.onChapter?.(data as unknown as ActStreamChapterEvent)
+        } else if (eventType === 'done') {
+          handlers.onDone?.(data as unknown as ActStreamDoneEvent)
+        } else if (eventType === 'error') {
+          handlers.onError?.(String(data.message ?? '未知错误'))
         }
       }
     } catch (e) {

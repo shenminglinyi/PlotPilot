@@ -1,6 +1,6 @@
 """Bible API 路由"""
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from fastapi.responses import StreamingResponse
+from interfaces.api.thinking_stream import GenerationResponse
 from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, Union
 import logging
@@ -1011,7 +1011,7 @@ async def generate_bible_stream(
     - data: style / worldbuilding_dimension / worldbuilding_field / character / location
     - done / error
     """
-    return StreamingResponse(
+    return GenerationResponse(
         _sse_bible_generator(novel_id, stage, bible_generator, knowledge_generator),
         media_type="text/event-stream",
         headers={

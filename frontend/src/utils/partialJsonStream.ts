@@ -15,6 +15,8 @@ export interface WorldbuildingPartial {
 }
 
 function unescapeJsonString(s: string): string {
+  if (!s.includes('\\')) return s
+  try { return JSON.parse('"' + s + '"') } catch { /* incomplete escape at chunk boundary */ }
   return s.replace(/\\\\/g, '\\').replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"')
 }
 
@@ -151,35 +153,43 @@ export function worldbuildingDimComplete(dimKey: string, fields: Record<string, 
 }
 
 /**
- * 从（可能是部分的）LLM 输出中提取数组里已有名称的对象。
+ * 从可能尚未闭合的数组中提取预览，允许先收到背景、再收到姓名。
  * 适用于 `"characters": [...]` / `"locations": [...]` 的逐个呈现。
  */
 export function extractArrayObjectsPartial(
   raw: string,
   arrayKey: 'characters' | 'locations',
+  cache?: ArrayCursor,
 ): Array<Record<string, unknown>> {
-  let buf = raw.trim()
+  let buf = raw.trimStart()
   if (!buf) return []
   const fenced = buf.match(/```(?:json)?\s*([\s\S]*?)(?:```|$)/i)
   if (fenced?.[1]) buf = fenced[1].trim()
 
-  const bracket = findKeyArrayBracketStart(buf, arrayKey)
+  const bracket = buf.startsWith('[') ? 0 : findKeyArrayBracketStart(buf, arrayKey)
   if (bracket < 0) return []
 
-  const items: Array<Record<string, unknown>> = []
-  let i = bracket + 1
+  const resume = cache && cache.offset > bracket && buf.startsWith(cache.prefix)
+  const items = resume ? cache.items.slice() : []
+  let i = resume ? cache.offset : bracket + 1
   const len = buf.length
   while (i < len) {
     const ch = buf[i]
     if (ch === '{') {
       const end = scanBalancedBraceEnd(buf, i)
       if (end < 0) {
-        const current = extractPreviewFields(buf.slice(i + 1), ['name', 'role', 'type', 'location_type', 'description'])
-        if (current.name) items.push(current)
+        // Only read fields on the item itself. A nested relationship can also have a name.
+        const current = readOpenItem(buf, i + 1)
+        if (Object.keys(current).length) items.push(current)
         break
       }
       const obj = tryParseJsonObject(buf, i, end)
       if (obj && typeof obj.name !== 'undefined') items.push(obj)
+      if (cache) {
+        cache.offset = end
+        cache.prefix = buf.slice(0, end)
+        cache.items = items.slice()
+      }
       i = end
       continue
     }
@@ -212,4 +222,46 @@ export function outlinePreview(raw: string, labels: Record<string, string>): str
     else if (Object.hasOwn(labels, key)) parts.push(labels[key] + ' · ' + unescapeJsonString(value))
   }
   return parts.join('\n')
+}
+
+interface ArrayCursor {
+  offset: number
+  prefix: string
+  items: Record<string, unknown>[]
+}
+
+/** Reuse completed records across frames. A new attempt may replace the prefix. */
+export function arrayPreviewReader(key: 'characters' | 'locations') {
+  const cursor: ArrayCursor = { offset: 0, prefix: '', items: [] }
+  return (content: string) => extractArrayObjectsPartial(content, key, cursor)
+}
+
+const previewKeys = new Set([
+  'name', 'role', 'type', 'location_type', 'description', 'appearance', 'personality',
+  'background', 'core_motivation', 'inner_lack', 'core_belief', 'mental_state', 'mental_state_reason',
+  'public_profile', 'hidden_profile', 'verbal_tic', 'idle_behavior', 'age', 'gender', 'want', 'flaw', 'need', 'ghost',
+])
+
+function readOpenItem(buf: string, offset: number) {
+  const row: Record<string, string> = {}
+  let depth = 0
+  let key = ''
+  for (let i = offset; i < buf.length; i++) {
+    const ch = buf[i]
+    if (ch === '{' || ch === '[') depth++
+    else if (ch === '}' || ch === ']') depth--
+    else if (ch === ',' && !depth) key = ''
+    else if (ch === '"') {
+      const start = ++i
+      while (i < buf.length && buf[i] !== '"') {
+        if (buf[i] === '\\') i++
+        i++
+      }
+      if (depth) continue
+      const value = buf.slice(start, i)
+      if (!key) key = value
+      else if (previewKeys.has(key) && value) row[key] = unescapeJsonString(value)
+    }
+  }
+  return row
 }

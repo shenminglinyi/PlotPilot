@@ -1,3 +1,4 @@
+import { readSse } from './generationStream'
 import { apiClient, resolveHttpUrl } from './config'
 
 export interface LLMConfigProfile {
@@ -112,42 +113,15 @@ export const settingsApi = {
           return
         }
 
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-
-        const flushSseBlocks = (): void => {
-          let sep: number
-          while ((sep = buffer.indexOf('\n\n')) >= 0) {
-            const block = buffer.slice(0, sep)
-            buffer = buffer.slice(sep + 2)
-
-            for (const line of block.split('\n')) {
-              if (!line.startsWith('data: ')) continue
-              try {
-                const event = JSON.parse(line.slice(6)) as InstallEvent
-                handlers.onEvent?.(event)
-
-                if (event.type === 'done') {
-                  handlers.onDone?.(event.success ?? false)
-                }
-              } catch {
-                // 忽略解析错误
-              }
-            }
+        for await (const { data } of readSse(res.body, ctrl.signal)) {
+          const event = data as unknown as InstallEvent
+          handlers.onEvent?.(event)
+          if (event.type === 'done') {
+            handlers.onDone?.(event.success ?? false)
+            return
           }
         }
-
-        while (true) {
-          const { done, value } = await reader.read()
-          if (value) buffer += decoder.decode(value, { stream: true })
-          flushSseBlocks()
-          if (done) {
-            buffer += decoder.decode()
-            flushSseBlocks()
-            break
-          }
-        }
+        if (!ctrl.signal.aborted) throw new Error('安装连接提前中断')
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') return
         handlers.onError?.(e instanceof Error ? e : new Error('Stream error'))

@@ -47,6 +47,17 @@ class TestNovelService:
         # 验证调用了 save
         mock_repository.save.assert_called_once()
 
+    async def test_long_premise_reaches_repository_intact(self, service, mock_repository):
+        from interfaces.api.v1.core.novels import CreateNovelRequest, create_novel
+
+        premise = "山海之间，故人归来。\n" * 5000 + "最后一行"
+        request = CreateNovelRequest(
+            novel_id="long-premise", title="长篇", author="作者", premise=premise
+        )
+        result = await create_novel(request, service)
+        assert result.premise == premise
+        assert mock_repository.save.call_args.args[0].premise == premise
+
     def test_get_novel(self, service, mock_repository):
         """测试获取小说"""
         # 准备 mock 数据

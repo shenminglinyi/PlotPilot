@@ -4,7 +4,7 @@
     <div>
       <strong role="status">{{ title }}</strong>
       <div class="detail">
-        <span>{{ slow ? '响应较慢，仍在等待更新' : status }}</span>
+        <span>{{ slow ? (received ? '仍在等待后续内容' : '模型尚未返回首字') : status }}</span>
         <span v-if="received">已接收 {{ received.toLocaleString() }} 字符</span>
         <span v-if="progress">{{ progress }}</span>
       </div>
@@ -24,7 +24,7 @@ const lastChange = ref(0)
 const timer = window.setInterval(() => { seconds.value = Math.floor((Date.now() - start) / 1000) }, 1000)
 onUnmounted(() => clearInterval(timer))
 watch(() => [props.received, props.status, props.title, props.progress], () => { lastChange.value = seconds.value })
-const slow = computed(() => seconds.value - lastChange.value >= 25 && !props.status.includes('审阅'))
+const slow = computed(() => seconds.value - lastChange.value >= 25 && /首段|接收内容/.test(props.status))
 </script>
 
 <style scoped>

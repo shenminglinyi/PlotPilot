@@ -1624,12 +1624,15 @@ class DaemonHostMixin:
         """
         if novel is not None:
             try:
-                return await self._stream_llm_via_autopilot_invocation(
-                    prompt,
-                    config,
-                    novel=novel,
-                    chapter_draft_so_far=chapter_draft_so_far,
-                )
+                from application.engine.services.streaming_bus import chapter_thinking
+
+                with chapter_thinking(getattr(novel.novel_id, "value", novel.novel_id)):
+                    return await self._stream_llm_via_autopilot_invocation(
+                        prompt,
+                        config,
+                        novel=novel,
+                        chapter_draft_so_far=chapter_draft_so_far,
+                    )
             except RuntimeError as exc:
                 logger.error(
                     "[%s] AI Invocation 写作通道不可用，停止自动驾驶直连回退: %s",
