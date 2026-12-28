@@ -217,6 +217,15 @@ class LLMControlService:
                 tags=['local', 'openai-compatible'],
             ),
             LLMPreset(
+                key='magpie',
+                label='Magpie · 本机网关',
+                protocol='openai',
+                default_base_url='http://127.0.0.1:3425/v1',
+                default_model='',
+                description='本机 Magpie 聚合网关（默认端口 3425），接入一次即可在各任务中分别选用不同模型；未开启网关密钥时可留空。',
+                tags=['local', 'openai-compatible'],
+            ),
+            LLMPreset(
                 key='openai-official',
                 label='OpenAI 官方',
                 protocol='openai',

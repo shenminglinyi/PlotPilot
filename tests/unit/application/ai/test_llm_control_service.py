@@ -314,3 +314,139 @@ def test_minimax_explicit_selection_and_preset_routing(monkeypatch):
     presets = svc.get_preset_map()
     assert presets["minimax-openai"].default_base_url == "https://api.minimax.cn/v1"
     assert presets["xiaomi-mimo"].default_base_url == "https://api.xiaomimimo.com/v1"
+
+
+def test_magpie_preset_and_local_gateway_role_inheritance():
+    service = LLMControlService()
+    preset = service.get_preset_map()["magpie"]
+    assert preset.label == "Magpie · 本机网关"
+    assert preset.protocol == "openai"
+    assert preset.default_base_url == "http://127.0.0.1:3425/v1"
+    assert preset.default_model == ""
+    assert "local" in preset.tags
+    assert "openai-compatible" in preset.tags
+
+    config = LLMControlConfig(
+        active_profile_id="main",
+        endpoint_mode="independent",
+        profiles=[
+            LLMProfile(
+                id="main",
+                name="主力模型",
+                preset_key="magpie",
+                protocol="openai",
+                base_url="http://127.0.0.1:3425/v1",
+                api_key="",
+                model="magpie/main-model",
+            ),
+            LLMProfile(
+                id="cheap",
+                name="经济模型",
+                preset_key="custom-openai-compatible",
+                protocol="openai",
+                base_url="",
+                api_key="",
+                model="magpie/cheap-model",
+            ),
+            LLMProfile(
+                id="knowledge",
+                name="知识图谱模型",
+                preset_key="custom-openai-compatible",
+                protocol="openai",
+                base_url="",
+                api_key="",
+                model="magpie/kg-model",
+            ),
+        ],
+    )
+
+    resolved_main = service.resolve_role_profile("main", config)
+    resolved_cheap = service.resolve_role_profile("cheap", config)
+    resolved_kg = service.resolve_role_profile("knowledge", config)
+
+    assert resolved_main is not None
+    assert resolved_main.base_url == "http://127.0.0.1:3425/v1"
+    assert resolved_main.api_key == "lm-studio"
+
+    assert resolved_cheap is not None
+    assert resolved_cheap.id == "cheap"
+    assert resolved_cheap.model == "magpie/cheap-model"
+    assert resolved_cheap.base_url == "http://127.0.0.1:3425/v1"
+    assert resolved_cheap.api_key == "lm-studio"
+
+    assert resolved_kg is not None
+    assert resolved_kg.id == "knowledge"
+    assert resolved_kg.model == "magpie/kg-model"
+    assert resolved_kg.base_url == "http://127.0.0.1:3425/v1"
+    assert resolved_kg.api_key == "lm-studio"
+
+
+def test_clearing_independent_task_endpoint_restores_main_inheritance(tmp_path, monkeypatch):
+    from infrastructure.persistence.database.connection import DatabaseConnection
+
+    db = DatabaseConnection(str(tmp_path / "role_clear.db"))
+    service = LLMControlService()
+    monkeypatch.setattr(service, "_db", lambda: db)
+    try:
+        initial = LLMControlConfig(
+            active_profile_id="main",
+            endpoint_mode="independent",
+            profiles=[
+                LLMProfile(
+                    id="main",
+                    name="主力模型",
+                    preset_key="magpie",
+                    protocol="openai",
+                    base_url="http://127.0.0.1:3425/v1",
+                    api_key="",
+                    model="magpie/main",
+                ),
+                LLMProfile(
+                    id="cheap",
+                    name="经济模型",
+                    preset_key="deepseek",
+                    protocol="openai",
+                    base_url="https://api.deepseek.com/v1",
+                    api_key="independent-secret",
+                    model="deepseek-chat",
+                ),
+            ],
+        )
+        service.save_config(initial)
+
+        # 切回「沿用主力接口」：重置预设/地址并显式 clear_api_key
+        reset_payload = LLMControlConfig.model_validate({
+            "version": 1,
+            "active_profile_id": "main",
+            "endpoint_mode": "independent",
+            "profiles": [
+                initial.profiles[0].model_dump(),
+                {
+                    **initial.profiles[1].model_dump(),
+                    "preset_key": "custom-openai-compatible",
+                    "protocol": "openai",
+                    "base_url": "",
+                    "api_key": "",
+                    "clear_api_key": True,
+                    "api_id": "",
+                    "use_legacy_chat_completions": False,
+                    "model": "magpie/cheap",
+                },
+            ],
+        })
+        service.save_config(reset_payload)
+
+        reloaded = service.get_config()
+        stored_cheap = next(p for p in reloaded.profiles if p.id == "cheap")
+        assert stored_cheap.preset_key == "custom-openai-compatible"
+        assert stored_cheap.base_url == ""
+        assert stored_cheap.api_key == ""
+        assert stored_cheap.model == "magpie/cheap"
+
+        resolved_cheap = service.resolve_role_profile("cheap", reloaded)
+        assert resolved_cheap is not None
+        assert resolved_cheap.base_url == "http://127.0.0.1:3425/v1"
+        assert resolved_cheap.api_key == "lm-studio"
+        assert resolved_cheap.model == "magpie/cheap"
+    finally:
+        db.close()

@@ -13,7 +13,7 @@
       <span>接口地址 <small>Base URL</small></span>
       <n-input :value="profile.base_url" :placeholder="urlPlaceholder" :disabled="busy"
         @update:value="setURL" @focus="originalURL = profile.base_url" @blur="finishURL" />
-      <small v-if="preset?.tags.includes('plan') || preset?.key === 'doubao-ark'">{{ preset.description }}</small>
+      <small v-if="preset?.tags.includes('plan') || preset?.tags.includes('local') || preset?.key === 'doubao-ark'">{{ preset.description }}</small>
     </label>
     <label class="wide">
       <span class="model-label">API Key
@@ -26,7 +26,7 @@
         :placeholder="profile.protocol === 'openai' && isLocalGateway(profile.base_url) ? '本机服务未开启认证时可留空' : task ? '同一协议和地址可留空，沿用主力密钥' : '填写当前服务商的密钥'" />
       <small v-if="profile.clear_api_key">保存后将清除本档案的密钥。</small>
     </label>
-    <div class="wide">
+    <div v-if="!hideModel" class="wide">
       <div class="model-label">
         <span>模型 ID</span>
         <n-button text type="primary" size="small" :disabled="busy || !canFetch" :loading="fetching" @click="emit('fetch')">
@@ -34,7 +34,8 @@
           获取模型列表
         </n-button>
       </div>
-      <n-auto-complete :value="profile.model" :options="modelOptions" clearable :disabled="busy"
+      <n-auto-complete :value="profile.model" :options="modelOptions" :get-show="() => modelOptions.length > 0"
+        clearable :disabled="busy"
         :placeholder="task ? '留空时该任务使用主力模型' : preset?.default_model || '输入模型 ID 或从列表选择'"
         @update:value="profile.model = $event ?? ''" />
       <small v-if="models.length">已获取 {{ models.length }} 个模型，输入关键词可筛选。</small>
@@ -67,6 +68,7 @@ const props = defineProps<{
   fetching: boolean
   presets: LLMPreset[]
   models: ModelItem[]
+  hideModel?: boolean
 }>()
 const emit = defineEmits<{ fetch: [] }>()
 const message = useMessage()
