@@ -21,6 +21,7 @@ function errorText(err: unknown): string {
 
 export const useAIInvocationStore = defineStore('aiInvocation', () => {
   const sessionListeners = new Map<string, Array<(payload: InvocationResponseDTO) => void>>()
+  let subscription: { id: string; attempt: string; controller: AbortController } | undefined
   const sessionPollTimer = new Map<string, ReturnType<typeof setTimeout>>()
   const activeGenerationPollSessions = new Set<string>()
   const sessionPollInFlight = new Set<string>()
@@ -420,10 +421,14 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
   }
 
   function refreshLiveAttemptLoading() {
-    liveAttemptLoading.value = sessionPollTimer.size > 0 || sessionPollInFlight.size > 0
+    liveAttemptLoading.value = !!subscription || sessionPollTimer.size > 0 || sessionPollInFlight.size > 0
   }
 
   function stopGenerationPolling(sessionId?: string) {
+    if (subscription && (!sessionId || subscription.id === sessionId)) {
+      subscription.controller.abort()
+      subscription = undefined
+    }
     if (sessionId) {
       activeGenerationPollSessions.delete(sessionId)
       clearGenerationPollTimer(sessionId)
@@ -440,6 +445,11 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     if (!sessionId) return
     const payload = await aiInvocationApi.get(sessionId, { silentGlobalFeedback: true })
     if (session.value?.id !== sessionId) return
+    // A database checkpoint can trail the last live frame after the socket drops.
+    if (payload.session.status === 'generating' && payload.attempt &&
+        payload.attempt.id === attempt.value?.id && liveAttemptContent.value.startsWith(payload.attempt.content)) {
+      payload.attempt.content = liveAttemptContent.value
+    }
     needsRecovery.value = !advance && payload.session.status.startsWith('awaiting_')
     pollWarning.value = needsRecovery.value ? '上次操作未确认，请检查网络后继续' : ''
     applyResponse(payload, advance)
@@ -476,12 +486,61 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     refreshLiveAttemptLoading()
   }
 
+  async function followAttempt(id: string, attemptId: string) {
+    const controller = new AbortController()
+    subscription = { id, attempt: attemptId, controller }
+    const { signal } = controller
+    refreshLiveAttemptLoading()
+    // Each subscription starts at the beginning, including text saved before the GET.
+    let text = ''
+    let frame = 0
+    const flush = () => {
+      frame = 0
+      if (signal.aborted || session.value?.id !== id || attempt.value?.id !== attemptId) return
+      if (text.length <= liveAttemptContent.value.length) return
+      liveAttemptContent.value = text
+      attempt.value.content = text
+      const listeners = sessionListeners.get(id) ?? []
+      for (const listener of [...listeners]) listener({ session: session.value, attempt: attempt.value })
+    }
+    try {
+      await aiInvocationApi.follow(id, attemptId, signal, delta => {
+        text += delta
+        if (!frame) frame = requestAnimationFrame(flush)
+      })
+    } catch {
+      if (!signal.aborted) pollWarning.value = '实时输出中断，正在恢复进度'
+    } finally {
+      if (frame) cancelAnimationFrame(frame)
+    }
+    if (signal.aborted) return
+    flush()
+    // Always fetch the authoritative outcome, including cancellation and commit details.
+    try {
+      await refreshSession(id)
+    } catch {
+      if (!signal.aborted) pollWarning.value = '连接中断，正在重新获取进度'
+    } finally {
+      if (subscription?.controller === controller) {
+        subscription = undefined
+        if (session.value?.id === id && session.value.status === 'generating') scheduleGenerationPoll(id)
+        refreshLiveAttemptLoading()
+      }
+    }
+  }
+
   function syncGenerationPolling() {
     const sessionId = session.value?.id
     if (!sessionId) return
     if (session.value?.status === 'generating') {
+      const attemptId = attempt.value?.id
+      if (subscription && (subscription.id !== sessionId || subscription.attempt !== attemptId)) stopGenerationPolling()
       activeGenerationPollSessions.add(sessionId)
-      scheduleGenerationPoll(sessionId)
+      if (!attemptId) scheduleGenerationPoll(sessionId)
+      else if (!subscription) {
+        clearGenerationPollTimer(sessionId)
+        void followAttempt(sessionId, attemptId)
+      }
       return
     }
     stopGenerationPolling()

@@ -2,6 +2,8 @@
 import inspect
 import json
 import logging
+from application.ai.thinking_status import report_thinking, track_thinking
+from .thinking import request_options
 from typing import Any, AsyncIterator
 
 import httpx
@@ -22,7 +24,7 @@ logger = logging.getLogger(__name__)
 def _sdk_options(method, payload: dict[str, Any]) -> dict[str, Any]:
     """SDK 1.x 从方法签名移除了 temperature，兼容网关仍从 JSON 读取它。"""
     params = inspect.signature(method).parameters
-    if "temperature" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+    if "temperature" not in payload or "temperature" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
         return payload
     options = payload.copy()
     options["extra_body"] = {"temperature": options.pop("temperature"), **options.get("extra_body", {})}
@@ -222,6 +224,10 @@ class AnthropicProvider(BaseProvider):
         }
         if config.response_format:
             payload["system"] += _json_response_instruction(config.response_format)
+        options = request_options(self.settings, model_id, "anthropic", config.max_tokens)
+        payload.update(options)
+        if options.get("thinking", {}).get("type") in ("enabled", "adaptive"):
+            payload.pop("temperature", None)
         if stream:
             payload["stream"] = True
             payload.update(self.settings.extra_body or {})
@@ -272,20 +278,11 @@ class AnthropicProvider(BaseProvider):
                 )
 
             buffer = ""
-            events_received = 0
             async for chunk in response.aiter_text():
                 buffer += chunk.replace("\r\n", "\n")
                 while "\n\n" in buffer:
                     event_text, buffer = buffer.split("\n\n", 1)
-                    events_received += 1
                     text_content = self._parse_sse_event(event_text)
-                    if events_received <= 3:
-                        logger.info(
-                            "[Stream] SSE event #%d raw=%s parsed=%s",
-                            events_received,
-                            event_text[:500],
-                            text_content[:200] if text_content else "(empty)",
-                        )
                     if text_content:
                         yield text_content
 
@@ -299,10 +296,19 @@ class AnthropicProvider(BaseProvider):
         logger.info("[Stream] Falling back to SDK stream for model=%s", model_id)
         open_stream = self.async_client.messages.stream
         async with open_stream(**_sdk_options(open_stream, payload)) as stream:
-            async for text in stream.text_stream:
-                if text:
-                    yield text
+            if not hasattr(stream, "__aiter__"):
+                async for text in stream.text_stream:
+                    if text:
+                        yield text
+                return
+            async for event in stream:
+                delta = getattr(event, "delta", None)
+                if getattr(delta, "type", "") == "thinking_delta":
+                    report_thinking()
+                elif getattr(delta, "type", "") == "text_delta" and delta.text:
+                    yield delta.text
 
+    @track_thinking
     async def stream_generate(
         self,
         prompt: Prompt,
@@ -387,6 +393,12 @@ class AnthropicProvider(BaseProvider):
             return ""
 
         # Anthropic 原生
+        delta = parsed.get("delta")
+        if (isinstance(delta, dict) and delta.get("type") == "thinking_delta") or (
+            parsed.get("content_block") or {}
+        ).get("type") in ("thinking", "redacted_thinking"):
+            report_thinking()
+            return ""
         if parsed.get("type") == "content_block_delta":
             delta = parsed.get("delta", {})
             if delta.get("type") == "text_delta":
@@ -402,6 +414,8 @@ class AnthropicProvider(BaseProvider):
         choices = parsed.get("choices", [])
         if choices:
             delta = choices[0].get("delta", {})
+            if delta.get("reasoning_content") or delta.get("reasoning"):
+                report_thinking()
             content = delta.get("content", "")
             if content:
                 return content

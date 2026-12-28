@@ -40,25 +40,23 @@
         @update:value="profile.model = $event ?? ''" />
       <small v-if="models.length">已获取 {{ models.length }} 个模型，输入关键词可筛选。</small>
     </div>
-    <label v-if="profile.protocol === 'openai'" :class="{ wide: !showThinking }">
+    <label v-if="profile.protocol === 'openai'" :class="{ wide: hideModel }">
       <span>请求接口</span>
       <n-select v-model:value="profile.api_id" :disabled="busy" :options="apiOptions" />
     </label>
-    <label v-if="showThinking">
-      <span>思考强度</span>
-      <n-select :value="thinking" :options="thinkingOptions" :disabled="busy" @update:value="setThinking" />
-    </label>
+    <ThinkingMode v-if="!hideModel" :profile="profile" :busy="busy" />
   </div>
 </template>
 
 <script setup lang="ts">
+import ThinkingMode from "@/components/workbench/ThinkingMode.vue"
 import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   Refresh as RefreshOutline,
 } from '@/components/icons'
 import type { LLMPreset, LLMProtocol, ModelItem } from '@/api/llmControl'
-import { isLocalGateway, customPreset, matchPreset, parseExtra, type ProfileDraft } from '@/components/workbench/llmProfiles'
+import { isLocalGateway, customPreset, matchPreset, type ProfileDraft } from '@/components/workbench/llmProfiles'
 
 const profile = defineModel<ProfileDraft>({ required: true })
 const props = defineProps<{
@@ -83,11 +81,6 @@ const apiOptions = [
   { label: 'Chat Completions', value: 'openai_chat' },
   { label: 'Responses', value: 'openai_responses' },
 ]
-const thinkingOptions = [
-  { label: '跟随模型', value: 'auto' }, { label: '关闭', value: 'off' },
-  { label: '低', value: 'low' }, { label: '中', value: 'medium' },
-  { label: '高', value: 'high' }, { label: '最高', value: 'max' },
-]
 const preset = computed(() => matchPreset(profile.value, props.presets))
 const presetOptions = computed(() => props.presets.map(item => ({
   value: item.key, label: item.key === customPreset ? '自定义网关' : item.label,
@@ -102,31 +95,6 @@ const modelOptions = computed(() => {
   return props.models.filter(item => item.id.toLowerCase().includes(term))
     .map(item => ({ label: item.id, value: item.id }))
 })
-const showThinking = computed(() => preset.value?.tags.includes('plan')
-  && profile.value.model.trim() === 'ark-code-latest' && profile.value.api_id !== 'openai_responses')
-const thinking = computed(() => {
-  try {
-    const body = parseExtra(profile.value.json.extra_body, 'extra_body')
-    const mode = (body.thinking as { type?: string })?.type
-    if (mode === 'disabled') return 'off'
-    return String(body.reasoning_effort ?? 'auto')
-  } catch {
-    return 'auto'
-  }
-})
-function setThinking(level: string) {
-  try {
-    const body = parseExtra(profile.value.json.extra_body, 'extra_body')
-    delete body.thinking
-    delete body.reasoning_effort
-    if (level !== 'auto') body.thinking = { type: level === 'off' ? 'disabled' : 'enabled' }
-    if (level !== 'auto' && level !== 'off') body.reasoning_effort = level
-    profile.value.json.extra_body = JSON.stringify(body, null, 2)
-  } catch {
-    message.error('请先修正高级参数中的 extra_body')
-  }
-}
-
 function clearCredentials() {
   const draft = profile.value
   if (draft.api_key || draft.json.extra_headers !== '{}' || draft.json.extra_query !== '{}') {

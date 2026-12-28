@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
+from application.ai.thinking_status import report_thinking, track_thinking
+from .thinking import request_options
 from typing import Any, AsyncIterator
 
 import httpx
@@ -63,6 +65,7 @@ class GeminiProvider(BaseProvider):
         )
         return GenerationResult(content=content, token_usage=token_usage)
 
+    @track_thinking
     async def stream_generate(self, prompt: Prompt, config: GenerationConfig) -> AsyncIterator[str]:
         model_id = require_resolved_model_id(
             config.model,
@@ -143,6 +146,7 @@ class GeminiProvider(BaseProvider):
             payload['systemInstruction'] = {
                 'parts': [{'text': prompt.system}],
             }
+        generation_config.update(request_options(self.settings, config.model or self.settings.default_model, 'gemini', config.max_tokens))
         extra_body = dict(self.settings.extra_body or {})
         generation_override = extra_body.pop('generationConfig', None)
         if isinstance(generation_override, dict):
@@ -156,6 +160,7 @@ class GeminiProvider(BaseProvider):
             content = candidate.get('content') or {}
             for part in content.get('parts') or []:
                 if part.get('thought') is True:
+                    report_thinking()
                     continue
                 text = part.get('text')
                 if text:
@@ -178,7 +183,7 @@ class GeminiProvider(BaseProvider):
         try:
             payload = json.loads(raw_payload)
         except json.JSONDecodeError:
-            logger.debug('Gemini SSE parse skip: %s', raw_payload[:120])
+            logger.debug('Skipping malformed Gemini SSE event')
             return ''
 
         if isinstance(payload, list):

@@ -4,6 +4,7 @@ import pytest
 
 from application.ai.llm_control_service import LLMProfile
 from domain.ai.services.llm_service import GenerationConfig
+from domain.ai.value_objects.prompt import Prompt
 from infrastructure.ai.provider_factory import DynamicLLMService
 
 
@@ -69,6 +70,29 @@ def _profile(profile_id: str, *, model: str) -> LLMProfile:
         model=model,
         protocol="openai",
     )
+
+
+@pytest.mark.asyncio
+async def test_stream_reports_first_text_and_batch_sizes(monkeypatch):
+    from unittest.mock import Mock
+
+    recorder = Mock()
+    monkeypatch.setattr("infrastructure.ai.provider_factory.get_trace_recorder", lambda: recorder)
+    factory = _FakeFactory([_profile("p1", model="model-a")])
+
+    async def stream(prompt, config):
+        for part in ("", "山", "中有雾"):
+            yield part
+
+    factory.providers["p1"].stream_generate = stream
+    service = DynamicLLMService(factory)
+    output = service.stream_generate(Prompt("system", "user"), GenerationConfig())
+    assert [chunk async for chunk in output] == ["", "山", "中有雾"]
+    metadata = recorder.record_span.call_args.kwargs["metadata"]
+    assert metadata["first_text_ms"] >= 0
+    assert metadata["chunk_count"] == 2
+    assert metadata["largest_chunk_chars"] == 3
+    assert metadata["content_length"] == 4
 
 
 @pytest.mark.asyncio

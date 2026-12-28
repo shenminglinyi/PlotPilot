@@ -11,6 +11,7 @@ Windows 兼容性：
 - 单一数据通道，避免本地缓冲与队列不同步
 """
 import multiprocessing as mp
+from application.ai.thinking_status import observe_thinking
 import threading
 import time
 import logging
@@ -602,3 +603,11 @@ class StreamingBus:
 
 # 全局实例
 streaming_bus = StreamingBus()
+
+
+def chapter_thinking(novel_id: str):
+    """Use the daemon event channel, never the chapter text queue payload."""
+    def publish(active: bool):
+        streaming_bus.publish_audit_event(str(novel_id), "model_thinking", {"active": active})
+
+    return observe_thinking(publish)

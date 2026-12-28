@@ -18,11 +18,11 @@
       </button>
     </nav>
 
-    <div v-if="opening" class="step-content step-generating">
+    <div v-if="opening" class="step-content step-generating streaming">
         <GenerationStatus title="正在读取作品设定" status="检查已保存的进度" :received="0" />
         <GenerationLines />
     </div>
-    <div v-else ref="contentEl" class="step-content" @scroll="trackGenerationScroll">
+    <div v-else ref="contentEl" class="step-content" :class="{ streaming: isWizardGenerating }" @scroll="trackGenerationScroll">
       <GenerationStatus v-if="isWizardGenerating" :key="currentStep" :title="generationTitle"
         :status="generationStatus" :received="received" :progress="generationProgress" />
       <n-alert v-if="stopError && isWizardGenerating" type="warning">{{ stopError }}</n-alert>
@@ -31,7 +31,7 @@
         <pre>{{ retainedPreview }}</pre>
       </details>
       <!-- 续传提示 -->
-      <n-alert v-if="resumedFromStep > 1" type="success" style="margin-bottom: 16px">
+      <n-alert v-if="resumedFromStep > 1 && !isWizardGenerating" type="success" style="margin-bottom: 16px">
         检测到之前的进度，已回到第 {{ resumedFromStep }} 步。您可以继续完成剩余设置。
       </n-alert>
 
@@ -112,32 +112,36 @@
         <div v-if="generatingCharacters && !charactersGenerated" class="step-generating">
           <div class="streaming-cards">
             <!-- 已接收的角色 —— 完整卡片 -->
-            <transition-group name="fade-slide">
-              <div v-for="(char, idx) in streamingCharacters" :key="char.name || idx" class="char-card char-card--filled">
-                <div class="char-card__header">
-                  <div class="char-card__avatar" :class="char.role === '主角' ? 'char-card__avatar--protag' : ''">{{ char.name?.[0] || '?' }}</div>
-                  <div class="char-card__title">
-                    <span class="char-card__name">{{ char.name }}</span>
-                    <n-tag size="small" :type="char.role === '主角' ? 'success' : 'default'" round>{{ char.role || '角色' }}</n-tag>
-                  </div>
-                </div>
-                <div v-if="char.description" class="char-card__desc">{{ char.description }}</div>
-                <div v-if="char.core_belief" class="char-card__anchor">
-                  <span class="char-card__anchor-label">核心信念</span>
-                  <span>{{ char.core_belief }}</span>
-                </div>
-                <div v-if="char.verbal_tic || char.idle_behavior" class="char-card__anchor">
-                  <span class="char-card__anchor-label">声线/动作</span>
-                  <span>{{ [char.verbal_tic, char.idle_behavior].filter(Boolean).join('；') }}</span>
-                </div>
-                <div v-if="char.relationships && char.relationships.length" class="char-card__relations">
-                  <n-tag v-for="(rel, ri) in char.relationships.slice(0, 3)" :key="ri" size="tiny" :bordered="false" type="info">
-                    {{ typeof rel === 'string' ? rel : (rel.relation || rel.description || rel.target || '') }}
-                  </n-tag>
+            <div v-for="(char, idx) in streamingCharacters" :key="idx" class="char-card char-card--filled">
+              <div class="char-card__header">
+                <div class="char-card__avatar" :class="char.role === '主角' ? 'char-card__avatar--protag' : ''">{{ char.name?.[0] || '?' }}</div>
+                <div class="char-card__title">
+                  <span class="char-card__name">{{ char.name || '人物 ' + (idx + 1) }}</span>
+                  <n-tag size="small" :type="char.role === '主角' ? 'success' : 'default'" round>{{ char.role || '角色' }}</n-tag>
                 </div>
               </div>
-            </transition-group>
-            <div class="char-card char-card--loading"><GenerationLines /></div>
+              <div v-if="char.description" class="char-card__desc">{{ char.description }}</div>
+              <template v-for="(label, key) in previewLabels" :key="key">
+                <div v-if="char[key]" class="char-card__anchor">
+                  <span class="char-card__anchor-label">{{ label }}</span>
+                  <span>{{ char[key] }}</span>
+                </div>
+              </template>
+              <div v-if="char.core_belief" class="char-card__anchor">
+                <span class="char-card__anchor-label">核心信念</span>
+                <span>{{ char.core_belief }}</span>
+              </div>
+              <div v-if="char.verbal_tic || char.idle_behavior" class="char-card__anchor">
+                <span class="char-card__anchor-label">声线/动作</span>
+                <span>{{ [char.verbal_tic, char.idle_behavior].filter(Boolean).join('；') }}</span>
+              </div>
+              <div v-if="char.relationships && char.relationships.length" class="char-card__relations">
+                <n-tag v-for="(rel, ri) in char.relationships.slice(0, 3)" :key="ri" size="tiny" :bordered="false" type="info">
+                  {{ typeof rel === 'string' ? rel : (rel.relation || rel.description || rel.target || '') }}
+                </n-tag>
+              </div>
+            </div>
+            <div v-if="!streamingCharacters.length" class="char-card char-card--loading"><GenerationLines /></div>
           </div>
         </div>
 
@@ -334,19 +338,17 @@
         <div v-if="generatingLocations && !locationsGenerated" class="step-generating">
           <div class="streaming-loc-cards">
             <!-- 已接收的地点 —— 完整卡片 -->
-            <transition-group name="fade-slide">
-              <div v-for="(loc, idx) in streamingLocations" :key="loc.name || loc.id || idx" class="loc-card loc-card--filled">
-                <div class="loc-card__header">
-                  <div class="loc-card__icon"><PpMapPin /></div>
-                  <div class="loc-card__title">
-                    <span class="loc-card__name">{{ loc.name }}</span>
-                    <n-tag size="small" type="info" round>{{ loc.type || loc.location_type || '地点' }}</n-tag>
-                  </div>
+            <div v-for="(loc, idx) in streamingLocations" :key="idx" class="loc-card loc-card--filled">
+              <div class="loc-card__header">
+                <div class="loc-card__icon"><PpMapPin /></div>
+                <div class="loc-card__title">
+                  <span class="loc-card__name">{{ loc.name || '地点 ' + (idx + 1) }}</span>
+                  <n-tag size="small" type="info" round>{{ loc.type || loc.location_type || '地点' }}</n-tag>
                 </div>
-                <div v-if="loc.description" class="loc-card__desc">{{ loc.description }}</div>
               </div>
-            </transition-group>
-            <div class="loc-card loc-card--loading"><GenerationLines /></div>
+              <div v-if="loc.description" class="loc-card__desc">{{ loc.description }}</div>
+            </div>
+            <div v-if="!streamingLocations.length" class="loc-card loc-card--loading"><GenerationLines /></div>
           </div>
         </div>
 
@@ -651,13 +653,14 @@ import {
 import { useAIInvocationStore } from '@/stores/aiInvocationStore'
 import { extractBoundOutputMaps, parseJsonLikeRecord } from '@/utils/invocationOutput'
 import {
-  extractArrayObjectsPartial,
+  arrayPreviewReader,
   extractWorldbuildingPartial,
   outlinePreview,
   worldbuildingDimComplete,
 } from '@/utils/partialJsonStream'
 import BibleLocationsGraphPreview from './BibleLocationsGraphPreview.vue'
 import GenerationLines from '../generation/GenerationLines.vue'
+import { thinkingStreams } from '@/api/generationStream'
 import GenerationStatus from '../generation/GenerationStatus.vue'
 import WorldbuildingStream from './WorldbuildingStream.vue'
 import { useGenerationSession } from '@/composables/useGenerationSession'
@@ -773,13 +776,12 @@ function applyWorldbuildingPartialPreview(content: string) {
 
 /** 人物部分输出 → 有名称即可预览（重建数组防重复） */
 function applyCharactersPartialPreview(content: string) {
-  const items = extractArrayObjectsPartial(content, 'characters')
+  const items = readCharacters(content)
   if (!items.length) return
   const next: typeof streamingCharacters.value = []
   const drafts: typeof generatedCharacterDrafts.value = {}
   for (const c of items) {
     const payload = c as GeneratedCharacterPayload
-    if (!payload.name) continue
     const editable = mapGeneratedCharacterToEditable(payload)
     next.push(editable)
     const draftKey = characterDraftKey({ id: editable.id, name: editable.name })
@@ -791,12 +793,11 @@ function applyCharactersPartialPreview(content: string) {
 
 /** 地点部分输出 → 有名称即可预览 */
 function applyLocationsPartialPreview(content: string) {
-  const items = extractArrayObjectsPartial(content, 'locations')
+  const items = readLocations(content)
   if (!items.length) return
   const next: typeof streamingLocations.value = []
   for (const loc of items) {
     const name = String(loc.name || '').trim()
-    if (!name) continue
     next.push({
       name,
       id: typeof loc.id === 'string' ? loc.id : undefined,
@@ -832,6 +833,8 @@ const props = withDefaults(
 const message = useMessage()
 const aiInvocationStore = useAIInvocationStore()
 const generation = useGenerationSession()
+let readCharacters = arrayPreviewReader('characters')
+let readLocations = arrayPreviewReader('locations')
 const { stop, received, stopping, canStop, stopError } = generation
 const opening = ref(false)
 const contentEl = ref<HTMLElement>()
@@ -843,10 +846,20 @@ let openVersion = 0
 
 function trackGenerationScroll() {
   const el = contentEl.value
-  if (el) followOutput = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+  if (el && isWizardGenerating.value) followOutput = outputDistance(el) <= 16
+}
+
+function outputDistance(el: HTMLElement) {
+  // Unstarted worldbuilding sections follow the live text in the DOM.
+  const active = currentStep.value === 1 ? el.querySelector('.stages .active .body') : null
+  return active
+    ? active.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+    : el.scrollHeight - el.clientHeight - el.scrollTop
 }
 
 function beginGeneration() {
+  readCharacters = arrayPreviewReader('characters')
+  readLocations = arrayPreviewReader('locations')
   openVersion++
   retainedPreview.value = ''
   followOutput = true
@@ -880,7 +893,9 @@ function keepPreview() {
     retainedPreview.value = plotOutlineLivePreview.value
   } else {
     const rows = currentStep.value === 2 ? streamingCharacters.value : streamingLocations.value
-    retainedPreview.value = rows.map(row => [row.name, row.description].join(' · ')).join('\n')
+    retainedPreview.value = rows.map(row => [row.name, row.description,
+      ...Object.keys(previewLabels).map(key => (row as Record<string, unknown>)[key]),
+    ].filter(Boolean).join(' · ')).join('\n')
   }
 }
 let mainPlotSessionUnsub: (() => void) | null = null
@@ -936,6 +951,11 @@ const wbDimensionCards = computed(() => {
 const generatingCharacters = ref(false)
 const charactersGenerated = ref(false)
 const charactersError = ref('')
+const previewLabels = {
+  gender: '性别', age: '年龄', appearance: '外貌', personality: '性格', background: '背景',
+  core_motivation: '核心动机', inner_lack: '内在缺失', mental_state: '当前状态',
+  mental_state_reason: '状态缘由', public_profile: '公开档案', hidden_profile: '隐藏设定',
+}
 const streamingCharacters = ref<Array<Partial<EditableCharacter> & { name: string; role: string; description: string }>>([])
 const generatedCharacterDrafts = ref<Record<string, Partial<EditableCharacter>>>({})
 
@@ -1107,6 +1127,8 @@ const generationTitle = computed(() => {
   return dim ? '正在构建' + dim.label : '正在整理世界观'
 })
 const generationStatus = computed(() => {
+  if (generation.sessionId.value && [...thinkingStreams.values()].includes(generation.sessionId.value))
+    return '模型正在思考，等待正文'
   if (generation.sessionId.value && aiInvocationStore.pollWarning) return aiInvocationStore.pollWarning
   if (featureFlags.aiInvocationDebug && phaseMessage.value.includes('审阅')) return phaseMessage.value
   return generation.status.value || (received.value ? '正在接收内容' : '正在连接生成服务')
@@ -1114,11 +1136,8 @@ const generationStatus = computed(() => {
 watch([received, generationProgress], () => {
   const el = contentEl.value
   if (!el || !followOutput || !isWizardGenerating.value) return
-  const target = el.querySelector('.active .body, .char-card--loading, .loc-card--loading, .plot-outline-live-preview')
-  if (target) {
-    const distance = target.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
-    if (distance > 0) el.scrollTop += distance + 8
-  }
+  const distance = outputDistance(el)
+  if (distance > 0) el.scrollTop += Math.ceil(distance)
 }, { flush: 'post' })
 
 const plotOutlineStatusMessage = computed(() => {
@@ -1580,6 +1599,7 @@ function startCharactersGeneration() {
   generatedCharacterDrafts.value = {}
   phaseMessage.value = '正在生成人物...'
 
+  let raw = ''
   void consumeBibleGenerateStream(props.novelId, 'characters', {
     signal: beginGeneration(),
     onPhase: (_phase, msg) => {
@@ -1597,10 +1617,14 @@ function startCharactersGeneration() {
             [draftKey]: editable,
           }
         }
-        streamingCharacters.value = [...streamingCharacters.value, editable]
+        const index = streamingCharacters.value.findIndex(item => item.name === editable.name)
+        if (index < 0) streamingCharacters.value.push(editable)
+        else streamingCharacters.value[index] = editable
       }
     },
     onCharacterChunk: (chunk) => {
+      raw += chunk
+      applyCharactersPartialPreview(raw)
       received.value += chunk.length
       generation.status.value = '正在接收内容'
     },
@@ -1630,6 +1654,7 @@ function startLocationsGeneration() {
   editableLocations.value = []
   phaseMessage.value = '正在生成地点...'
 
+  let raw = ''
   void consumeBibleGenerateStream(props.novelId, 'locations', {
     signal: beginGeneration(),
     onPhase: (_phase, msg) => {
@@ -1639,16 +1664,21 @@ function startLocationsGeneration() {
     onLocation: (loc) => {
       const l = loc as { name?: string; id?: string; type?: string; location_type?: string; description?: string }
       if (l.name) {
-        streamingLocations.value = [...streamingLocations.value, {
+        const location = {
           name: l.name,
           id: l.id,
           type: l.type,
           location_type: l.location_type,
           description: l.description || '',
-        }]
+        }
+        const index = streamingLocations.value.findIndex(item => item.name === l.name)
+        if (index < 0) streamingLocations.value.push(location)
+        else streamingLocations.value[index] = location
       }
     },
     onLocationChunk: (chunk) => {
+      raw += chunk
+      applyLocationsPartialPreview(raw)
       received.value += chunk.length
       generation.status.value = '正在接收内容'
     },
@@ -2146,6 +2176,14 @@ const handleComplete = () => {
   overflow-y: auto;
 }
 
+/* Keep the centered modal stationary as the stream gains lines and cards. */
+.step-content.streaming {
+  height: min(640px, 64vh);
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+  scroll-behavior: auto;
+}
+
 .step-panel {
   display: flex;
   flex-direction: column;
@@ -2301,9 +2339,22 @@ const handleComplete = () => {
   border-radius: 10px;
   border: 1px solid var(--n-border-color);
   background: var(--n-color-modal);
-  transition: all 0.35s ease;
+  transition: border-color 0.2s ease;
 }
 
+.char-card--filled:last-child, .loc-card--filled:last-child {
+  border-color:var(--color-brand-border);
+  overflow-wrap:anywhere;
+}
+.char-card--filled:last-child > :last-child:not(.char-card__header)::after,
+.loc-card--filled:last-child .loc-card__desc::after {
+  content:'';
+  display:inline-block;
+  width:2px;
+  height:1em;
+  vertical-align:middle;
+  background:var(--color-brand);
+}
 .char-card--filled {
   border-color: #18a05830;
   background: #18a05806;
@@ -2402,7 +2453,7 @@ const handleComplete = () => {
   border-radius: 8px;
   border: 1px solid var(--n-border-color);
   background: var(--n-color-modal);
-  transition: all 0.35s ease;
+  transition: border-color 0.2s ease;
 }
 
 .loc-card--filled {
@@ -2446,25 +2497,6 @@ const handleComplete = () => {
   line-height: var(--line-height-ui);
   margin-top: 6px;
   padding-left: 26px;
-}
-
-/* ── 动画 ── */
-.fade-slide-enter-active {
-  transition: all 0.4s ease;
-}
-
-.fade-slide-leave-active {
-  transition: all 0.2s ease;
-}
-
-.fade-slide-enter-from {
-  opacity: 0;
-  transform: translateY(12px);
-}
-
-.fade-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px);
 }
 
 /* ── 其他 ── */

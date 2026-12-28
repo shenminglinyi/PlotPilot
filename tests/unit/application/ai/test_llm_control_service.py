@@ -194,6 +194,8 @@ def test_legacy_profile_is_recognized_and_roundtrips_atomically(tmp_path, monkey
     path = tmp_path / "llm.db"
     legacy = DatabaseConnection(str(path))
     conn = legacy.get_connection()
+    conn.execute("ALTER TABLE llm_profiles DROP COLUMN thinking_mode")
+    conn.execute("DELETE FROM migrations_applied WHERE migration_file = 'add_llm_profile_thinking_mode.sql'")
     conn.execute("ALTER TABLE llm_profiles DROP COLUMN api_id")
     conn.execute("DELETE FROM migrations_applied WHERE migration_file = 'add_llm_profile_api_id.sql'")
     url = "https://ark.cn-beijing.volces.com/api/plan/v3"
@@ -216,6 +218,8 @@ def test_legacy_profile_is_recognized_and_roundtrips_atomically(tmp_path, monkey
         assert profile.max_tokens == 120000
         assert service.get_runtime_summary(config).api_id == "openai_chat"
         profile.max_tokens = 4096
+        assert profile.thinking_mode == "off"
+        profile.thinking_mode = "on"
         profile.api_id = "openai_responses"
         config.endpoint_mode = "independent"
         service.save_config(config)

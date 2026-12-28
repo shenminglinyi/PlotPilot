@@ -12,7 +12,7 @@ import time as _time
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query
 
 logger = logging.getLogger(__name__)
-from fastapi.responses import StreamingResponse
+from interfaces.api.thinking_stream import GenerationResponse
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict
 
@@ -285,7 +285,7 @@ async def stream_macro_plan_sse(
             "generation_time": result.get("generation_time", 0),
         })
 
-    return StreamingResponse(
+    return GenerationResponse(
         _generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -509,7 +509,7 @@ async def watch_macro_plan_progress_sse(novel_id: str):
                 yield _sse("terminal", {"status": st, "message": msg})
                 break
 
-    return StreamingResponse(
+    return GenerationResponse(
         _watch(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -692,7 +692,7 @@ async def stream_act_chapters_sse(
             },
         )
 
-    return StreamingResponse(
+    return GenerationResponse(
         _generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

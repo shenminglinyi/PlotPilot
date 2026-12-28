@@ -1,3 +1,4 @@
+import { readSse } from './generationStream'
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
 
 import { runtimePerformance } from '../config/performance'
@@ -229,10 +230,6 @@ export function subscribeChapterStream(
 
       handlers.onConnected?.()
 
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-
       const dispatchSseEvent = (event: ChapterStreamEvent) => {
         if (event.type === 'outline_planning' && event.metadata?.chapter_number != null) {
           handlers.onOutlinePlanning?.(event.metadata.chapter_number, event.message)
@@ -276,33 +273,8 @@ export function subscribeChapterStream(
         }
       }
 
-      const flushBlocks = (buf: string): string => {
-        let sepIdx: number
-        let rest = buf
-        while ((sepIdx = rest.indexOf('\n\n')) >= 0) {
-          const block = rest.slice(0, sepIdx)
-          rest = rest.slice(sepIdx + 2)
-          for (const line of block.split('\n')) {
-            if (!line.startsWith('data: ')) continue
-            try {
-              dispatchSseEvent(JSON.parse(line.slice(6)) as ChapterStreamEvent)
-            } catch {
-              /* 忽略残缺行 */
-            }
-          }
-        }
-        return rest
-      }
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (value) buffer += decoder.decode(value, { stream: true })
-        buffer = flushBlocks(buffer)
-        if (done) {
-          buffer += decoder.decode()
-          buffer = flushBlocks(buffer)
-          break
-        }
+      for await (const { data } of readSse(res.body, ctrl.signal)) {
+        dispatchSseEvent(data as unknown as ChapterStreamEvent)
       }
 
       if (ctrl.signal.aborted) return

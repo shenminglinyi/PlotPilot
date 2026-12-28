@@ -34,7 +34,7 @@ class CreateNovelRequest(BaseModel):
         ge=0,
         description="目标章节数；选 V1 体量档时可传 0 由服务端推导",
     )
-    premise: str = Field(default="", max_length=2000, description="故事梗概/创意（建议 2000 字内）")
+    premise: str = Field(default="", description="故事梗概/创意")
     genre: str = Field(default="", description="赛道/类型（下拉预设）")
     world_preset: str = Field(default="", description="世界观基调（下拉预设）")
     story_structure: str = Field(default="", description="剧情结构（题材预设，可由用户修改）")

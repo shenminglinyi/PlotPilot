@@ -128,7 +128,6 @@
             size="large"
             class="premise-input"
             show-count
-            :maxlength="PREMISE_MAX_LEN"
           />
 
           <div v-show="!showAdvanced" class="length-tier-block">
@@ -381,8 +380,6 @@ const pendingDeleteBooks = ref<BookListItem[]>([])
 const createModalOpen = ref(false)
 /** 有值时挂载向导；与 show 分离，挂载后始终 :show="true"，避免 Modal 先 false 再 true 闪烁 */
 const setupWizard = ref<{ novelId: string; targetChapters: number } | null>(null)
-
-const PREMISE_MAX_LEN = 2000
 
 const newBook = ref({
   title: '',

@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 
+from application.ai.thinking_status import observe_thinking
 from application.ai.llm_control_service import LLMControlService, LLMProfile
 from domain.ai.services.llm_service import GenerationConfig
 from domain.ai.value_objects.prompt import Prompt
@@ -86,12 +87,17 @@ async def test_probe_stream_and_generate_use_same_api(requests, base, model, api
         result = await provider.generate(prompt, config)
         assert result.content == "正文"
         assert result.token_usage.input_tokens == 5
-        assert [s async for s in provider.stream_generate(prompt, config)] == ["正文"]
+        states = []
+        with observe_thinking(states.append):
+            assert [s async for s in provider.stream_generate(prompt, config)] == ["正文"]
+        assert states == [True, False]
     finally:
         await provider.aclose()
 
     assert len(requests) == 3
     for index, (request, body) in enumerate(requests):
+        if model == "ark-code-latest" and path.endswith("/chat/completions") and "volces.com" in base:
+            assert body["thinking"] == {"type": "disabled"}
         assert request.url.path == path
         assert request.url.params["region"] == "test"
         assert request.headers["Authorization"] == "Bearer demo"

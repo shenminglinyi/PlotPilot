@@ -1,5 +1,7 @@
 """OpenAI LLM 提供商实现"""
 import logging
+from application.ai.thinking_status import report_thinking, track_thinking
+from .thinking import request_options
 import openai
 import httpx
 from typing import Any, AsyncIterator
@@ -106,6 +108,7 @@ class OpenAIProvider(BaseProvider):
         except Exception as exc:
             raise RuntimeError(f"Failed to generate text: {exc}") from exc
 
+    @track_thinking
     async def stream_generate(self, prompt: Prompt, config: GenerationConfig) -> AsyncIterator[str]:
         try:
             if self._uses_responses(config):
@@ -158,6 +161,11 @@ class OpenAIProvider(BaseProvider):
             "timeout": self.settings.timeout_seconds,
         }
 
+        options = request_options(self.settings, model_id, "openai_chat", config.max_tokens)
+        if options:
+            kwargs["extra_body"] = {**(kwargs["extra_body"] or {}), **options}
+        if options.get("reasoning_effort") == "medium":
+            kwargs.pop("temperature", None)
         if config.response_format:
             fmt = config.response_format
             if fmt.get("type") == "json_schema" and model_id in self._json_only_models:
@@ -196,6 +204,10 @@ class OpenAIProvider(BaseProvider):
         chat_fields = {"thinking", "reasoning_effort", "response_format", "max_tokens", "stream"}
         kwargs.update({key: value for key, value in self.settings.extra_body.items() if key not in chat_fields})
 
+        options = request_options(self.settings, model_id, "openai_responses", config.max_tokens)
+        kwargs.update(options)
+        if options.get("reasoning", {}).get("effort") == "medium":
+            kwargs.pop("temperature", None)
         if stream:
             kwargs["stream"] = True
         return kwargs
@@ -268,6 +280,12 @@ class OpenAIProvider(BaseProvider):
     @classmethod
     def _extract_text_from_responses_chunk(cls, chunk: Any) -> str:
         event_type = cls._response_field(chunk, "type", "")
+        if (event_type or "").startswith("response.reasoning") or (
+            event_type == "response.output_item.added"
+            and cls._response_field(cls._response_field(chunk, "item"), "type") == "reasoning"
+        ):
+            report_thinking()
+            return ""
         if event_type in {"error", "response.failed"}:
             response = cls._response_field(chunk, "response", chunk)
             error = cls._response_field(response, "error", response)
@@ -316,6 +334,8 @@ class OpenAIProvider(BaseProvider):
                     if isinstance(text_val, str) and text_val.strip():
                         parts.append(text_val)
                 else:
+                    if getattr(item, "type", "") in ("thinking", "reasoning", "thought", "refusal"):
+                        continue
                     text_attr = getattr(item, "text", None)
                     if isinstance(text_attr, str) and text_attr.strip():
                         parts.append(text_attr)
@@ -348,10 +368,14 @@ class OpenAIProvider(BaseProvider):
             return ""
 
         delta = getattr(chunk.choices[0], "delta", None)
+        if getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None):
+            report_thinking()
         content = getattr(delta, "content", None)
         if isinstance(content, str):
             return content
         if isinstance(content, list):
+            if any(OpenAIProvider._response_field(part, "type") in ("thinking", "reasoning", "thought") for part in content):
+                report_thinking()
             return OpenAIProvider._normalize_chat_completion_content(content)
         return ""
 

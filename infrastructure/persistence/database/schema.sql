@@ -877,6 +877,7 @@ CREATE TABLE IF NOT EXISTS llm_profiles (
     notes TEXT NOT NULL DEFAULT '',
     use_legacy_chat_completions INTEGER NOT NULL DEFAULT 0,
     api_id TEXT NOT NULL DEFAULT '',
+    thinking_mode TEXT NOT NULL DEFAULT 'off',
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

@@ -72,6 +72,7 @@ class LLMProfile(BaseModel):
     notes: str = ''
     use_legacy_chat_completions: bool = False
     api_id: OpenAIAPI = ''
+    thinking_mode: Literal['off', 'auto', 'on'] = 'off'
 
     @field_validator('temperature')
     @classmethod
@@ -169,6 +170,7 @@ class LLMControlService:
             extra_body=json.loads(row.get('extra_body') or '{}'),
             notes=row['notes'] or '',
             use_legacy_chat_completions=bool(row.get('use_legacy_chat_completions', 0)),
+            thinking_mode=row.get('thinking_mode') or 'off',
             api_id=row.get('api_id') or '',
         )
 
@@ -189,6 +191,7 @@ class LLMControlService:
             extra_body=json.dumps(p.extra_body, ensure_ascii=False),
             notes=p.notes,
             use_legacy_chat_completions=int(p.use_legacy_chat_completions),
+            thinking_mode=p.thinking_mode,
             api_id=p.api_id,
         )
 
@@ -450,12 +453,12 @@ class LLMControlService:
                         id, name, preset_key, protocol, base_url, api_key, model,
                         temperature, max_tokens, timeout_seconds,
                         extra_headers, extra_query, extra_body, notes,
-                        use_legacy_chat_completions, api_id, sort_order
+                        use_legacy_chat_completions, api_id, thinking_mode, sort_order
                     ) VALUES (
                         :id, :name, :preset_key, :protocol, :base_url, :api_key, :model,
                         :temperature, :max_tokens, :timeout_seconds,
                         :extra_headers, :extra_query, :extra_body, :notes,
-                        :use_legacy_chat_completions, :api_id, :sort_order
+                        :use_legacy_chat_completions, :api_id, :thinking_mode, :sort_order
                     )
                 """, row)
 

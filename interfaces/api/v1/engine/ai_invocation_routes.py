@@ -8,11 +8,14 @@ import json
 import asyncio
 import logging
 import time
+from application.ai.thinking_status import observe_thinking
+from interfaces.api.thinking_stream import thinking_frame
 import uuid
 from typing import Any, Mapping
 from dataclasses import replace
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from application.ai_invocation.dtos import (
@@ -627,14 +630,86 @@ def _load_related_payloads(repos, session_id: str) -> tuple[dict[str, Any] | Non
     return attempt_payload, decision_payload, commit_payload
 
 
+class _AttemptFeed:
+    """One append-only buffer per running attempt. Readers keep independent cursors."""
+
+    def __init__(self) -> None:
+        self.parts: list[str] = []
+        self.changed = asyncio.Event()
+        self.finished = False
+        self.thinking = False
+
+    def set_thinking(self, active: bool):
+        self.thinking = active
+        self.changed.set()
+
+    def append(self, text: str) -> None:
+        self.parts.append(text)
+        self.changed.set()
+
+    def finish(self) -> None:
+        self.finished = True
+        self.changed.set()
+
+    async def events(self):
+        cursor = 0
+        sent_thinking = False
+        connected = time.monotonic()
+        if not self.parts and not self.finished:
+            yield ": connected\n\n"
+        while True:
+            if sent_thinking != self.thinking:
+                sent_thinking = self.thinking
+                yield thinking_frame(sent_thinking)
+                continue
+            if cursor < len(self.parts):
+                text = "".join(self.parts[cursor:])
+                if cursor == 0:
+                    logger.info("Invocation SSE first text wait_ms=%d chunks=%d chars=%d",
+                                int((time.monotonic() - connected) * 1000), len(self.parts), len(text))
+                cursor = len(self.parts)
+                yield "data: " + json.dumps({"text": text}, ensure_ascii=False) + "\n\n"
+                continue
+            if self.finished:
+                yield 'data: {"done":true}\n\n'
+                return
+            self.changed.clear()
+            try:
+                await asyncio.wait_for(self.changed.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                yield ": keepalive\n\n"
+
+
 _running_attempts: dict[tuple[str, str], asyncio.Task] = {}
+_attempt_feeds: dict[tuple[str, str], _AttemptFeed] = {}
+
+
+@router.get("/{session_id}/attempts/{attempt_id}/stream")
+async def stream_attempt(session_id: str, attempt_id: str):
+    feed = _attempt_feeds.get((session_id, attempt_id))
+    if feed is None:
+        # Already finished or hosted by another worker. Read authoritative status.
+        return Response(status_code=204)
+    return StreamingResponse(
+        feed.events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 def _start_generation(session_id: str, attempt_id: str, coroutine) -> None:
     key = (session_id, attempt_id)
-    task = asyncio.create_task(coroutine)
+    feed = _attempt_feeds[key] = _AttemptFeed()
+
+    def release(_task: asyncio.Task) -> None:
+        feed.finish()
+        _attempt_feeds.pop(key, None)
+        _running_attempts.pop(key, None)
+
+    with observe_thinking(feed.set_thinking):
+        task = asyncio.create_task(coroutine)
     _running_attempts[key] = task
-    task.add_done_callback(lambda _: _running_attempts.pop(key, None))
+    task.add_done_callback(release)
 
 
 @router.post("/{session_id}/attempts/{attempt_id}/stop")
@@ -662,7 +737,7 @@ async def _run_streaming_invocation_attempt(
 ) -> None:
     """Run the LLM call outside the request lifecycle and persist streaming text.
 
-    The review panel polls the session while this task is running. This keeps
+    Live subscribers receive deltas independently of persistence. This keeps
     `/resume` fast and avoids frontend HTTP timeouts for long generations.
     """
     repos = _repositories()
@@ -676,7 +751,8 @@ async def _run_streaming_invocation_attempt(
         )
         return
 
-    parts: list[str] = []
+    feed = _attempt_feeds.get((session_id, attempt_id)) or _AttemptFeed()
+    parts = feed.parts
     last_save = 0.0
     try:
         llm_service = get_llm_service()
@@ -686,7 +762,7 @@ async def _run_streaming_invocation_attempt(
         ):
             if not chunk:
                 continue
-            parts.append(chunk)
+            feed.append(chunk)
             now = time.monotonic()
             if now - last_save >= 0.35:
                 attempt.content = "".join(parts)
