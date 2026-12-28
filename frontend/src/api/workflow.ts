@@ -1,3 +1,4 @@
+import { postGenerationStream } from './generationStream'
 /**
  * 工作流 / 长任务 / 一致性 / 故事线
  */
@@ -358,15 +359,6 @@ export type GenerateChapterStreamEvent =
   | { type: 'done'; content: string; consistency_report: ConsistencyReportDTO; token_count: number; output_tokens: number; total_tokens: number; chars: number; style_warnings?: StyleWarning[]; ghost_annotations?: unknown[] }
   | { type: 'error'; message: string }
 
-function parseSseDataLine(line: string): unknown | null {
-  if (!line.startsWith('data: ')) return null
-  try {
-    return JSON.parse(line.slice(6)) as unknown
-  } catch {
-    return null
-  }
-}
-
 /**
  * POST /api/v1/novels/{novel_id}/generate-chapter-stream（SSE）
  * 阶段进度 + 正文流式；章纲节拍划分阶段可下发 llm_chunk（stage=outline_partition）；结束事件含 done 或 error。
@@ -388,125 +380,84 @@ export async function consumeGenerateChapterStream(
     signal?: AbortSignal
   }
 ): Promise<void> {
-  const res = await fetch(resolveHttpUrl(`/api/v1/novels/${novelId}/generate-chapter-stream`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    signal: handlers.signal,
+  return postGenerationStream(resolveHttpUrl(`/api/v1/novels/${novelId}/generate-chapter-stream`), JSON.stringify(data), handlers, (o) => {
+    const typ = o.type as string
+    if (typ === 'phase') {
+      const ph = String(o.phase ?? '')
+      const ev: GenerateChapterStreamEvent = {
+        type: 'phase',
+        phase: ph as 'planning' | 'context' | 'script' | 'prose' | 'outline_planning' | 'llm' | 'post',
+      }
+      handlers.onEvent?.(ev)
+      handlers.onPhase?.(ph)
+    } else if (typ === 'beats_generated') {
+      const beats = parseStreamGeneratedBeats(o.beats)
+      const ev: GenerateChapterStreamEvent = { type: 'beats_generated', beats }
+      handlers.onEvent?.(ev)
+      handlers.onBeatsGenerated?.(beats)
+    } else if (typ === 'llm_chunk') {
+      const stage = String(o.stage ?? '')
+      const text = String(o.text ?? '')
+      const ev: GenerateChapterStreamEvent = { type: 'llm_chunk', stage, text }
+      handlers.onEvent?.(ev)
+      handlers.onLLMChunk?.(stage, text)
+    } else if (typ === 'approval_required') {
+      const sessionId = String(o.session_id ?? '')
+      if (!sessionId) throw new Error('未收到生成任务编号')
+      const status = typeof o.status === 'string' ? o.status : undefined
+      const nextAction = typeof o.next_action === 'string' ? o.next_action : undefined
+      const ev: GenerateChapterStreamEvent = { type: 'approval_required', session_id: sessionId, status, next_action: nextAction }
+      handlers.onEvent?.(ev)
+      if (sessionId) {
+        handlers.onApprovalRequired?.(sessionId, status, nextAction)
+      }
+      return true
+    } else if (typ === 'chunk') {
+      const text = String(o.text ?? '')
+      const stats = o.stats as ChunkStats | undefined
+      const ev: GenerateChapterStreamEvent = { type: 'chunk', text, stats: stats || { chars: 0, chunks: 0, estimated_tokens: 0 } }
+      handlers.onEvent?.(ev)
+      handlers.onChunk?.(text, stats)
+    } else if (typ === 'done') {
+      const rawReport = o.consistency_report
+      const consistency_report: ConsistencyReportDTO =
+        rawReport && typeof rawReport === 'object'
+          ? (rawReport as ConsistencyReportDTO)
+          : { issues: [], warnings: [], suggestions: [] }
+      const result: GenerateChapterWorkflowResponse = {
+        content: String(o.content ?? ''),
+        consistency_report,
+        token_count: Number(o.token_count ?? 0),
+      }
+      const doneBeats = parseStreamGeneratedBeats(o.beats)
+      if (doneBeats.length > 0) {
+        result.beats = doneBeats
+      }
+      if (Array.isArray(o.style_warnings)) {
+        result.style_warnings = o.style_warnings as StyleWarning[]
+      }
+      if (o.ghost_annotations != null) {
+        result.ghost_annotations = o.ghost_annotations as unknown[]
+      }
+      const ev: GenerateChapterStreamEvent = {
+        type: 'done',
+        ...result,
+        output_tokens: Number(o.output_tokens ?? 0),
+        total_tokens: Number(o.total_tokens ?? 0),
+        chars: Number(o.chars ?? 0),
+      }
+      handlers.onEvent?.(ev)
+      handlers.onDone?.(result)
+      return true
+    } else if (typ === 'error') {
+      const msg = String(o.message ?? '生成失败')
+      const ev: GenerateChapterStreamEvent = { type: 'error', message: msg }
+      handlers.onEvent?.(ev)
+      handlers.onError?.(msg)
+      return true
+    }
+    return false
   })
-  if (!res.ok || !res.body) {
-    const t = await res.text().catch(() => '')
-    handlers.onError?.(t || `HTTP ${res.status}`)
-    return
-  }
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  try {
-    /** 排空 buf 中的完整 SSE 帧；返回是否需要结束本次 consume */
-    const drainCompleteFrames = (): boolean => {
-      let sep: number
-      while ((sep = buf.indexOf('\n\n')) >= 0) {
-        const block = buf.slice(0, sep)
-        buf = buf.slice(sep + 2)
-        for (const line of block.split('\n')) {
-          const raw = parseSseDataLine(line)
-          if (!raw || typeof raw !== 'object' || raw === null) continue
-          const o = raw as Record<string, unknown>
-          const typ = o.type as string
-          if (typ === 'phase') {
-            const ph = String(o.phase ?? '')
-            const ev: GenerateChapterStreamEvent = {
-              type: 'phase',
-              phase: ph as 'planning' | 'context' | 'script' | 'prose' | 'outline_planning' | 'llm' | 'post',
-            }
-            handlers.onEvent?.(ev)
-            handlers.onPhase?.(ph)
-          } else if (typ === 'beats_generated') {
-            const beats = parseStreamGeneratedBeats(o.beats)
-            const ev: GenerateChapterStreamEvent = { type: 'beats_generated', beats }
-            handlers.onEvent?.(ev)
-            handlers.onBeatsGenerated?.(beats)
-          } else if (typ === 'llm_chunk') {
-            const stage = String(o.stage ?? '')
-            const text = String(o.text ?? '')
-            const ev: GenerateChapterStreamEvent = { type: 'llm_chunk', stage, text }
-            handlers.onEvent?.(ev)
-            handlers.onLLMChunk?.(stage, text)
-          } else if (typ === 'approval_required') {
-            const sessionId = String(o.session_id ?? '')
-            const status = typeof o.status === 'string' ? o.status : undefined
-            const nextAction = typeof o.next_action === 'string' ? o.next_action : undefined
-            const ev: GenerateChapterStreamEvent = { type: 'approval_required', session_id: sessionId, status, next_action: nextAction }
-            handlers.onEvent?.(ev)
-            if (sessionId) {
-              handlers.onApprovalRequired?.(sessionId, status, nextAction)
-            }
-            return true
-          } else if (typ === 'chunk') {
-            const text = String(o.text ?? '')
-            const stats = o.stats as ChunkStats | undefined
-            const ev: GenerateChapterStreamEvent = { type: 'chunk', text, stats: stats || { chars: 0, chunks: 0, estimated_tokens: 0 } }
-            handlers.onEvent?.(ev)
-            handlers.onChunk?.(text, stats)
-          } else if (typ === 'done') {
-            const rawReport = o.consistency_report
-            const consistency_report: ConsistencyReportDTO =
-              rawReport && typeof rawReport === 'object'
-                ? (rawReport as ConsistencyReportDTO)
-                : { issues: [], warnings: [], suggestions: [] }
-            const result: GenerateChapterWorkflowResponse = {
-              content: String(o.content ?? ''),
-              consistency_report,
-              token_count: Number(o.token_count ?? 0),
-            }
-            const doneBeats = parseStreamGeneratedBeats(o.beats)
-            if (doneBeats.length > 0) {
-              result.beats = doneBeats
-            }
-            if (Array.isArray(o.style_warnings)) {
-              result.style_warnings = o.style_warnings as StyleWarning[]
-            }
-            if (o.ghost_annotations != null) {
-              result.ghost_annotations = o.ghost_annotations as unknown[]
-            }
-            const ev: GenerateChapterStreamEvent = {
-              type: 'done',
-              ...result,
-              output_tokens: Number(o.output_tokens ?? 0),
-              total_tokens: Number(o.total_tokens ?? 0),
-              chars: Number(o.chars ?? 0),
-            }
-            handlers.onEvent?.(ev)
-            handlers.onDone?.(result)
-            return true
-          } else if (typ === 'error') {
-            const msg = String(o.message ?? '生成失败')
-            const ev: GenerateChapterStreamEvent = { type: 'error', message: msg }
-            handlers.onEvent?.(ev)
-            handlers.onError?.(msg)
-            return true
-          }
-        }
-      }
-      return false
-    }
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (value) buf += dec.decode(value, { stream: true })
-      if (drainCompleteFrames()) return
-      if (done) {
-        buf += dec.decode()
-        drainCompleteFrames()
-        break
-      }
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name === 'AbortError') return
-    const msg = e instanceof Error ? e.message : '流式连接失败'
-    handlers.onError?.(msg)
-  }
 }
 
 export interface HostedWritePayload {
@@ -528,53 +479,14 @@ export async function consumeHostedWriteStream(
     signal?: AbortSignal
   }
 ): Promise<void> {
-  const res = await fetch(resolveHttpUrl(`/api/v1/novels/${novelId}/hosted-write-stream`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: handlers.signal,
-  })
-  if (!res.ok || !res.body) {
-    const t = await res.text().catch(() => '')
-    handlers.onError?.(t || `HTTP ${res.status}`)
-    return
-  }
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  try {
-    const drainFrames = (): boolean => {
-      let sep: number
-      while ((sep = buf.indexOf('\n\n')) >= 0) {
-        const block = buf.slice(0, sep)
-        buf = buf.slice(sep + 2)
-        for (const line of block.split('\n')) {
-          const raw = parseSseDataLine(line)
-          if (!raw || typeof raw !== 'object' || raw === null) continue
-          const o = raw as Record<string, unknown>
-          handlers.onEvent?.(o)
-          if (o.type === 'error') {
-            handlers.onError?.(String(o.message ?? 'error'))
-            return true
-          }
-        }
-      }
-      return false
+  return postGenerationStream(resolveHttpUrl(`/api/v1/novels/${novelId}/hosted-write-stream`), JSON.stringify(body), handlers, (o) => {
+    handlers.onEvent?.(o)
+    if (o.type === 'error') {
+      handlers.onError?.(String(o.message ?? 'error'))
+      return true
     }
-    while (true) {
-      const { done, value } = await reader.read()
-      if (value) buf += dec.decode(value, { stream: true })
-      if (drainFrames()) return
-      if (done) {
-        buf += dec.decode()
-        drainFrames()
-        break
-      }
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name === 'AbortError') return
-    handlers.onError?.(e instanceof Error ? e.message : '流式连接失败')
-  }
+    return false
+  }, true)
 }
 
 export async function consumeMainPlotOptionsStream(
@@ -590,92 +502,55 @@ export async function consumeMainPlotOptionsStream(
     signal?: AbortSignal
   }
 ): Promise<void> {
-  const res = await fetch(resolveHttpUrl(`/api/v1/novels/${novelId}/setup/suggest-main-plot-options-stream`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
-    signal: handlers.signal,
-  })
-  if (!res.ok || !res.body) {
-    const t = await res.text().catch(() => '')
-    handlers.onError?.(t || `HTTP ${res.status}`)
-    return
-  }
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  const drainFrames = (): boolean => {
-    let sep: number
-    while ((sep = buf.indexOf('\n\n')) >= 0) {
-      const block = buf.slice(0, sep)
-      buf = buf.slice(sep + 2)
-      for (const line of block.split('\n')) {
-        const raw = parseSseDataLine(line)
-        if (!raw || typeof raw !== 'object' || raw === null) continue
-        const o = raw as Record<string, unknown>
-        const typ = String(o.type ?? '')
-        if (typ === 'phase') {
-          const ev: MainPlotOptionsStreamEvent = {
-            type: 'phase',
-            phase: String(o.phase ?? ''),
-            message: String(o.message ?? ''),
-          }
-          handlers.onEvent?.(ev)
-          handlers.onPhase?.(ev.message)
-        } else if (typ === 'chunk') {
-          const ev: MainPlotOptionsStreamEvent = { type: 'chunk', text: String(o.text ?? '') }
-          handlers.onEvent?.(ev)
-          handlers.onChunk?.(ev.text)
-        } else if (typ === 'option') {
-          const option = (o.option ?? {}) as MainPlotOptionDTO
-          const index = Number(o.index ?? 0)
-          const ev: MainPlotOptionsStreamEvent = { type: 'option', option, index }
-          handlers.onEvent?.(ev)
-          handlers.onOption?.(option, index)
-        } else if (typ === 'approval_required') {
-          const sessionId = String(o.session_id ?? '')
-          const status = String(o.status ?? '')
-          const nextAction = String(o.next_action ?? '')
-          const ev: MainPlotOptionsStreamEvent = {
-            type: 'approval_required',
-            session_id: sessionId,
-            status,
-            next_action: nextAction,
-          }
-          handlers.onEvent?.(ev)
-          handlers.onApprovalRequired?.(sessionId, status, nextAction)
-        } else if (typ === 'done') {
-          const options = Array.isArray(o.plot_options) ? (o.plot_options as MainPlotOptionDTO[]) : []
-          const ev: MainPlotOptionsStreamEvent = { type: 'done', plot_options: options }
-          handlers.onEvent?.(ev)
-          handlers.onDone?.(options)
-          return true
-        } else if (typ === 'error') {
-          const msg = String(o.message ?? '推演失败')
-          const ev: MainPlotOptionsStreamEvent = { type: 'error', message: msg }
-          handlers.onEvent?.(ev)
-          handlers.onError?.(msg)
-          return true
-        }
+  return postGenerationStream(resolveHttpUrl(`/api/v1/novels/${novelId}/setup/suggest-main-plot-options-stream`), '{}', handlers, (o) => {
+    const typ = String(o.type ?? '')
+    if (typ === 'phase') {
+      const ev: MainPlotOptionsStreamEvent = {
+        type: 'phase',
+        phase: String(o.phase ?? ''),
+        message: String(o.message ?? ''),
       }
+      handlers.onEvent?.(ev)
+      handlers.onPhase?.(ev.message)
+    } else if (typ === 'chunk') {
+      const ev: MainPlotOptionsStreamEvent = { type: 'chunk', text: String(o.text ?? '') }
+      handlers.onEvent?.(ev)
+      handlers.onChunk?.(ev.text)
+    } else if (typ === 'option') {
+      const option = (o.option ?? {}) as MainPlotOptionDTO
+      const index = Number(o.index ?? 0)
+      const ev: MainPlotOptionsStreamEvent = { type: 'option', option, index }
+      handlers.onEvent?.(ev)
+      handlers.onOption?.(option, index)
+    } else if (typ === 'approval_required') {
+      const sessionId = String(o.session_id ?? '')
+      if (!sessionId) throw new Error('未收到生成任务编号')
+      const status = String(o.status ?? '')
+      const nextAction = String(o.next_action ?? '')
+      const ev: MainPlotOptionsStreamEvent = {
+        type: 'approval_required',
+        session_id: sessionId,
+        status,
+        next_action: nextAction,
+      }
+      handlers.onEvent?.(ev)
+      handlers.onApprovalRequired?.(sessionId, status, nextAction)
+      return true
+    } else if (typ === 'done') {
+      const options = Array.isArray(o.plot_options) ? (o.plot_options as MainPlotOptionDTO[]) : []
+      const ev: MainPlotOptionsStreamEvent = { type: 'done', plot_options: options }
+      handlers.onEvent?.(ev)
+      handlers.onDone?.(options)
+      return true
+    } else if (typ === 'error') {
+      const msg = String(o.message ?? '推演失败')
+      const ev: MainPlotOptionsStreamEvent = { type: 'error', message: msg }
+      handlers.onEvent?.(ev)
+      handlers.onError?.(msg)
+      return true
     }
     return false
-  }
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (value) buf += dec.decode(value, { stream: true })
-      if (drainFrames()) return
-      if (done) {
-        buf += dec.decode()
-        drainFrames()
-        break
-      }
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name === 'AbortError') return
-    handlers.onError?.(e instanceof Error ? e.message : '流式连接失败')
-  }
+  })
 }
 
 export async function consumePlotOutlineStream(
@@ -689,84 +564,47 @@ export async function consumePlotOutlineStream(
     signal?: AbortSignal
   }
 ): Promise<void> {
-  const res = await fetch(resolveHttpUrl(`/api/v1/novels/${novelId}/setup/generate-plot-outline-stream`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
-    signal: handlers.signal,
-  })
-  if (!res.ok || !res.body) {
-    const t = await res.text().catch(() => '')
-    handlers.onError?.(t || `HTTP ${res.status}`)
-    return
-  }
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  const drainFrames = (): boolean => {
-    let sep: number
-    while ((sep = buf.indexOf('\n\n')) >= 0) {
-      const block = buf.slice(0, sep)
-      buf = buf.slice(sep + 2)
-      for (const line of block.split('\n')) {
-        const raw = parseSseDataLine(line)
-        if (!raw || typeof raw !== 'object' || raw === null) continue
-        const o = raw as Record<string, unknown>
-        const typ = String(o.type ?? '')
-        if (typ === 'phase') {
-          const ev: PlotOutlineStreamEvent = {
-            type: 'phase',
-            phase: String(o.phase ?? ''),
-            message: String(o.message ?? ''),
-          }
-          handlers.onEvent?.(ev)
-          handlers.onPhase?.(ev.message)
-        } else if (typ === 'approval_required') {
-          const sessionId = String(o.session_id ?? '')
-          const status = String(o.status ?? '')
-          const nextAction = String(o.next_action ?? '')
-          const ev: PlotOutlineStreamEvent = {
-            type: 'approval_required',
-            session_id: sessionId,
-            status,
-            next_action: nextAction,
-          }
-          handlers.onEvent?.(ev)
-          handlers.onApprovalRequired?.(sessionId, status, nextAction)
-        } else if (typ === 'done') {
-          const outline = o.plot_outline && typeof o.plot_outline === 'object'
-            ? (o.plot_outline as PlotOutlineDTO)
-            : null
-          const ev: PlotOutlineStreamEvent = { type: 'done', plot_outline: outline }
-          handlers.onEvent?.(ev)
-          handlers.onDone?.(outline)
-          return true
-        } else if (typ === 'error') {
-          const msg = String(o.message ?? '生成失败')
-          const ev: PlotOutlineStreamEvent = { type: 'error', message: msg }
-          handlers.onEvent?.(ev)
-          handlers.onError?.(msg)
-          return true
-        }
+  return postGenerationStream(resolveHttpUrl(`/api/v1/novels/${novelId}/setup/generate-plot-outline-stream`), '{}', handlers, (o) => {
+    const typ = String(o.type ?? '')
+    if (typ === 'phase') {
+      const ev: PlotOutlineStreamEvent = {
+        type: 'phase',
+        phase: String(o.phase ?? ''),
+        message: String(o.message ?? ''),
       }
+      handlers.onEvent?.(ev)
+      handlers.onPhase?.(ev.message)
+    } else if (typ === 'approval_required') {
+      const sessionId = String(o.session_id ?? '')
+      if (!sessionId) throw new Error('未收到生成任务编号')
+      const status = String(o.status ?? '')
+      const nextAction = String(o.next_action ?? '')
+      const ev: PlotOutlineStreamEvent = {
+        type: 'approval_required',
+        session_id: sessionId,
+        status,
+        next_action: nextAction,
+      }
+      handlers.onEvent?.(ev)
+      handlers.onApprovalRequired?.(sessionId, status, nextAction)
+      return true
+    } else if (typ === 'done') {
+      const outline = o.plot_outline && typeof o.plot_outline === 'object'
+        ? (o.plot_outline as PlotOutlineDTO)
+        : null
+      const ev: PlotOutlineStreamEvent = { type: 'done', plot_outline: outline }
+      handlers.onEvent?.(ev)
+      handlers.onDone?.(outline)
+      return true
+    } else if (typ === 'error') {
+      const msg = String(o.message ?? '生成失败')
+      const ev: PlotOutlineStreamEvent = { type: 'error', message: msg }
+      handlers.onEvent?.(ev)
+      handlers.onError?.(msg)
+      return true
     }
     return false
-  }
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (value) buf += dec.decode(value, { stream: true })
-      if (drainFrames()) return
-      if (done) {
-        buf += dec.decode()
-        drainFrames()
-        break
-      }
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name === 'AbortError') return
-    handlers.onError?.(e instanceof Error ? e.message : '流式连接失败')
-  }
+  })
 }
 
 export const workflowApi = {

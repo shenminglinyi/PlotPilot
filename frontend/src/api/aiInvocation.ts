@@ -218,6 +218,9 @@ export interface InvocationPromptDraftPreviewDTO {
 }
 
 export const aiInvocationApi = {
+  stop(sessionId: string, attemptId: string) {
+    return apiClient.post<{ stopped: boolean }>(`/ai-invocations/${sessionId}/attempts/${attemptId}/stop`)
+  },
   create(payload: InvocationCreatePayload) {
     return apiClient.post<InvocationResponseDTO>('/ai-invocations', payload)
   },

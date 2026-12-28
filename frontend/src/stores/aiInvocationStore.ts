@@ -42,6 +42,9 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
   const promptDraftLoading = ref(false)
   const liveAttemptContent = ref('')
   const liveAttemptLoading = ref(false)
+  const pollWarning = ref('')
+  const needsRecovery = ref(false)
+  let openVersion = 0
 
   const hasAttempt = computed(() => Boolean(attempt.value?.id))
   const canAccept = computed(() => Boolean(
@@ -115,7 +118,16 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     if (debugPanelEnabled.value) return
     const sessionId = session.value?.id
     if (!sessionId || headlessAdvancingSessions.has(sessionId)) return
-    void advanceHeadlessSession(sessionId)
+    void advanceHeadlessSession(sessionId).catch(err => {
+      if (session.value?.id !== sessionId) return
+      needsRecovery.value = true
+      pollWarning.value = '处理失败，正在核对任务状态'
+      error.value = errorText(err)
+      // Re-read status only. Never repeat a mutating action on a network failure.
+      void refreshSession(sessionId, false).catch(() => {
+        if (session.value?.id === sessionId) pollWarning.value = '无法确认任务状态，请检查网络连接'
+      })
+    })
   }
 
   function shouldCommitPromptVersion(): boolean {
@@ -127,7 +139,9 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     return draft.system !== template.system || draft.user !== template.user
   }
 
-  function applyResponse(payload: InvocationResponseDTO) {
+  function applyResponse(payload: InvocationResponseDTO, advance = true, opening = false) {
+    // Only an explicit open may switch the current session. Ignore late mutation responses.
+    if (!opening && payload.session.id !== session.value?.id) return
     const previousSessionId = session.value?.id ?? null
     const nextSessionId = payload.session?.id ?? null
     const sameSession = previousSessionId !== null && previousSessionId === nextSessionId
@@ -158,7 +172,7 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
         listener(payload)
       }
     }
-    scheduleHeadlessAdvance()
+    if (advance) scheduleHeadlessAdvance()
   }
 
   async function advanceHeadlessSession(sessionId: string) {
@@ -183,6 +197,10 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
 
   function openFromResponse(payload: InvocationResponseDTO, options: { showPanel?: boolean } = {}) {
     if (payload.session?.id && payload.session.id !== session.value?.id) {
+      openVersion++
+      loading.value = false
+      needsRecovery.value = false
+      pollWarning.value = ''
       attempt.value = null
       decision.value = null
       commit.value = null
@@ -190,7 +208,7 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
       liveAttemptContent.value = ''
       promptDraftPreview.value = null
     }
-    applyResponse(payload)
+    applyResponse(payload, true, true)
     if (options.showPanel !== false) {
       showDebugPanel()
     }
@@ -205,6 +223,9 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     if (showPanel) {
       showDebugPanel()
     }
+    const version = ++openVersion
+    pollWarning.value = ''
+    needsRecovery.value = false
     loading.value = true
     error.value = ''
     session.value = null
@@ -221,6 +242,7 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     stopGenerationPolling()
     try {
       const payload = await aiInvocationApi.get(sessionId)
+      if (version !== openVersion) return
       promptDraftSavedSystem.value = payload.session?.prompt_snapshot?.draft_prompt?.system
         ?? payload.session?.prompt_snapshot?.template_prompt?.system
         ?? ''
@@ -231,10 +253,11 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
       promptDraftUser.value = promptDraftSavedUser.value
       openFromResponse(payload, { showPanel })
     } catch (err) {
+      if (version !== openVersion) return
       error.value = errorText(err)
       throw err
     } finally {
-      loading.value = false
+      if (version === openVersion) loading.value = false
     }
   }
 
@@ -341,6 +364,7 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
         system_template: systemTemplate,
         user_template: userTemplate,
       })
+      if (payload.session.id !== session.value?.id) return
       promptDraftSavedSystem.value = systemTemplate
       promptDraftSavedUser.value = userTemplate ?? ''
       promptDraftPreview.value = null
@@ -412,11 +436,13 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     refreshLiveAttemptLoading()
   }
 
-  async function refreshSession(sessionId = session.value?.id) {
+  async function refreshSession(sessionId = session.value?.id, advance = true) {
     if (!sessionId) return
     const payload = await aiInvocationApi.get(sessionId, { silentGlobalFeedback: true })
-    if (session.value?.id && session.value.id !== sessionId) return
-    applyResponse(payload)
+    if (session.value?.id !== sessionId) return
+    needsRecovery.value = !advance && payload.session.status.startsWith('awaiting_')
+    pollWarning.value = needsRecovery.value ? '上次操作未确认，请检查网络后继续' : ''
+    applyResponse(payload, advance)
   }
 
   function scheduleGenerationPoll(sessionId: string) {
@@ -431,7 +457,9 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
       sessionPollInFlight.add(sessionId)
       refreshLiveAttemptLoading()
       void refreshSession(sessionId)
-        .catch(() => {})
+        .catch(() => {
+          if (session.value?.id === sessionId) pollWarning.value = '连接中断，正在重新获取进度'
+        })
         .finally(() => {
           sessionPollInFlight.delete(sessionId)
           if (
@@ -466,10 +494,9 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     return () => {
       const current = sessionListeners.get(sessionId)
       if (!current) return
-      sessionListeners.set(
-        sessionId,
-        current.filter((item) => item !== listener),
-      )
+      const remaining = current.filter(item => item !== listener)
+      if (remaining.length) sessionListeners.set(sessionId, remaining)
+      else sessionListeners.delete(sessionId)
     }
   }
 
@@ -492,6 +519,8 @@ export const useAIInvocationStore = defineStore('aiInvocation', () => {
     liveAttemptContent,
     liveAttemptDisplay,
     liveAttemptLoading,
+    pollWarning,
+    needsRecovery,
     draftSystemTemplate,
     draftSystemEdited,
     draftUserTemplate,

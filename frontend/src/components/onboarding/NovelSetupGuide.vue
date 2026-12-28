@@ -9,15 +9,27 @@
     style="width: 94%; max-width: 960px; max-height: 92vh"
     :segmented="{ content: true, footer: true }"
   >
-    <n-steps :current="currentStep" :status="stepStatus" size="small" class="wizard-steps">
-      <n-step title="文风 / 世界观" description="先定调，再搭 5 维框架" class="wizard-step-clickable" @click="goToStep(1)" />
-      <n-step title="人物" description="主要角色" class="wizard-step-clickable" @click="goToStep(2)" />
-      <n-step title="地图" description="地图系统" class="wizard-step-clickable" @click="goToStep(3)" />
-      <n-step title="剧情总纲" description="故事主轴" class="wizard-step-clickable" @click="goToStep(4)" />
-      <n-step title="开始" description="进入工作台" />
-    </n-steps>
+    <nav aria-label="新书设置步骤" class="wizard-steps">
+      <button v-for="(label, index) in steps" :key="label" type="button"
+        :aria-current="index + 1 === currentStep ? 'step' : undefined"
+        :disabled="opening || isWizardGenerating || savingStep || index + 1 > maxVisitedStep || index + 1 === currentStep || index === 4"
+        @click="goToStep(index + 1)">
+        <span>{{ index + 1 }}</span>{{ label }}
+      </button>
+    </nav>
 
-    <div class="step-content">
+    <div v-if="opening" class="step-content step-generating">
+        <GenerationStatus title="正在读取作品设定" status="检查已保存的进度" :received="0" />
+        <GenerationLines />
+    </div>
+    <div v-else ref="contentEl" class="step-content" @scroll="trackGenerationScroll">
+      <GenerationStatus v-if="isWizardGenerating" :key="currentStep" :title="generationTitle"
+        :status="generationStatus" :received="received" :progress="generationProgress" />
+      <n-alert v-if="stopError && isWizardGenerating" type="warning">{{ stopError }}</n-alert>
+      <details v-if="!isWizardGenerating && retainedPreview && retainedStep === currentStep" class="retained">
+        <summary>查看本次已接收的内容</summary>
+        <pre>{{ retainedPreview }}</pre>
+      </details>
       <!-- 续传提示 -->
       <n-alert v-if="resumedFromStep > 1" type="success" style="margin-bottom: 16px">
         检测到之前的进度，已回到第 {{ resumedFromStep }} 步。您可以继续完成剩余设置。
@@ -31,94 +43,9 @@
 
         <!-- 生成中：骨架屏 + 流式数据 -->
         <div v-if="generatingBible" class="step-generating">
-          <div class="generating-header">
-            <div class="generating-icon">
-              <n-icon size="36" color="#2080f0">
-                <PpBookOpen />
-              </n-icon>
-            </div>
-            <div class="generating-text">
-              <h3>{{ phaseMessage || '正在生成文风公约与世界观...' }}</h3>
-              <p class="generating-sub">AI 会先定文风，再逐维度构建您的世界，出一个渲染一个</p>
-            </div>
-          </div>
-
-          <WizardSkeleton
-            type="worldbuilding"
-            :active-dimension="activeDimension"
-            :completed-dimensions="completedDimensions"
-          >
-            <template #core_rules>
-              <div class="dimension-fields" v-if="orderedWorldbuildingFields('core_rules').length">
-                <div v-for="field in orderedWorldbuildingFields('core_rules')" :key="field.key"
-                  class="field-card" :class="{ 'field-card--streaming': activeDimension === 'core_rules' && activeField === field.key }">
-                  <div class="field-card__title">{{ worldbuildingFieldTitle('core_rules', field.key) }}</div>
-                  <div class="field-card__content">{{ field.value }}<span v-if="activeDimension === 'core_rules' && activeField === field.key" class="streaming-cursor">▎</span></div>
-                </div>
-              </div>
-              <div v-else-if="activeDimension === 'core_rules'" class="raw-stream-preview">
-                正在生成核心法则，解析到字段后将逐项展示<span class="streaming-cursor">▎</span>
-              </div>
-            </template>
-            <template #geography>
-              <div class="dimension-fields" v-if="orderedWorldbuildingFields('geography').length">
-                <div v-for="field in orderedWorldbuildingFields('geography')" :key="field.key"
-                  class="field-card" :class="{ 'field-card--streaming': activeDimension === 'geography' && activeField === field.key }">
-                  <div class="field-card__title">{{ worldbuildingFieldTitle('geography', field.key) }}</div>
-                  <div class="field-card__content">{{ field.value }}<span v-if="activeDimension === 'geography' && activeField === field.key" class="streaming-cursor">▎</span></div>
-                </div>
-              </div>
-              <div v-else-if="activeDimension === 'geography'" class="raw-stream-preview">
-                正在生成地理生态，解析到字段后将逐项展示<span class="streaming-cursor">▎</span>
-              </div>
-            </template>
-            <template #society>
-              <div class="dimension-fields" v-if="orderedWorldbuildingFields('society').length">
-                <div v-for="field in orderedWorldbuildingFields('society')" :key="field.key"
-                  class="field-card" :class="{ 'field-card--streaming': activeDimension === 'society' && activeField === field.key }">
-                  <div class="field-card__title">{{ worldbuildingFieldTitle('society', field.key) }}</div>
-                  <div class="field-card__content">{{ field.value }}<span v-if="activeDimension === 'society' && activeField === field.key" class="streaming-cursor">▎</span></div>
-                </div>
-              </div>
-              <div v-else-if="activeDimension === 'society'" class="raw-stream-preview">
-                正在生成社会结构，解析到字段后将逐项展示<span class="streaming-cursor">▎</span>
-              </div>
-            </template>
-            <template #culture>
-              <div class="dimension-fields" v-if="orderedWorldbuildingFields('culture').length">
-                <div v-for="field in orderedWorldbuildingFields('culture')" :key="field.key"
-                  class="field-card" :class="{ 'field-card--streaming': activeDimension === 'culture' && activeField === field.key }">
-                  <div class="field-card__title">{{ worldbuildingFieldTitle('culture', field.key) }}</div>
-                  <div class="field-card__content">{{ field.value }}<span v-if="activeDimension === 'culture' && activeField === field.key" class="streaming-cursor">▎</span></div>
-                </div>
-              </div>
-              <div v-else-if="activeDimension === 'culture'" class="raw-stream-preview">
-                正在生成历史文化，解析到字段后将逐项展示<span class="streaming-cursor">▎</span>
-              </div>
-            </template>
-            <template #daily_life>
-              <div class="dimension-fields" v-if="orderedWorldbuildingFields('daily_life').length">
-                <div v-for="field in orderedWorldbuildingFields('daily_life')" :key="field.key"
-                  class="field-card" :class="{ 'field-card--streaming': activeDimension === 'daily_life' && activeField === field.key }">
-                  <div class="field-card__title">{{ worldbuildingFieldTitle('daily_life', field.key) }}</div>
-                  <div class="field-card__content">{{ field.value }}<span v-if="activeDimension === 'daily_life' && activeField === field.key" class="streaming-cursor">▎</span></div>
-                </div>
-              </div>
-              <div v-else-if="activeDimension === 'daily_life'" class="raw-stream-preview">
-                正在生成沉浸感细节，解析到字段后将逐项展示<span class="streaming-cursor">▎</span>
-              </div>
-            </template>
-          </WizardSkeleton>
-
-          <!-- 文风公约实时预览（SSE 生成中即可见） -->
-          <div v-if="styleText" class="style-preview-generating">
-            <div class="style-preview-header">
-              <n-icon size="16" color="#18a058"><PpCheck /></n-icon>
-              <span class="style-preview-title">文风公约</span>
-              <n-tag size="tiny" type="success">已生成</n-tag>
-            </div>
-            <div class="style-preview-content">{{ styleText }}</div>
-          </div>
+          <WorldbuildingStream :style-text="styleText" :style-done="styleDone"
+            :dimensions="dimensionRows" :completed="completedDimensions"
+            :active-dimension="currentDimension" :active-field="activeField" />
         </div>
 
         <!-- 生成完成后显示可编辑预览 -->
@@ -167,10 +94,10 @@
           <n-icon size="48" color="#18a058">
             <PpBookOpen />
           </n-icon>
-          <h3>准备生成文风公约与世界观</h3>
+          <h3>{{ bibleError ? '本次生成已结束' : '准备生成文风公约与世界观' }}</h3>
           <p>AI 将先生成文风公约，再逐维度构建世界观。</p>
           <n-button type="primary" style="margin-top: 16px" @click="startBibleGeneration()">
-            开始生成
+            {{ bibleError ? '重新生成' : '开始生成' }}
           </n-button>
         </div>
       </div>
@@ -183,18 +110,6 @@
 
         <!-- 生成中：逐个角色流式呈现 -->
         <div v-if="generatingCharacters && !charactersGenerated" class="step-generating">
-          <div class="generating-header">
-            <div class="generating-icon">
-              <n-icon size="36" color="#2080f0">
-                <PpPeople />
-              </n-icon>
-            </div>
-            <div class="generating-text">
-              <h3>{{ phaseMessage || '正在生成人物...' }}</h3>
-              <p class="generating-sub">角色逐一呈现</p>
-            </div>
-          </div>
-
           <div class="streaming-cards">
             <!-- 已接收的角色 —— 完整卡片 -->
             <transition-group name="fade-slide">
@@ -222,22 +137,7 @@
                 </div>
               </div>
             </transition-group>
-            <!-- 当前正在生成的骨架位 —— 与卡片结构一致 -->
-            <div class="char-card char-card--loading">
-              <div class="char-card__header">
-                <div class="char-card__avatar char-card__avatar--skeleton">
-                  <span class="skeleton-dot__pulse"></span>
-                </div>
-                <div class="char-card__title">
-                  <span class="char-card__skeleton-bar" style="width: 60px"></span>
-                  <span class="char-card__skeleton-bar char-card__skeleton-bar--tag"></span>
-                </div>
-              </div>
-              <div class="char-card__skeleton-body">
-                <span class="char-card__skeleton-bar" style="width: 90%"></span>
-                <span class="char-card__skeleton-bar" style="width: 70%"></span>
-              </div>
-            </div>
+            <div class="char-card char-card--loading"><GenerationLines /></div>
           </div>
         </div>
 
@@ -432,18 +332,6 @@
 
         <!-- 生成中：骨架屏 + 流式数据 -->
         <div v-if="generatingLocations && !locationsGenerated" class="step-generating">
-          <div class="generating-header">
-            <div class="generating-icon">
-              <n-icon size="36" color="#f0a020">
-                <PpAtlas />
-              </n-icon>
-            </div>
-            <div class="generating-text">
-              <h3>{{ phaseMessage || '正在生成地图...' }}</h3>
-              <p class="generating-sub">地点逐一呈现</p>
-            </div>
-          </div>
-
           <div class="streaming-loc-cards">
             <!-- 已接收的地点 —— 完整卡片 -->
             <transition-group name="fade-slide">
@@ -458,20 +346,7 @@
                 <div v-if="loc.description" class="loc-card__desc">{{ loc.description }}</div>
               </div>
             </transition-group>
-            <!-- 当前正在生成的骨架位 -->
-            <div class="loc-card loc-card--loading">
-              <div class="loc-card__header">
-                <div class="loc-card__icon--skeleton"></div>
-                <div class="loc-card__title">
-                  <span class="loc-card__skeleton-bar" style="width: 70px"></span>
-                  <span class="loc-card__skeleton-bar" style="width: 40px; height: 20px; border-radius: 10px"></span>
-                </div>
-              </div>
-              <div class="loc-card__skeleton-body">
-                <span class="loc-card__skeleton-bar" style="width: 85%"></span>
-                <span class="loc-card__skeleton-bar" style="width: 60%"></span>
-              </div>
-            </div>
+            <div class="loc-card loc-card--loading"><GenerationLines /></div>
           </div>
         </div>
 
@@ -531,7 +406,7 @@
         >
           已恢复上次生成的<strong>剧情总纲</strong>预览（本地缓存，减少重复生成）。
         </n-alert>
-        <div class="step-info step-info--wide">
+        <div v-if="!plotOutlineBusy" class="step-info step-info--wide">
           <n-icon size="48" color="#2080f0">
             <PpStoryArc />
           </n-icon>
@@ -547,18 +422,6 @@
         </n-alert>
 
         <div v-if="plotOutlineBusy && !plotOutline" class="step-generating plot-outline-generating">
-          <div class="generating-header">
-            <div class="generating-icon">
-              <n-icon size="36" color="#2080f0">
-                <PpStoryArc />
-              </n-icon>
-            </div>
-            <div class="generating-text">
-              <h3>{{ plotOutlineStatusMessage }}</h3>
-              <p class="generating-sub">正在汇总已确认设定并生成可编辑的故事主轴</p>
-            </div>
-          </div>
-
           <div class="plot-outline-progress">
             <div
               v-for="item in plotOutlineProgressItems"
@@ -574,7 +437,7 @@
             </div>
           </div>
 
-          <WizardSkeleton type="storyline" />
+          <GenerationLines v-if="!plotOutlineLivePreview" />
 
           <div v-if="plotOutlineLivePreview" class="raw-stream-preview plot-outline-live-preview">
             {{ plotOutlineLivePreview }}<span class="streaming-cursor">▎</span>
@@ -690,14 +553,19 @@
     <template #footer>
       <n-space justify="space-between">
         <n-space>
-          <n-button v-if="currentStep > 1 && currentStep < 5" :disabled="isWizardGenerating" @click="handlePrev">
+          <n-button v-if="currentStep > 1 && currentStep < 5" :disabled="isWizardGenerating || savingStep" @click="handlePrev">
             上一步
           </n-button>
-          <n-button v-if="currentStep > 1 && currentStep < 5" :disabled="isWizardGenerating" @click="handleSkip">
+          <n-button v-if="currentStep > 1 && currentStep < 5" :disabled="isWizardGenerating || savingStep" @click="handleSkip">
             跳过向导
           </n-button>
         </n-space>
         <n-space>
+          <n-button v-if="isWizardGenerating && generation.sessionId.value && aiInvocationStore.needsRecovery"
+            :loading="aiInvocationStore.loading" @click="recoverGeneration">重新连接任务</n-button>
+          <n-button v-if="isWizardGenerating && !generation.sessionId.value && currentStep < 4"
+            @click="cancelConnection">取消请求</n-button>
+          <n-button v-if="isWizardGenerating && canStop" :loading="stopping" @click="stop">停止生成</n-button>
           <!-- 步骤1~3：已生成后显示"确认修改并继续" -->
           <n-button
             v-if="(currentStep === 1 && bibleGenerated) || (currentStep === 2 && charactersGenerated) || (currentStep === 3 && locationsGenerated)"
@@ -772,6 +640,7 @@ import {
   getPlotOutlineTopFieldKeys,
   normalizePlotOutlineShape,
   plotFieldLabel,
+  PLOT_FIELD_LABELS,
   plotFieldText,
   stageContentFieldKeys,
   updatePlotField,
@@ -784,10 +653,14 @@ import { extractBoundOutputMaps, parseJsonLikeRecord } from '@/utils/invocationO
 import {
   extractArrayObjectsPartial,
   extractWorldbuildingPartial,
+  outlinePreview,
   worldbuildingDimComplete,
 } from '@/utils/partialJsonStream'
 import BibleLocationsGraphPreview from './BibleLocationsGraphPreview.vue'
-import WizardSkeleton from './WizardSkeleton.vue'
+import GenerationLines from '../generation/GenerationLines.vue'
+import GenerationStatus from '../generation/GenerationStatus.vue'
+import WorldbuildingStream from './WorldbuildingStream.vue'
+import { useGenerationSession } from '@/composables/useGenerationSession'
 import {
   isPlotOutlineCacheFresh,
   markWizardCompleted,
@@ -840,8 +713,7 @@ function applyWorldbuildingBoundOutputs(record: Record<string, unknown>, binding
 }
 
 function applyBibleInvocationPreview(stage: 'worldbuilding' | 'characters' | 'locations', payload: InvocationResponseDTO) {
-  // headless 轮询模式：attempt.content 是后端每 0.35s 落库的部分 LLM 输出，
-  // 逐轮增量解析（出一个渲染一个）——未闭合 JSON 也能提出已完成字段/对象
+  // 预览可使用未闭合的字段，最终编辑稿从已提交的数据加载。
   const content = payload.attempt?.content || ''
   if (content) {
     if (stage === 'worldbuilding') applyWorldbuildingPartialPreview(content)
@@ -850,6 +722,7 @@ function applyBibleInvocationPreview(stage: 'worldbuilding' | 'characters' | 'lo
   }
 
   // 完整 JSON（生成结束/审阅确认后）：走既有完整归一化（含变量绑定输出）
+  if (!content.trimEnd().endsWith('}') && !content.trimEnd().endsWith('```')) return
   const record = parseJsonLikeRecord(content)
   if (!record) return
   if (stage === 'worldbuilding') {
@@ -865,6 +738,7 @@ function applyBibleInvocationPreview(stage: 'worldbuilding' | 'characters' | 'lo
 function applyWorldbuildingPartialPreview(content: string) {
   const partial = extractWorldbuildingPartial(content)
 
+  if (partial.styleComplete || Object.keys(partial.dims).length) styleDone.value = true
   if (partial.style) {
     styleText.value = partial.style
     if (partial.styleComplete && !phaseMessage.value.includes('世界观')) {
@@ -885,41 +759,37 @@ function applyWorldbuildingPartialPreview(content: string) {
       known[k] = v
       activeDimension.value = dimKey
       activeField.value = k
-      arrivedFields.value = new Set([...arrivedFields.value, k])
     }
-    if (worldbuildingDimComplete(dimKey, fields)) {
+    if (dimKey !== partial.writingDimension && worldbuildingDimComplete(dimKey, fields)) {
       completedDimensions.value = new Set([...completedDimensions.value, dimKey])
     }
   }
   // 活跃维度未完整前保持高亮；全部完成后清空
-  const pending = dimKeys.filter(k => !worldbuildingDimComplete(k, partial.dims[k]))
+  const pending = dimKeys.filter(k => k === partial.writingDimension || !worldbuildingDimComplete(k, partial.dims[k]))
   if (pending.length) {
     activeDimension.value = pending[pending.length - 1]
   }
 }
 
-/** 人物部分输出 → 已闭合角色对象逐个呈现（重建数组防重复） */
+/** 人物部分输出 → 有名称即可预览（重建数组防重复） */
 function applyCharactersPartialPreview(content: string) {
   const items = extractArrayObjectsPartial(content, 'characters')
   if (!items.length) return
   const next: typeof streamingCharacters.value = []
+  const drafts: typeof generatedCharacterDrafts.value = {}
   for (const c of items) {
     const payload = c as GeneratedCharacterPayload
     if (!payload.name) continue
     const editable = mapGeneratedCharacterToEditable(payload)
     next.push(editable)
     const draftKey = characterDraftKey({ id: editable.id, name: editable.name })
-    if (draftKey) {
-      generatedCharacterDrafts.value = {
-        ...generatedCharacterDrafts.value,
-        [draftKey]: editable,
-      }
-    }
+    if (draftKey) drafts[draftKey] = editable
   }
+  generatedCharacterDrafts.value = drafts
   streamingCharacters.value = next
 }
 
-/** 地点部分输出 → 已闭合地点对象逐个呈现 */
+/** 地点部分输出 → 有名称即可预览 */
 function applyLocationsPartialPreview(content: string) {
   const items = extractArrayObjectsPartial(content, 'locations')
   if (!items.length) return
@@ -940,7 +810,14 @@ function applyLocationsPartialPreview(content: string) {
 
 function applyWorldbuildingChunk(chunk: string) {
   if (!chunk) return
+  received.value += chunk.length
+  generation.status.value = '正在接收内容'
   worldbuildingRawStream.value += chunk
+  if (previewFrame) return
+  previewFrame = requestAnimationFrame(() => {
+    previewFrame = 0
+    if (generatingBible.value) applyWorldbuildingPartialPreview(worldbuildingRawStream.value)
+  })
 }
 
 const props = withDefaults(
@@ -954,6 +831,58 @@ const props = withDefaults(
 
 const message = useMessage()
 const aiInvocationStore = useAIInvocationStore()
+const generation = useGenerationSession()
+const { stop, received, stopping, canStop, stopError } = generation
+const opening = ref(false)
+const contentEl = ref<HTMLElement>()
+const retainedPreview = ref('')
+const retainedStep = ref(0)
+const styleDone = ref(false)
+let followOutput = true
+let openVersion = 0
+
+function trackGenerationScroll() {
+  const el = contentEl.value
+  if (el) followOutput = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+}
+
+function beginGeneration() {
+  openVersion++
+  retainedPreview.value = ''
+  followOutput = true
+  if (contentEl.value) contentEl.value.scrollTop = 0
+  return generation.begin()
+}
+
+async function recoverGeneration() {
+  try {
+    await aiInvocationStore.open(generation.sessionId.value)
+  } catch (err) {
+    aiInvocationStore.needsRecovery = true
+    aiInvocationStore.pollWarning = formatApiError(err) || '未能连接，请重试'
+  }
+}
+
+function cancelConnection() {
+  keepPreview()
+  generation.reset()
+  generatingBible.value = generatingCharacters.value = generatingLocations.value = false
+  const error = [bibleError, charactersError, locationsError][currentStep.value - 1]
+  if (error) error.value = '已取消请求'
+}
+
+function keepPreview() {
+  retainedStep.value = currentStep.value
+  if (currentStep.value === 1) {
+    retainedPreview.value = [styleText.value, ...dimensionRows.value.flatMap(d =>
+      d.fields.map(field => field.title + ' · ' + field.value))].filter(Boolean).join('\n')
+  } else if (currentStep.value === 4) {
+    retainedPreview.value = plotOutlineLivePreview.value
+  } else {
+    const rows = currentStep.value === 2 ? streamingCharacters.value : streamingLocations.value
+    retainedPreview.value = rows.map(row => [row.name, row.description].join(' · ')).join('\n')
+  }
+}
 let mainPlotSessionUnsub: (() => void) | null = null
 const bibleInvocationUnsubs = new Map<string, () => void>()
 
@@ -975,7 +904,7 @@ const modalOpen = computed({
 })
 
 const currentStep = ref(1)
-const stepStatus = ref<'process' | 'finish' | 'error' | 'wait'>('process')
+const steps = ['文风与世界观', '人物', '地图', '剧情总纲', '开始']
 const resumedFromStep = ref(0)
 
 // ── 第1步：SSE 流式生成世界观 ──
@@ -991,8 +920,7 @@ const phaseMessage = ref('')
 const activeDimension = ref('')
 const completedDimensions = ref<Set<string>>(new Set())
 const activeField = ref('')
-const arrivedFields = ref<Set<string>>(new Set())
-const sseAbortController = ref<AbortController | null>(null)
+let previewFrame = 0
 const worldbuildingRawStream = ref('')
 
 /** 世界观维度卡片（用于生成完后的折叠面板） */
@@ -1009,7 +937,6 @@ const generatingCharacters = ref(false)
 const charactersGenerated = ref(false)
 const charactersError = ref('')
 const streamingCharacters = ref<Array<Partial<EditableCharacter> & { name: string; role: string; description: string }>>([])
-const charactersSseAbort = ref<AbortController | null>(null)
 const generatedCharacterDrafts = ref<Record<string, Partial<EditableCharacter>>>({})
 
 /** 可编辑的人物列表（从 bibleData 拷贝，用户可修改后确认落库） */
@@ -1024,7 +951,6 @@ const generatingLocations = ref(false)
 const locationsGenerated = ref(false)
 const locationsError = ref('')
 const streamingLocations = ref<Array<{ name: string; id?: string; type?: string; location_type?: string; description: string }>>([])
-const locationsSseAbort = ref<AbortController | null>(null)
 /** 可编辑的地点列表（从 bibleData 拷贝，用户可修改后确认落库） */
 const editableLocations = ref<Array<{ name: string; id?: string; location_type?: string; description: string }>>([])
 
@@ -1087,30 +1013,39 @@ async function openBibleReviewPanel(stage: 'worldbuilding' | 'characters' | 'loc
   } else {
     setBibleStageHeadlessGenerating(stage)
   }
-  try {
+  const version = openVersion
+  generation.sessionId.value = sessionId
+  const release = () => {
     bibleInvocationUnsubs.get(sessionId)?.()
+    bibleInvocationUnsubs.delete(sessionId)
+  }
+  const fail = (reason: string) => {
+    release()
+    keepPreview()
+    setBibleStageReviewWaiting(stage, false)
+    const errors = { worldbuilding: bibleError, characters: charactersError, locations: locationsError }
+    errors[stage].value = reason
+  }
+  try {
+    release()
     const unsub = aiInvocationStore.onSessionUpdate(sessionId, (payload) => {
-      applyBibleInvocationPreview(stage, payload)
-      if (payload.session?.status === 'completed' || payload.commit?.status === 'succeeded') {
+      if (version !== openVersion) return
+      if (generation.update(payload)) applyBibleInvocationPreview(stage, payload)
+      const status = payload.session.status
+      if (['cancelled', 'failed', 'blocked'].includes(status) || payload.commit?.status === 'failed') {
+        fail(status === 'cancelled' ? '已停止生成' : payload.commit?.error || payload.attempt?.error || '生成失败，请重试')
+      } else if (status === 'completed' || payload.commit?.status === 'succeeded') {
+        release()
         markBibleStageCommitted(stage)
-        bibleInvocationUnsubs.get(sessionId)?.()
-        bibleInvocationUnsubs.delete(sessionId)
       }
     })
     bibleInvocationUnsubs.set(sessionId, unsub)
     await aiInvocationStore.open(sessionId)
-    if (aiInvocationStore.session?.id === sessionId) {
-      applyBibleInvocationPreview(stage, {
-        session: aiInvocationStore.session,
-        attempt: aiInvocationStore.attempt,
-        decision: aiInvocationStore.decision,
-        commit: aiInvocationStore.commit,
-        next_action: aiInvocationStore.nextAction,
-      })
-    }
   } catch (e: unknown) {
-    setBibleStageReviewWaiting(stage, false)
-    message.error(formatApiError(e) || 'AI 调用处理失败')
+    if (version === openVersion) {
+      aiInvocationStore.needsRecovery = true
+      aiInvocationStore.pollWarning = formatApiError(e) || '连接任务失败，请重新连接'
+    }
   }
 }
 
@@ -1143,6 +1078,49 @@ const plotOutlineBusy = computed(() =>
 const isWizardGenerating = computed(() =>
   generatingBible.value || generatingCharacters.value || generatingLocations.value || plotOutlineBusy.value
 )
+const dimensionRows = computed(() => wbDimensionCards.value.map(dim => ({
+  key: dim.key, label: dim.label,
+  fields: orderedWorldbuildingFields(dim.key).map(field => ({
+    ...field, title: worldbuildingFieldTitle(dim.key, field.key),
+  })),
+})))
+const currentDimension = computed(() => {
+  const done = completedDimensions.value
+  return activeDimension.value && !done.has(activeDimension.value)
+    ? activeDimension.value : WB_DIMS.find(key => !done.has(key)) ?? ''
+})
+const generationProgress = computed(() => {
+  if (currentStep.value === 1) return '已完成 ' + (completedDimensions.value.size + Number(styleDone.value && !!styleText.value)) + ' / 6'
+  if (currentStep.value === 2) return '已预览 ' + streamingCharacters.value.length + ' 位人物'
+  if (currentStep.value === 3) return '已预览 ' + streamingLocations.value.length + ' 个地点'
+  return ''
+})
+const generationTitle = computed(() => {
+  if (generation.status.value === '正在保存结果' || generation.status.value === '正在整理结果') {
+    return ['','文风与世界观','人物档案','地图','剧情总纲'][currentStep.value] || '作品设定'
+  }
+  if (currentStep.value === 4) return plotOutlineStatusMessage.value
+  if (currentStep.value === 2) return '正在构建人物档案'
+  if (currentStep.value === 3) return '正在构建地图'
+  if (!styleDone.value) return '正在生成文风公约'
+  const dim = wbDimensionCards.value.find(d => d.key === currentDimension.value)
+  return dim ? '正在构建' + dim.label : '正在整理世界观'
+})
+const generationStatus = computed(() => {
+  if (generation.sessionId.value && aiInvocationStore.pollWarning) return aiInvocationStore.pollWarning
+  if (featureFlags.aiInvocationDebug && phaseMessage.value.includes('审阅')) return phaseMessage.value
+  return generation.status.value || (received.value ? '正在接收内容' : '正在连接生成服务')
+})
+watch([received, generationProgress], () => {
+  const el = contentEl.value
+  if (!el || !followOutput || !isWizardGenerating.value) return
+  const target = el.querySelector('.active .body, .char-card--loading, .loc-card--loading, .plot-outline-live-preview')
+  if (target) {
+    const distance = target.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom
+    if (distance > 0) el.scrollTop += distance + 8
+  }
+}, { flush: 'post' })
+
 const plotOutlineStatusMessage = computed(() => {
   if (phaseMessage.value) return phaseMessage.value
   if (plotOutlineStatus.value === 'creating') return '正在创建剧情总纲任务...'
@@ -1158,11 +1136,13 @@ const plotOutlineLivePreview = computed(() => {
   if (aiInvocationStore.session?.id !== plotOutlineSessionId.value) return ''
   const text = aiInvocationStore.liveAttemptDisplay.trim()
   if (!text) return ''
-  return text.length > 1000 ? text.slice(-1000) : text
+  return outlinePreview(text, PLOT_FIELD_LABELS)
 })
 const plotOutlineProgressIndex = computed(() => {
-  if (plotOutlineStatus.value === 'done') return 4
-  if (plotOutlineStatus.value === 'committing') return 3
+  if (plotOutlineStatus.value === 'done') return 5
+  if (plotOutlineStatus.value === 'committing') return 4
+  if (plotOutlineSessionId.value && aiInvocationStore.session?.id === plotOutlineSessionId.value &&
+      /"stage_plan"\s*:\s*\[/.test(aiInvocationStore.liveAttemptDisplay)) return 3
   if (plotOutlineStatus.value === 'generating' || plotOutlineStatus.value === 'reviewing') return 2
   if (plotOutlineStatus.value === 'creating') return 1
   return plotOutlineBusy.value ? 1 : 0
@@ -1238,6 +1218,8 @@ function finishPlotOutlineInvocation() {
 }
 
 function failPlotOutlineInvocation(messageText: string) {
+  writeWizardUiCache(props.novelId, { invocationSessionId: undefined })
+  plotOutlineSessionId.value = ''
   plotOutlineError.value = messageText
   plotOutlineGenerating.value = false
   plotOutlineStatus.value = 'error'
@@ -1289,8 +1271,9 @@ function updatePlotOutlineStatusFromInvocation(payload: InvocationResponseDTO) {
 
 async function refreshPlotOutlineFromApi(): Promise<boolean> {
   try {
+    const version = openVersion
     const response = await workflowApi.getPlotOutline(props.novelId)
-    if (!response.plot_outline) return false
+    if (version !== openVersion || !response.plot_outline) return false
     const normalized = normalizeIncomingPlotOutline(response.plot_outline)
     if (!normalized) return false
     plotOutline.value = normalized
@@ -1319,6 +1302,7 @@ function applyPlotOutlineFromResult(
 }
 
 async function handlePlotOutlineInvocationUpdate(payload: InvocationResponseDTO) {
+  generation.update(payload)
   updatePlotOutlineStatusFromInvocation(payload)
   const result = payload.commit?.result
   if (result && applyPlotOutlineFromResult(result, payload.session?.output_bindings || [])) {
@@ -1328,12 +1312,15 @@ async function handlePlotOutlineInvocationUpdate(payload: InvocationResponseDTO)
   const commitStatus = String(payload.commit?.status || '')
   const sessionStatus = String(payload.session?.status || '')
   if (commitStatus === 'failed' || sessionStatus === 'failed' || sessionStatus === 'cancelled' || sessionStatus === 'blocked') {
-    failPlotOutlineInvocation(payload.commit?.error || '剧情总纲生成失败，请重试')
+    keepPreview()
+    failPlotOutlineInvocation(sessionStatus === 'cancelled' ? '已停止生成' : payload.commit?.error || payload.attempt?.error || '剧情总纲生成失败，请重试')
     return
   }
 
   if (commitStatus === 'succeeded' || sessionStatus === 'completed') {
+    const version = openVersion
     const refreshed = await refreshPlotOutlineFromApi()
+    if (version !== openVersion) return
     if (refreshed) {
       message.success('AI 审阅已完成，剧情总纲已回填')
       finishPlotOutlineInvocation()
@@ -1345,6 +1332,8 @@ async function handlePlotOutlineInvocationUpdate(payload: InvocationResponseDTO)
 
 async function openPlotOutlineReviewPanel(sessionId: string) {
   if (!sessionId) return
+  const version = openVersion
+  generation.sessionId.value = sessionId
   plotOutlineSessionId.value = sessionId
   plotOutlineGenerating.value = true
   if (plotOutlineStatus.value === 'idle' || plotOutlineStatus.value === 'done' || plotOutlineStatus.value === 'error') {
@@ -1358,24 +1347,18 @@ async function openPlotOutlineReviewPanel(sessionId: string) {
     writeWizardUiCache(props.novelId, { invocationSessionId: sessionId })
     mainPlotSessionUnsub?.()
     mainPlotSessionUnsub = aiInvocationStore.onSessionUpdate(sessionId, (payload) => {
-      void handlePlotOutlineInvocationUpdate(payload)
+      if (version === openVersion) void handlePlotOutlineInvocationUpdate(payload)
     })
     await aiInvocationStore.open(sessionId)
-    if (aiInvocationStore.session?.id === sessionId) {
-      await handlePlotOutlineInvocationUpdate({
-        session: aiInvocationStore.session,
-        attempt: aiInvocationStore.attempt,
-        decision: aiInvocationStore.decision,
-        commit: aiInvocationStore.commit,
-        next_action: aiInvocationStore.nextAction,
-      })
-    }
   } catch (e: unknown) {
-    failPlotOutlineInvocation(formatApiError(e) || 'AI 调用处理失败')
+    if (version !== openVersion || !props.show || plotOutlineSessionId.value !== sessionId) return
+    aiInvocationStore.needsRecovery = true
+    aiInvocationStore.pollWarning = formatApiError(e) || '连接任务失败，请重新连接'
   }
 }
 
 async function loadPlotOutline(opts?: { forceNew?: boolean }) {
+  const signal = beginGeneration()
   step4RestoredFromCache.value = false
   plotOutlineError.value = ''
   plotOutlineStatus.value = 'creating'
@@ -1417,6 +1400,7 @@ async function loadPlotOutline(opts?: { forceNew?: boolean }) {
 
     let streamError = ''
     await consumePlotOutlineStream(props.novelId, {
+      signal,
       onApprovalRequired: (sessionId) => {
         plotOutlineSessionId.value = sessionId
         void openPlotOutlineReviewPanel(sessionId)
@@ -1435,6 +1419,8 @@ async function loadPlotOutline(opts?: { forceNew?: boolean }) {
         streamError = message || '流式生成失败'
       },
     })
+    if (signal.aborted) return
+    if (!plotOutline.value && !plotOutlineSessionId.value && !streamError) streamError = '未收到有效总纲，请重试'
     if (streamError && !plotOutline.value) {
       throw new Error(streamError)
     }
@@ -1442,30 +1428,10 @@ async function loadPlotOutline(opts?: { forceNew?: boolean }) {
       writeWizardUiCache(props.novelId, { plotOutline: plotOutline.value })
     }
   } catch (e: unknown) {
-    try {
-      const res = await workflowApi.generatePlotOutline(props.novelId)
-      plotOutline.value = normalizeIncomingPlotOutline(res.plot_outline)
-      syncEditablePlotOutline(plotOutline.value)
-      if (res.invocation_session_id) {
-        plotOutlineSessionId.value = res.invocation_session_id
-        void openPlotOutlineReviewPanel(res.invocation_session_id)
-      }
-      if (!res.invocation_session_id && cached?.invocationSessionId) {
-        plotOutlineSessionId.value = cached.invocationSessionId
-        void openPlotOutlineReviewPanel(cached.invocationSessionId)
-      }
-      if (plotOutline.value) {
-        writeWizardUiCache(props.novelId, { plotOutline: plotOutline.value })
-      }
-    } catch (directError: unknown) {
-      let msg = formatApiError(directError) || formatApiError(e) || '生成失败，请重试'
-      if (isLikelyTimeoutError(directError) || isLikelyTimeoutError(e)) {
-        msg = `请求超时：LLM 响应时间过长。请换更快模型后重试。`
-      }
-      plotOutlineError.value = msg
-    }
+    if (signal.aborted) return
+    failPlotOutlineInvocation(isLikelyTimeoutError(e) ? '等待模型响应超时，请检查连接后重试' : formatApiError(e))
   } finally {
-    if (plotOutline.value || plotOutlineError.value || !plotOutlineSessionId.value) {
+    if (!signal.aborted && (plotOutline.value || plotOutlineError.value || !plotOutlineSessionId.value)) {
       resetPlotOutlineInvocationState()
     }
   }
@@ -1521,13 +1487,7 @@ function finishWorldbuildingGeneration() {
 
 // ── AI Invocation 模式入口 ──
 
-/** 启动第1步：创建可调试的 AI Invocation；调试面板由 feature flag 控制。 */
 function startBibleGeneration() {
-  startBibleGenerationSSE()
-}
-
-/** 启动第1步：生成文风公约与世界观 */
-function startBibleGenerationSSE() {
   generatingBible.value = true
   bibleGenerated.value = false
   bibleError.value = ''
@@ -1535,28 +1495,25 @@ function startBibleGenerationSSE() {
   activeDimension.value = ''
   activeField.value = ''
   completedDimensions.value = new Set()
-  arrivedFields.value = new Set()
   worldbuildingData.value = emptyWorldbuildingShape()
+  styleDone.value = false
   worldbuildingRawStream.value = ''
   styleText.value = ''
 
-  const ctrl = new AbortController()
-  sseAbortController.value = ctrl
-
-  consumeBibleGenerateStream(props.novelId, 'worldbuilding', {
-    signal: ctrl.signal,
+  void consumeBibleGenerateStream(props.novelId, 'worldbuilding', {
+    signal: beginGeneration(),
     onPhase: (phase, msg) => {
       phaseMessage.value = msg
+      generation.status.value = received.value ? '' : '已连接，等待首段内容'
+      if (phase === 'worldbuilding_streaming') styleDone.value = true
       // 世界观维度级阶段：worldbuilding_core_rules / worldbuilding_geography 等
       if (phase.startsWith('worldbuilding_') && phase !== 'worldbuilding_done') {
         const dimKey = phase.replace('worldbuilding_', '')
         if (WB_DIMS.includes(dimKey as typeof WB_DIMS[number])) {
+          styleDone.value = true
           activeDimension.value = dimKey
           activeField.value = ''
-          arrivedFields.value = new Set()
         } else if (dimKey === 'style') {
-          // worldbuilding_style phase：文风公约生成中，清除 activeDimension
-          // 让所有维度都显示"等待中"，文风信息通过 phaseMessage 显示
           activeDimension.value = ''
           activeField.value = ''
         } else {
@@ -1574,22 +1531,26 @@ function startBibleGenerationSSE() {
       }
     },
     onStyle: (content) => {
+      styleDone.value = true
       styleText.value = content
     },
     onStyleChunk: (chunk) => {
+      generation.status.value = '正在接收内容'
+      received.value += chunk.length
       styleText.value += chunk
     },
     onWorldbuildingChunk: (chunk) => {
       applyWorldbuildingChunk(chunk)
     },
     onWorldbuildingField: (dimension, field, value) => {
+      styleDone.value = true
       const dim = dimension as keyof typeof worldbuildingData.value
       worldbuildingData.value[dim][field] = value
       activeDimension.value = dimension
-      arrivedFields.value = new Set([...arrivedFields.value, field])
       activeField.value = field
     },
     onWorldbuildingDimension: (data: WorldbuildingDimensionData) => {
+      styleDone.value = true
       const dim = data.dimension as keyof typeof worldbuildingData.value
       Object.assign(worldbuildingData.value[dim], data.content)
       activeDimension.value = data.dimension
@@ -1602,7 +1563,7 @@ function startBibleGenerationSSE() {
       finishWorldbuildingGeneration()
     },
     onError: (msg) => {
-      // 报错时必须退出生成中状态（否则骨架屏/转圈永不停止，错误被淹没）
+      keepPreview()
       generatingBible.value = false
       bibleError.value = msg
       phaseMessage.value = ''
@@ -1610,13 +1571,7 @@ function startBibleGenerationSSE() {
   })
 }
 
-/** 启动第2步：创建可调试的 AI Invocation；调试面板由 feature flag 控制。 */
 function startCharactersGeneration() {
-  startCharactersGenerationSSE()
-}
-
-/** 启动第2步：生成人物 */
-function startCharactersGenerationSSE() {
   generatingCharacters.value = true
   charactersGenerated.value = false
   charactersError.value = ''
@@ -1625,13 +1580,11 @@ function startCharactersGenerationSSE() {
   generatedCharacterDrafts.value = {}
   phaseMessage.value = '正在生成人物...'
 
-  const ctrl = new AbortController()
-  charactersSseAbort.value = ctrl
-
-  consumeBibleGenerateStream(props.novelId, 'characters', {
-    signal: ctrl.signal,
+  void consumeBibleGenerateStream(props.novelId, 'characters', {
+    signal: beginGeneration(),
     onPhase: (_phase, msg) => {
       phaseMessage.value = msg
+      generation.status.value = received.value ? '' : '已连接，等待首段内容'
     },
     onCharacter: (char) => {
       const c = char as GeneratedCharacterPayload
@@ -1647,11 +1600,9 @@ function startCharactersGenerationSSE() {
         streamingCharacters.value = [...streamingCharacters.value, editable]
       }
     },
-    onCharacterChunk: (_chunk) => {
-      // LLM 逐 token 输出中 —— 更新进度提示
-      if (!phaseMessage.value.includes('正在生成')) {
-        phaseMessage.value = 'AI 正在构思角色...'
-      }
+    onCharacterChunk: (chunk) => {
+      received.value += chunk.length
+      generation.status.value = '正在接收内容'
     },
     onApprovalRequired: (sessionId) => {
       void openBibleReviewPanel('characters', sessionId)
@@ -1663,6 +1614,7 @@ function startCharactersGenerationSSE() {
       loadBibleData()
     },
     onError: (msg) => {
+      keepPreview()
       generatingCharacters.value = false
       charactersError.value = msg
       phaseMessage.value = ''
@@ -1670,13 +1622,7 @@ function startCharactersGenerationSSE() {
   })
 }
 
-/** 启动第3步：创建可调试的 AI Invocation；调试面板由 feature flag 控制。 */
 function startLocationsGeneration() {
-  startLocationsGenerationSSE()
-}
-
-/** 启动第3步：生成地点 */
-function startLocationsGenerationSSE() {
   generatingLocations.value = true
   locationsGenerated.value = false
   locationsError.value = ''
@@ -1684,13 +1630,11 @@ function startLocationsGenerationSSE() {
   editableLocations.value = []
   phaseMessage.value = '正在生成地点...'
 
-  const ctrl = new AbortController()
-  locationsSseAbort.value = ctrl
-
-  consumeBibleGenerateStream(props.novelId, 'locations', {
-    signal: ctrl.signal,
+  void consumeBibleGenerateStream(props.novelId, 'locations', {
+    signal: beginGeneration(),
     onPhase: (_phase, msg) => {
       phaseMessage.value = msg
+      generation.status.value = received.value ? '' : '已连接，等待首段内容'
     },
     onLocation: (loc) => {
       const l = loc as { name?: string; id?: string; type?: string; location_type?: string; description?: string }
@@ -1704,11 +1648,9 @@ function startLocationsGenerationSSE() {
         }]
       }
     },
-    onLocationChunk: (_chunk) => {
-      // LLM 逐 token 输出中 —— 更新进度提示
-      if (!phaseMessage.value.includes('正在生成')) {
-        phaseMessage.value = 'AI 正在构思地点...'
-      }
+    onLocationChunk: (chunk) => {
+      received.value += chunk.length
+      generation.status.value = '正在接收内容'
     },
     onApprovalRequired: (sessionId) => {
       void openBibleReviewPanel('locations', sessionId)
@@ -1720,6 +1662,7 @@ function startLocationsGenerationSSE() {
       loadBibleData()
     },
     onError: (msg) => {
+      keepPreview()
       generatingLocations.value = false
       locationsError.value = msg
       phaseMessage.value = ''
@@ -1729,8 +1672,10 @@ function startLocationsGenerationSSE() {
 
 /** 加载完整 Bible 数据（SSE 完成后从 API 刷新） */
 async function loadBibleData() {
+  const version = openVersion
   try {
     const bible = await bibleApi.getBible(props.novelId)
+    if (version !== openVersion || isWizardGenerating.value) return
     bibleData.value = bible
 
     let fromApi = emptyWorldbuildingShape()
@@ -1738,6 +1683,7 @@ async function loadBibleData() {
       const w = await worldbuildingApi.getWorldbuilding(props.novelId)
       fromApi = normalizeWorldbuildingFromApi(w as unknown as Record<string, unknown>)
     } catch { /* 404 */ }
+    if (version !== openVersion || isWizardGenerating.value) return
     const fromWs = worldbuildingFromWorldSettings(bible.world_settings)
     worldbuildingData.value = mergeWorldbuildingDisplay(fromApi, fromWs)
 
@@ -1764,8 +1710,10 @@ async function loadBibleData() {
 // ════════════════════════════════════════════════════════════════════════════
 
 function resetWizardStateForOpen() {
+  retainedPreview.value = ''
+  bibleError.value = ''
+  bibleGenerated.value = charactersGenerated.value = locationsGenerated.value = false
   currentStep.value = 1
-  stepStatus.value = 'process'
   plotOutline.value = null
   syncEditablePlotOutline(null)
   plotOutlineCommitted.value = false
@@ -1780,9 +1728,10 @@ function resetWizardStateForOpen() {
   editableLocations.value = []
 }
 
-async function detectWizardProgress(): Promise<number> {
+async function detectWizardProgress(version: number): Promise<number> {
   try {
     const bible = await bibleApi.getBible(props.novelId)
+    if (version !== openVersion) return 1
     bibleData.value = bible
 
     let fromApi = emptyWorldbuildingShape()
@@ -1790,6 +1739,7 @@ async function detectWizardProgress(): Promise<number> {
       const w = await worldbuildingApi.getWorldbuilding(props.novelId)
       fromApi = normalizeWorldbuildingFromApi(w as unknown as Record<string, unknown>)
     } catch { /* 404 */ }
+    if (version !== openVersion) return 1
     const fromWs = worldbuildingFromWorldSettings(bible.world_settings)
     worldbuildingData.value = mergeWorldbuildingDisplay(fromApi, fromWs)
     styleText.value = styleConventionFromBible(bible)
@@ -1824,6 +1774,7 @@ async function detectWizardProgress(): Promise<number> {
     let hasPlotOutline = false
     try {
       const response = await workflowApi.getPlotOutline(props.novelId)
+      if (version !== openVersion) return 1
       if (response.plot_outline) {
         const normalized = normalizeIncomingPlotOutline(response.plot_outline)
         if (normalized) {
@@ -1874,7 +1825,11 @@ async function detectWizardProgress(): Promise<number> {
 
 async function runWizardOpenSequence() {
   resetWizardStateForOpen()
-  const step = await detectWizardProgress()
+  const version = ++openVersion
+  opening.value = true
+  const step = await detectWizardProgress(version)
+  if (version !== openVersion) return
+  opening.value = false
   currentStep.value = step
   maxVisitedStep.value = step
   if (step === 4 && !plotOutlineCommitted.value) {
@@ -1883,9 +1838,11 @@ async function runWizardOpenSequence() {
 }
 
 function stopGenerationOnClose() {
-  sseAbortController.value?.abort()
-  charactersSseAbort.value?.abort()
-  locationsSseAbort.value?.abort()
+  openVersion++
+  opening.value = false
+  generation.reset()
+  cancelAnimationFrame(previewFrame)
+  previewFrame = 0
   generatingBible.value = false
   generatingCharacters.value = false
   generatingLocations.value = false
@@ -1901,9 +1858,10 @@ function stopGenerationOnClose() {
 }
 
 watch(
-  () => props.show,
-  async (val) => {
+  () => [props.show, props.novelId] as const,
+  async ([val, novelId], [, previousId]) => {
     if (val) {
+      if (novelId !== previousId) stopGenerationOnClose()
       await runWizardOpenSequence()
     } else {
       stopGenerationOnClose()
@@ -1928,7 +1886,7 @@ watch(currentStep, (step, prevStep) => {
     setWizardLastStep(props.novelId, step)
   }
   // 切换步骤时刷新数据（排除初次加载，首次由 runWizardOpenSequence 处理）
-  if (prevStep !== undefined && props.show) {
+  if (prevStep !== undefined && props.show && !opening.value && !isWizardGenerating.value && step !== 4) {
     void loadBibleData()
   }
   if (step === 4 && props.show && !plotOutlineCommitted.value && !plotOutline.value && !plotOutlineGenerating.value) {
@@ -2091,7 +2049,7 @@ function goToStep(step: number) {
   if (step > maxVisitedStep.value) return // 不允许跳到还没到过的步骤
   if (step === currentStep.value) return
   // 正在生成中不允许切换
-  if (isWizardGenerating.value) return
+  if (isWizardGenerating.value || savingStep.value) return
   currentStep.value = step
 }
 
@@ -2105,13 +2063,14 @@ function handlePrev() {
 }
 
 const handleNext = async () => {
-  if (savingStep.value) return
+  if (savingStep.value || isWizardGenerating.value) return
+  const version = openVersion
   savingStep.value = true
   try {
     if (currentStep.value === 1) {
       // 先保存用户对世界观的编辑
       const ok = await saveWorldbuildingEdits()
-      if (!ok) return
+      if (!ok || version !== openVersion) return
       currentStep.value = 2
       maxVisitedStep.value = Math.max(maxVisitedStep.value, 2)
       if (charactersGenerated.value) return
@@ -2119,7 +2078,7 @@ const handleNext = async () => {
     } else if (currentStep.value === 2) {
       // 先保存用户对人物的编辑
       const ok = await saveCharactersEdits()
-      if (!ok) return
+      if (!ok || version !== openVersion) return
       currentStep.value = 3
       maxVisitedStep.value = Math.max(maxVisitedStep.value, 3)
       if (locationsGenerated.value) return
@@ -2127,12 +2086,12 @@ const handleNext = async () => {
     } else if (currentStep.value === 3) {
       // 先保存用户对地点的编辑
       const ok = await saveLocationsEdits()
-      if (!ok) return
+      if (!ok || version !== openVersion) return
       currentStep.value = 4
       maxVisitedStep.value = Math.max(maxVisitedStep.value, 4)
     } else if (currentStep.value === 4) {
       const ok = await savePlotOutlineEdits()
-      if (!ok) return
+      if (!ok || version !== openVersion) return
       currentStep.value = 5
       maxVisitedStep.value = Math.max(maxVisitedStep.value, 5)
     } else if (currentStep.value < 5) {
@@ -2181,9 +2140,9 @@ const handleComplete = () => {
 
 <style scoped>
 .step-content {
-  margin: 24px 0;
+  margin: 14px 0;
   min-height: 280px;
-  max-height: calc(90vh - 280px);
+  max-height: max(140px, calc(90vh - 280px));
   overflow-y: auto;
 }
 
@@ -2195,6 +2154,10 @@ const handleComplete = () => {
   padding: 20px;
 }
 
+.step-panel:has(.step-generating) { padding:12px 0 0 }
+@media (max-height: 800px) {
+  .step-content { max-height:calc(92vh - 242px); margin:8px 0; min-height:0 }
+}
 .step-info {
   text-align: center;
   max-width: 480px;
@@ -2230,33 +2193,14 @@ const handleComplete = () => {
   gap: 16px;
 }
 
-.generating-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #f0f7ff 0%, #e8f5e9 100%);
+.retained { padding:12px; background:var(--app-surface-subtle); border-radius:10px; margin-block:12px }
+.retained summary { cursor:pointer; font-size:var(--font-size-label) }
+.retained pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit }
+.step-content > .generation { position:sticky; top:0; z-index:2; background:var(--app-surface); padding:8px 12px 12px }
+@media (max-width:640px) {
+  .step-panel { padding:12px 0 }
 }
 
-.generating-icon {
-  flex-shrink: 0;
-}
-
-.generating-text h3 {
-  margin: 0 0 4px;
-  font-size: var(--font-size-section);
-  font-weight: var(--font-weight-strong);
-  color: #333;
-}
-
-.generating-sub {
-  margin: 0;
-  font-size: var(--font-size-label);
-  color: #888;
-}
-
-/* ── 维度字段卡片 ── */
 .dimension-fields {
   display: flex;
   flex-direction: column;
@@ -2291,14 +2235,6 @@ const handleComplete = () => {
   margin-bottom: 6px;
   letter-spacing: normal;
   text-transform: uppercase;
-}
-
-.field-card__content {
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-body);
-  color: var(--app-text-primary, var(--n-text-color-1));
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .raw-stream-preview {
@@ -2337,14 +2273,6 @@ const handleComplete = () => {
   to { opacity: 1; transform: translateY(0); }
 }
 
-.field-card--streaming {
-  border-color: color-mix(in srgb, var(--color-brand, #2563eb) 46%, var(--app-border, transparent));
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--color-brand, #2563eb) 8%, transparent), transparent 48%),
-    var(--app-surface, var(--n-color-modal));
-  box-shadow: inset 3px 0 0 var(--color-brand, var(--n-primary-color));
-}
-
 .streaming-cursor {
   display: inline;
   color: var(--color-brand, var(--n-primary-color));
@@ -2358,43 +2286,7 @@ const handleComplete = () => {
 }
 
 /* 文风公约实时预览（生成中） */
-.style-preview-generating {
-  margin-top: 12px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--color-success, #22c55e) 9%, transparent), transparent 45%),
-    var(--app-surface-subtle, var(--n-color-modal));
-  border: 1px solid color-mix(in srgb, var(--color-success, #22c55e) 34%, var(--app-border, rgba(15, 23, 42, 0.12)));
-  border-left: 3px solid var(--color-success, var(--n-success-color));
-  animation: fade-in 0.4s ease;
-}
 
-.style-preview-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.style-preview-title {
-  font-weight: var(--font-weight-medium);
-  font-size: var(--font-size-body);
-  color: var(--app-text-primary, var(--n-text-color-1));
-  flex: 1;
-}
-
-.style-preview-content {
-  font-size: var(--font-size-label);
-  line-height: var(--line-height-body);
-  color: var(--app-text-primary, var(--n-text-color-1));
-  padding-left: 24px;
-}
-
-@keyframes fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 
 /* ── 流式卡片（人物） ── */
 .streaming-cards {
@@ -2417,11 +2309,7 @@ const handleComplete = () => {
   background: #18a05806;
 }
 
-.char-card--loading {
-  border-style: dashed;
-  border-color: #2080f040;
-  background: #2080f004;
-}
+.char-card--loading { border-color:var(--color-brand-border); background:var(--app-surface-subtle) }
 
 .char-card__header {
   display: flex;
@@ -2448,10 +2336,6 @@ const handleComplete = () => {
   box-shadow: 0 0 0 2px #f5af1930;
 }
 
-.char-card__avatar--skeleton {
-  background: #f0f0f0;
-  color: transparent;
-}
 
 .char-card__title {
   display: flex;
@@ -2505,34 +2389,6 @@ const handleComplete = () => {
   padding-left: 46px;
 }
 
-.char-card__skeleton-bar {
-  display: inline-block;
-  height: 14px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #f0f0f0 25%, #e4e4e4 50%, #f0f0f0 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-}
-
-.char-card__skeleton-bar--tag {
-  width: 48px;
-  height: 20px;
-  border-radius: 10px;
-}
-
-.char-card__skeleton-body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-  padding-left: 46px;
-}
-
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
 /* ── 流式卡片（地点） ── */
 .streaming-loc-cards {
   display: flex;
@@ -2554,11 +2410,7 @@ const handleComplete = () => {
   background: #2080f006;
 }
 
-.loc-card--loading {
-  border-style: dashed;
-  border-color: #f0a02040;
-  background: #f0a02004;
-}
+.loc-card--loading { border-color:var(--color-brand-border); background:var(--app-surface-subtle) }
 
 .loc-card__header {
   display: flex;
@@ -2571,14 +2423,6 @@ const handleComplete = () => {
   flex-shrink: 0;
 }
 
-.loc-card__icon--skeleton {
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  background: #f0f0f0;
-  animation: shimmer 1.5s ease-in-out infinite;
-  background-size: 200% 100%;
-}
 
 .loc-card__title {
   display: flex;
@@ -2601,23 +2445,6 @@ const handleComplete = () => {
   color: #666;
   line-height: var(--line-height-ui);
   margin-top: 6px;
-  padding-left: 26px;
-}
-
-.loc-card__skeleton-bar {
-  display: inline-block;
-  height: 12px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #f0f0f0 25%, #e4e4e4 50%, #f0f0f0 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-}
-
-.loc-card__skeleton-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-top: 8px;
   padding-left: 26px;
 }
 
@@ -2716,8 +2543,7 @@ const handleComplete = () => {
 }
 
 .plot-outline-live-preview {
-  max-height: 180px;
-  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 @keyframes plot-progress-pulse {
@@ -3002,14 +2828,28 @@ const handleComplete = () => {
   }
 }
 
-/* 步骤导航可点击 */
-.wizard-steps :deep(.n-step) {
-  cursor: default;
+.wizard-steps { display:flex; gap:12px; justify-content:space-between }
+.wizard-steps button {
+  display:flex; align-items:center; gap:8px; flex:1; padding:0; border:0; background:none;
+  white-space:nowrap; font:inherit; font-size:var(--font-size-label); color:var(--app-text-secondary);
+  cursor:pointer;
 }
-.wizard-step-clickable {
-  cursor: pointer !important;
+.wizard-steps button:disabled { color:var(--app-text-muted); cursor:default }
+.wizard-steps button:last-child { flex:0 }
+.wizard-steps button:not(:last-child)::after { content:''; background:var(--app-border); height:1px; flex:1 }
+.wizard-steps span {
+  display:grid; place-items:center; height:24px; width:24px; border-radius:50%;
+  border:1px solid var(--app-border); font-size:var(--font-size-caption);
 }
-.wizard-step-clickable:hover :deep(.n-step-indicator) {
-  box-shadow: 0 0 0 3px rgba(24, 160, 88, 0.15);
+.wizard-steps button[aria-current], .wizard-steps button:enabled:hover {
+  color:var(--color-brand); font-weight:var(--font-weight-strong)
+}
+.wizard-steps [aria-current] span { background:var(--color-brand); color:white; border-color:transparent }
+@media (max-width:640px) {
+  .wizard-steps { gap:4px }
+  .wizard-steps button, .wizard-steps button:last-child {
+    flex:auto; flex-direction:column; gap:4px; font-size:var(--font-size-caption)
+  }
+  .wizard-steps button:not(:last-child)::after { display:none }
 }
 </style>

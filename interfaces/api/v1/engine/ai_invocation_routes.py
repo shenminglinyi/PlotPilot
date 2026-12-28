@@ -627,6 +627,33 @@ def _load_related_payloads(repos, session_id: str) -> tuple[dict[str, Any] | Non
     return attempt_payload, decision_payload, commit_payload
 
 
+_running_attempts: dict[tuple[str, str], asyncio.Task] = {}
+
+
+def _start_generation(session_id: str, attempt_id: str, coroutine) -> None:
+    key = (session_id, attempt_id)
+    task = asyncio.create_task(coroutine)
+    _running_attempts[key] = task
+    task.add_done_callback(lambda _: _running_attempts.pop(key, None))
+
+
+@router.post("/{session_id}/attempts/{attempt_id}/stop")
+async def stop_generation(session_id: str, attempt_id: str) -> dict[str, bool]:
+    task = _running_attempts.get((session_id, attempt_id))
+    if not task or task.done():
+        raise HTTPException(status_code=409, detail="任务已结束或不在当前进程，请刷新状态")
+    # Let a newly scheduled attempt enter its cancellation handler first.
+    await asyncio.sleep(0)
+    if not task.cancelling():
+        task.cancel()
+    try:
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        if not task.cancelled():
+            raise
+    return {"stopped": task.cancelled()}
+
+
 async def _run_streaming_invocation_attempt(
     *,
     session_id: str,
@@ -649,10 +676,10 @@ async def _run_streaming_invocation_attempt(
         )
         return
 
-    llm_service = get_llm_service()
     parts: list[str] = []
     last_save = 0.0
     try:
+        llm_service = get_llm_service()
         async for chunk in llm_service.stream_generate(
             session.prompt_snapshot.prompt,
             config or GenerationConfig(),
@@ -676,6 +703,16 @@ async def _run_streaming_invocation_attempt(
             repos["attempt"].save(attempt)
             repos["session"].save(session)
         _publish_autopilot_session_state(session)
+    except asyncio.CancelledError:
+        attempt.content = "".join(parts)
+        attempt.status = InvocationAttemptStatus.FAILED
+        attempt.error = "已停止生成"
+        session.status = InvocationSessionStatus.CANCELLED
+        with sqlite_writes_bypass_queue():
+            repos["attempt"].save(attempt)
+            repos["session"].save(session)
+        _publish_autopilot_session_state(session)
+        raise
     except Exception as exc:
         attempt.content = "".join(parts)
         attempt.status = InvocationAttemptStatus.FAILED
@@ -1102,12 +1139,14 @@ async def resume_invocation(session_id: str, request: ResumeInvocationRequest) -
         repos["attempt"].save(attempt)
         repos["session"].save(session)
     _publish_autopilot_session_state(session)
-    asyncio.create_task(
+    _start_generation(
+        session.id,
+        attempt.id,
         _run_streaming_invocation_attempt(
             session_id=session.id,
             attempt_id=attempt.id,
             config=_config_from_dict({**request.config, "operation": session.operation}),
-        )
+        ),
     )
     return {
         "session": _session_payload(repos, session),
@@ -1153,12 +1192,14 @@ async def retry_invocation(session_id: str, request: ResumeInvocationRequest) ->
         repos["attempt"].save(attempt)
         repos["session"].save(session)
     _publish_autopilot_session_state(session)
-    asyncio.create_task(
+    _start_generation(
+        session.id,
+        attempt.id,
         _run_streaming_invocation_attempt(
             session_id=session.id,
             attempt_id=attempt.id,
             config=_config_from_dict({**request.config, "operation": session.operation}),
-        )
+        ),
     )
     return {
         "session": _session_payload(repos, session),

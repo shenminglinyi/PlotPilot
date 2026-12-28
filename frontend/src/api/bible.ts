@@ -1,8 +1,8 @@
+import { postGenerationStream } from './generationStream'
 import type { AxiosRequestConfig } from 'axios'
 
 import { WIZARD_STEP_TIMEOUT_MS } from '@/constants/wizard'
 import { runtimePerformance } from '@/config/performance'
-import { readableErrorMessage } from '@/utils/readableErrorMessage'
 import { apiClient, resolveHttpUrl } from './config'
 
 /** Bible 人物关系：字符串 或 LLM 结构化对象 */
@@ -366,141 +366,57 @@ export async function consumeBibleGenerateStream(
   }
 ): Promise<void> {
   const url = resolveHttpUrl(`/api/v1/bible/novels/${novelId}/generate-stream?stage=${stage}`)
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
-    signal: handlers.signal,
+  return postGenerationStream(url, '{}', handlers, (payload, event) => {
+    if (event === 'phase') {
+      handlers.onPhase?.(String(payload?.phase ?? ''), String(payload?.message ?? ''))
+    } else if (event === 'data') {
+      const dataType = String(payload?.type ?? '')
+      if (dataType === 'style') {
+        handlers.onStyle?.(String(payload?.content ?? ''))
+      } else if (dataType === 'style_chunk') {
+        handlers.onStyleChunk?.(String(payload?.chunk ?? ''))
+      } else if (dataType === 'worldbuilding_chunk') {
+        handlers.onWorldbuildingChunk?.(String(payload?.chunk ?? ''))
+      } else if (dataType === 'worldbuilding_field') {
+        handlers.onWorldbuildingField?.(
+          String(payload?.dimension ?? ''),
+          String(payload?.field ?? ''),
+          String(payload?.value ?? ''),
+        )
+      } else if (dataType === 'worldbuilding_dimension') {
+        handlers.onWorldbuildingDimension?.({
+          dimension: String(payload?.dimension ?? ''),
+          label: String(payload?.label ?? ''),
+          content: (payload?.content ?? {}) as Record<string, string>,
+        })
+      } else if (dataType === 'character') {
+        handlers.onCharacter?.((payload?.content ?? {}) as Record<string, unknown>, Number(payload?.index ?? 0))
+      } else if (dataType === 'character_chunk') {
+        handlers.onCharacterChunk?.(String(payload?.chunk ?? ''))
+      } else if (dataType === 'location') {
+        handlers.onLocation?.((payload?.content ?? {}) as Record<string, unknown>, Number(payload?.index ?? 0))
+      } else if (dataType === 'location_chunk') {
+        handlers.onLocationChunk?.(String(payload?.chunk ?? ''))
+      } else if (dataType === 'approval_required') {
+        const sessionId = String(payload?.session_id ?? '')
+        if (!sessionId) throw new Error('未收到生成任务编号')
+        if (sessionId) {
+          handlers.onApprovalRequired?.(
+            sessionId,
+            typeof payload?.status === 'string' ? payload.status : undefined,
+            typeof payload?.next_action === 'string' ? payload.next_action : undefined,
+            typeof payload?.stage === 'string' ? payload.stage : undefined,
+          )
+        }
+        return true
+      }
+    } else if (event === 'done') {
+      handlers.onDone?.(String(payload?.novel_id ?? novelId))
+      return true
+    } else if (event === 'error') {
+      handlers.onError?.(String(payload?.message ?? '生成失败'))
+      return true
+    }
+    return false
   })
-  if (!res.ok || !res.body) {
-    // 把 {"detail":...} 或纯文本响应体读成可读报错（例：503 LLM 未配置）
-    const t = await res.text().catch(() => '')
-    handlers.onError?.(readableErrorMessage(t) || `HTTP ${res.status}`)
-    return
-  }
-
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-
-  function takeNextSseBlock(buffer: string): { block: string; rest: string } | null {
-    const lfIdx = buffer.indexOf('\n\n')
-    const crlfIdx = buffer.indexOf('\r\n\r\n')
-    let sep = -1
-    let sepLen = 2
-    if (lfIdx !== -1 && (crlfIdx === -1 || lfIdx <= crlfIdx)) {
-      sep = lfIdx
-      sepLen = 2
-    } else if (crlfIdx !== -1) {
-      sep = crlfIdx
-      sepLen = 4
-    }
-    if (sep < 0) return null
-    return {
-      block: buffer.slice(0, sep),
-      rest: buffer.slice(sep + sepLen),
-    }
-  }
-
-  /** 解析 SSE 块中的 event + data 行 */
-  function parseSseBlock(block: string): { event: string; data: string } | null {
-    let event = ''
-    const dataLines: string[] = []
-    for (const line of block.split(/\r?\n/)) {
-      if (line.startsWith('event:')) {
-        event = line.startsWith('event: ') ? line.slice(7).trim() : line.slice(6).trim()
-      } else if (line.startsWith('data:')) {
-        dataLines.push(line.startsWith('data: ') ? line.slice(6) : line.slice(5).replace(/^\s/, ''))
-      }
-    }
-    const data = dataLines.join('\n')
-    if (!event && !data) return null
-    return { event, data }
-  }
-
-  try {
-    const drainCompleteFrames = (): boolean => {
-      let next: { block: string; rest: string } | null
-      while ((next = takeNextSseBlock(buf))) {
-        const block = next.block
-        buf = next.rest
-
-        const parsed = parseSseBlock(block)
-        if (!parsed) continue
-
-        const { event, data: dataStr } = parsed
-        let payload: Record<string, unknown> | null = null
-        try {
-          payload = JSON.parse(dataStr) as Record<string, unknown>
-        } catch {
-          continue
-        }
-
-        if (event === 'phase') {
-          handlers.onPhase?.(String(payload?.phase ?? ''), String(payload?.message ?? ''))
-        } else if (event === 'data') {
-          const dataType = String(payload?.type ?? '')
-          if (dataType === 'style') {
-            handlers.onStyle?.(String(payload?.content ?? ''))
-          } else if (dataType === 'style_chunk') {
-            handlers.onStyleChunk?.(String(payload?.chunk ?? ''))
-          } else if (dataType === 'worldbuilding_chunk') {
-            handlers.onWorldbuildingChunk?.(String(payload?.chunk ?? ''))
-          } else if (dataType === 'worldbuilding_field') {
-            handlers.onWorldbuildingField?.(
-              String(payload?.dimension ?? ''),
-              String(payload?.field ?? ''),
-              String(payload?.value ?? ''),
-            )
-          } else if (dataType === 'worldbuilding_dimension') {
-            handlers.onWorldbuildingDimension?.({
-              dimension: String(payload?.dimension ?? ''),
-              label: String(payload?.label ?? ''),
-              content: (payload?.content ?? {}) as Record<string, string>,
-            })
-          } else if (dataType === 'character') {
-            handlers.onCharacter?.((payload?.content ?? {}) as Record<string, unknown>, Number(payload?.index ?? 0))
-          } else if (dataType === 'character_chunk') {
-            handlers.onCharacterChunk?.(String(payload?.chunk ?? ''))
-          } else if (dataType === 'location') {
-            handlers.onLocation?.((payload?.content ?? {}) as Record<string, unknown>, Number(payload?.index ?? 0))
-          } else if (dataType === 'location_chunk') {
-            handlers.onLocationChunk?.(String(payload?.chunk ?? ''))
-          } else if (dataType === 'approval_required') {
-            const sessionId = String(payload?.session_id ?? '')
-            if (sessionId) {
-              handlers.onApprovalRequired?.(
-                sessionId,
-                typeof payload?.status === 'string' ? payload.status : undefined,
-                typeof payload?.next_action === 'string' ? payload.next_action : undefined,
-                typeof payload?.stage === 'string' ? payload.stage : undefined,
-              )
-            }
-            return true
-          }
-        } else if (event === 'done') {
-          handlers.onDone?.(String(payload?.novel_id ?? novelId))
-          return true
-        } else if (event === 'error') {
-          handlers.onError?.(String(payload?.message ?? '生成失败'))
-          return true
-        }
-      }
-      return false
-    }
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (value) buf += dec.decode(value, { stream: true })
-      if (drainCompleteFrames()) return
-      if (done) {
-        buf += dec.decode()
-        drainCompleteFrames()
-        break
-      }
-    }
-  } catch (e: unknown) {
-    if (e instanceof Error && e.name === 'AbortError') return
-    handlers.onError?.(e instanceof Error ? e.message : '流式连接失败')
-  }
 }
