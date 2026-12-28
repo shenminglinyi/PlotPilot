@@ -82,3 +82,55 @@ export function isLocalGateway(base: string): boolean {
     return false
   }
 }
+
+export function normalizeGatewayUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '')
+}
+
+export function hasOwnCredentials(
+  profile: Pick<LLMProfile, 'api_key' | 'protocol' | 'base_url'>,
+): boolean {
+  return Boolean(profile.api_key.trim())
+    || (profile.protocol === 'openai' && isLocalGateway(profile.base_url))
+}
+
+export function canConnectProfile(
+  profile: Pick<LLMProfile, 'api_key' | 'protocol' | 'base_url'> | undefined,
+  main: Pick<LLMProfile, 'api_key' | 'protocol' | 'base_url'> | undefined,
+  isTask: boolean,
+): boolean {
+  if (!profile) return false
+  if (hasOwnCredentials(profile)) return true
+  if (!isTask || !main || main.protocol !== profile.protocol) return false
+  const roleNormUrl = normalizeGatewayUrl(profile.base_url)
+  const mainNormUrl = normalizeGatewayUrl(main.base_url)
+  return (!roleNormUrl || roleNormUrl === mainNormUrl) && hasOwnCredentials(main)
+}
+
+export function hasCustomEndpoint(
+  role: Pick<LLMProfile, 'protocol' | 'base_url' | 'api_key'>,
+  main: Pick<LLMProfile, 'protocol' | 'base_url'> | undefined,
+): boolean {
+  if (!main) return Boolean(role.base_url.trim() || role.api_key.trim())
+  const roleNormUrl = normalizeGatewayUrl(role.base_url)
+  const mainNormUrl = normalizeGatewayUrl(main.base_url)
+  return role.protocol !== main.protocol
+    || Boolean(role.api_key.trim())
+    || (Boolean(roleNormUrl) && roleNormUrl !== mainNormUrl)
+}
+
+export function normalizeSharedTaskProfile(
+  role: LLMProfile,
+  main: Pick<LLMProfile, 'protocol'>,
+): LLMProfile {
+  return {
+    ...role,
+    protocol: main.protocol,
+    preset_key: customPreset,
+    base_url: '',
+    api_key: '',
+    clear_api_key: true,
+    api_id: '',
+    use_legacy_chat_completions: false,
+  }
+}

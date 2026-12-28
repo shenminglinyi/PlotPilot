@@ -13,58 +13,170 @@
             <button type="button" :aria-pressed="independent" :disabled="busy" @click="setMode(true)">按任务设置</button>
           </div>
         </header>
-        <nav v-if="independent" class="role-tabs" aria-label="选择任务">
-          <button v-for="role in roles" :key="role.name" type="button"
-            :aria-pressed="current.id === role.id" :disabled="busy" @click="select(role.id)">
-            {{ role.name }}
-          </button>
-        </nav>
-        <p class="hint">{{ hint }}</p>
 
-        <div class="profile-head">
-          <strong>{{ current.name || '未命名配置' }}</strong>
-          <n-button size="small" text :disabled="busy" @click="addProfile(true)">
-            <template #icon><n-icon><CopyOutline /></n-icon></template>复制
-          </n-button>
-          <n-popconfirm v-if="!task && !isMain" @positive-click="removeProfile">
-            <template #trigger><n-button size="small" text type="error" :disabled="busy">删除</n-button></template>
-            从草稿移除「{{ current.name }}」？保存后生效。
-          </n-popconfirm>
-        </div>
+        <!-- 按任务设置 · 主配置视图（统一接入点 + 分任务选模型） -->
+        <template v-if="isPrimaryTaskView && main">
+          <div class="profile-head">
+            <strong>{{ main.name || '未命名配置' }}</strong>
+            <n-button size="small" text :disabled="busy" @click="addProfile(true)">
+              <template #icon><n-icon><CopyOutline /></n-icon></template>复制
+            </n-button>
+          </div>
 
-        <EndpointGrid :key="current.id" :model-value="current" :presets="saved.presets"
-          :busy="busy" :task="task" :models="models" :can-fetch="hasKey"
-          :fetching="action === 'fetch'" @fetch="fetchModels" />
-        <div class="advanced" :inert="busy">
-          <InferenceCollapse :key="current.id" v-model:temperature="current.temperature"
-            v-model:max-tokens="current.max_tokens" v-model:timeout-seconds="current.timeout_seconds" />
-          <details :key="'extras-' + current.id">
-            <summary>档案名称、备注与高级参数</summary>
-            <div class="extra-fields">
-              <label v-if="!task">档案名称<n-input v-model:value="current.name" /></label>
-              <label>备注<n-input v-model:value="current.notes" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }" /></label>
-              <label v-for="field in extraFields" :key="field">{{ field }} · JSON
-                <n-input v-model:value="current.json[field]" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" />
-              </label>
+          <section class="gateway-section" aria-label="统一接口网关">
+            <div class="section-bar">
+              <div>
+                <h4>统一接口网关</h4>
+                <p class="hint">填写一次接入地址与密钥，获取模型列表后即可在下方为各任务分别选用模型。</p>
+              </div>
+              <n-button
+                size="small"
+                secondary
+                type="primary"
+                :disabled="busy || !canFetchMain"
+                :loading="busyTarget === 'gateway-fetch'"
+                @click="fetchMainModels"
+              >
+                <template #icon><n-icon><RefreshOutline /></n-icon></template>
+                获取模型列表
+              </n-button>
             </div>
-          </details>
-        </div>
 
-        <div class="actions">
-          <n-alert v-if="feedback" :type="feedback.type" :show-icon="false" role="status">{{ feedback.text }}</n-alert>
-          <footer>
-            <n-button :loading="action === 'test'" :disabled="busy || !hasKey || !current.model.trim()" @click="test">
-              <template #icon><n-icon><PulseOutline /></n-icon></template>测试连接
+            <EndpointGrid
+              :key="'gateway-' + main.id"
+              :model-value="main"
+              :presets="saved.presets"
+              :busy="busy"
+              :task="false"
+              :models="sharedModels"
+              :can-fetch="canFetchMain"
+              :fetching="busyTarget === 'gateway-fetch'"
+              :hide-model="true"
+              @fetch="fetchMainModels"
+            />
+
+            <p v-if="sharedModels.length" class="fetched-note">
+              已获取 {{ sharedModels.length }} 个模型，可直接用于下方各任务模型选择。
+            </p>
+            <n-alert v-if="gatewayFeedback" class="gateway-alert" :type="gatewayFeedback.type" :show-icon="false" role="status">
+              {{ gatewayFeedback.text }}
+            </n-alert>
+          </section>
+
+          <section class="roles-section" aria-label="按任务分配模型">
+            <div class="section-bar">
+              <div>
+                <h4>按任务分配模型</h4>
+                <p class="hint">经济模型与知识图谱模型默认沿用主力接口，也可单独开启独立接口。</p>
+              </div>
+            </div>
+
+            <div class="role-cards">
+              <TaskRoleCard
+                :key="main.id"
+                :model-value="main"
+                title="主力模型"
+                description="写作、分析与规划"
+                :is-main-role="true"
+                :custom-endpoint="false"
+                :presets="saved.presets"
+                :models="sharedModels"
+                :model-placeholder="mainPreset?.default_model || '输入模型 ID 或从列表选择'"
+                :busy="busy"
+                :can-connect="canFetchMain"
+                :testing="busyTarget === 'test:' + main.id"
+                :fetching="false"
+                :feedback="roleFeedback[main.id]"
+                @test="testRole(main, false)"
+              />
+
+              <TaskRoleCard
+                v-for="role in taskRoles"
+                :key="role.profile.id"
+                :model-value="role.profile"
+                :title="role.profile.name"
+                :description="role.description"
+                :is-main-role="false"
+                :custom-endpoint="Boolean(customEndpoints[role.profile.id])"
+                :presets="saved.presets"
+                :models="customEndpoints[role.profile.id] ? (roleModels[role.profile.id] ?? []) : sharedModels"
+                model-placeholder="留空时该任务使用主力模型"
+                :busy="busy"
+                :can-connect="canConnectRole(role.profile)"
+                :testing="busyTarget === 'test:' + role.profile.id"
+                :fetching="busyTarget === 'fetch:' + role.profile.id"
+                :feedback="roleFeedback[role.profile.id]"
+                @update:custom-endpoint="toggleCustomEndpoint(role.profile.id, $event)"
+                @fetch="fetchRoleModels(role.profile)"
+                @test="testRole(role.profile, true)"
+              />
+            </div>
+          </section>
+
+          <div class="actions">
+            <n-alert v-if="feedback" :type="feedback.type" :show-icon="false" role="status">{{ feedback.text }}</n-alert>
+            <footer>
+              <span class="spacer" />
+              <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
+              <n-button type="primary" :loading="busyTarget === 'save'" :disabled="busy || !dirty" @click="save(false)">
+                保存全部配置
+              </n-button>
+            </footer>
+          </div>
+        </template>
+
+        <!-- 共用一个模型 / 备用档案编辑视图 -->
+        <template v-else>
+          <p class="hint">{{ hint }}</p>
+
+          <div class="profile-head">
+            <strong>{{ current.name || '未命名配置' }}</strong>
+            <n-button v-if="independent && !isMain && main" size="small" text type="primary" :disabled="busy" @click="select(main.id)">
+              返回任务配置
             </n-button>
-            <span class="spacer" />
-            <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
-            <n-button v-if="!isMain && !task" secondary :disabled="busy || !dirty" @click="save(false)">仅保存</n-button>
-            <n-button type="primary" :loading="action === 'save'"
-              :disabled="busy || (!dirty && (isMain || task))" @click="save(!isMain && !task)">
-              {{ !isMain && !task ? '保存并启用' : independent ? '保存全部配置' : '保存配置' }}
+            <n-button size="small" text :disabled="busy" @click="addProfile(true)">
+              <template #icon><n-icon><CopyOutline /></n-icon></template>复制
             </n-button>
-          </footer>
-        </div>
+            <n-popconfirm v-if="!task && !isMain" @positive-click="removeProfile">
+              <template #trigger><n-button size="small" text type="error" :disabled="busy">删除</n-button></template>
+              从草稿移除「{{ current.name }}」？保存后生效。
+            </n-popconfirm>
+          </div>
+
+          <EndpointGrid :key="current.id" :model-value="current" :presets="saved.presets"
+            :busy="busy" :task="task" :models="singleModels" :can-fetch="hasKey"
+            :fetching="busyTarget === 'fetch:' + current.id" @fetch="fetchSingleModels" />
+          <div class="advanced" :inert="busy">
+            <InferenceCollapse :key="current.id" v-model:temperature="current.temperature"
+              v-model:max-tokens="current.max_tokens" v-model:timeout-seconds="current.timeout_seconds" />
+            <details :key="'extras-' + current.id">
+              <summary>档案名称、备注与高级参数</summary>
+              <div class="extra-fields">
+                <label v-if="!task">档案名称<n-input v-model:value="current.name" /></label>
+                <label>备注<n-input v-model:value="current.notes" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }" /></label>
+                <label v-for="field in extraFields" :key="field">{{ field }} · JSON
+                  <n-input v-model:value="current.json[field]" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" />
+                </label>
+              </div>
+            </details>
+          </div>
+
+          <div class="actions">
+            <n-alert v-if="feedback" :type="feedback.type" :show-icon="false" role="status">{{ feedback.text }}</n-alert>
+            <footer>
+              <n-button :loading="busyTarget === 'test:' + current.id" :disabled="busy || !hasKey || !current.model.trim()" @click="testSingle">
+                <template #icon><n-icon><PulseOutline /></n-icon></template>测试连接
+              </n-button>
+              <span class="spacer" />
+              <n-button v-if="dirty" text :disabled="busy" @click="restore">撤销更改</n-button>
+              <n-button v-if="!isMain && !task" secondary :disabled="busy || !dirty" @click="save(false)">仅保存</n-button>
+              <n-button type="primary" :loading="busyTarget === 'save'"
+                :disabled="busy || (!dirty && (isMain || task))" @click="save(!isMain && !task)">
+                {{ !isMain && !task ? '保存并启用' : '保存配置' }}
+              </n-button>
+            </footer>
+          </div>
+        </template>
       </section>
 
       <aside>
@@ -126,11 +238,28 @@ import { llmControlApi, type LLMControlPanelData, type ModelItem } from '@/api/l
 import { formatApiError } from '@/utils/apiError'
 import EndpointGrid from '../settings/sections/EngineMatrixEndpointGrid.vue'
 import InferenceCollapse from '../settings/sections/EngineMatrixInferenceCollapse.vue'
+import TaskRoleCard, { type RoleFeedback } from './TaskRoleCard.vue'
 import {
-  apiLabel, createProfile, extraFields, matchPreset, taskNames, toDraft, toProfile,
-  type DraftConfig, type ProfileDraft,
+  apiLabel,
+  canConnectProfile,
+  createProfile,
+  customPreset,
+  extraFields,
+  hasCustomEndpoint,
+  hasOwnCredentials,
+  matchPreset,
+  normalizeSharedTaskProfile,
+  taskNames,
+  toDraft,
+  toProfile,
+  type DraftConfig,
+  type ProfileDraft,
 } from './llmProfiles'
-import { isLocalGateway } from './llmProfiles'
+
+const taskDescriptions: Record<string, string> = {
+  经济模型: '批量处理等轻量任务，留空沿用主力',
+  知识图谱模型: '知识图谱抽取，留空沿用主力',
+}
 
 const message = useMessage()
 const saved = ref<LLMControlPanelData>()
@@ -139,42 +268,61 @@ const initial = ref('')
 const selectedId = ref('')
 const loading = ref(false)
 const loadError = ref('')
-const action = ref<'fetch' | 'test' | 'save' | ''>('')
-const busy = computed(() => Boolean(action.value))
-const feedback = ref<{ type: 'success' | 'warning' | 'error', text: string }>()
-const models = ref<ModelItem[]>([])
+const busyTarget = ref('')
+const busy = computed(() => Boolean(busyTarget.value))
+const feedback = ref<RoleFeedback>()
+const gatewayFeedback = ref<RoleFeedback>()
+const roleFeedback = ref<Record<string, RoleFeedback | undefined>>({})
+const singleModels = ref<ModelItem[]>([])
+const sharedModels = ref<ModelItem[]>([])
+const roleModels = ref<Record<string, ModelItem[]>>({})
+const customEndpoints = ref<Record<string, boolean>>({})
+
 const independent = computed(() => draft.value?.endpoint_mode === 'independent')
 const dirty = computed(() => JSON.stringify(draft.value) !== initial.value)
 const main = computed(() => draft.value?.profiles.find(p => p.id === draft.value?.active_profile_id))
 const current = computed(() => draft.value?.profiles.find(p => p.id === selectedId.value))
-const isMain = computed(() => current.value?.id === main.value?.id)
+const isMain = computed(() => Boolean(current.value && main.value && current.value.id === main.value.id))
 const taskIds = ref<string[]>([])
 const task = computed(() => taskIds.value.includes(selectedId.value))
-const hasKey = computed(() => {
-  const profile = current.value
-  const primary = main.value
-  if (!profile || !primary) return false
-  if (profile.api_key.trim() || (profile.protocol === 'openai' && isLocalGateway(profile.base_url))) return true
-  return task.value && primary.protocol === profile.protocol && Boolean(primary.api_key.trim())
-    && (!profile.base_url.trim() || profile.base_url.trim() === primary.base_url.trim())
+const isPrimaryTaskView = computed(() => independent.value && isMain.value)
+
+const hasKey = computed(() => canConnectProfile(current.value, main.value, task.value))
+const canFetchMain = computed(() => canConnectProfile(main.value, main.value, false))
+const mainPreset = computed(() => (main.value && saved.value ? matchPreset(main.value, saved.value.presets) : undefined))
+
+const taskRoles = computed(() => {
+  const profiles = draft.value?.profiles ?? []
+  return taskNames
+    .map((name, index) => {
+      const id = taskIds.value[index]
+      const profile = profiles.find(p => p.id === id)
+      if (!profile) return null
+      return {
+        profile,
+        description: taskDescriptions[name] ?? '留空沿用主力',
+      }
+    })
+    .filter((item): item is { profile: ProfileDraft; description: string } => item !== null)
 })
+
 const alternatives = computed(() => draft.value?.profiles.filter(p => !taskIds.value.includes(p.id)) ?? [])
 const savedPreset = computed(() => {
   const data = saved.value
   const profile = data?.config.profiles.find(p => p.id === data.config.active_profile_id)
   return profile && data ? matchPreset(profile, data.presets)?.label || '自定义网关' : ''
 })
-const roles = computed(() => [
-  { name: '主力模型', id: main.value?.id ?? '' },
-  ...taskNames.map((name, i) => ({ name, id: taskIds.value[i] ?? '' })),
-])
 const hint = computed(() => {
-  if (task.value) return current.value?.name === '经济模型'
-    ? '用于批量处理等轻量任务。模型 ID 留空时使用主力模型。'
-    : '用于知识图谱抽取。模型 ID 留空时使用主力模型。'
   if (!isMain.value) return '正在编辑备用档案。保存并启用后，它将成为主力模型。'
-  return independent.value ? '主力模型负责写作、分析与规划。' : '写作、分析、规划和知识抽取都使用这个模型。'
+  return '写作、分析、规划和知识抽取都使用这个模型。'
 })
+
+function canConnectRole(role: ProfileDraft): boolean {
+  if (customEndpoints.value[role.id]) {
+    return canConnectProfile(role, main.value, true)
+  }
+  return canConnectProfile(main.value, main.value, false)
+}
 
 function syncRoles(config: DraftConfig) {
   const primary = config.profiles.find(p => p.id === config.active_profile_id)
@@ -189,13 +337,36 @@ function syncRoles(config: DraftConfig) {
   })
 }
 
-function restore() {
+function initCustomEndpoints(config: DraftConfig) {
+  const primary = config.profiles.find(p => p.id === config.active_profile_id)
+  const next: Record<string, boolean> = {}
+  for (const id of taskIds.value) {
+    if (!id) continue
+    const role = config.profiles.find(p => p.id === id)
+    next[id] = role ? hasCustomEndpoint(role, primary) : false
+  }
+  customEndpoints.value = next
+}
+
+function restore(preserveSharedModels = false) {
   const data = saved.value
   if (!data) return
-  const config = { ...data.config, profiles: data.config.profiles.map(toDraft) }
+  const prevMain = main.value
+  const prevShared = sharedModels.value
+  const config: DraftConfig = { ...data.config, profiles: data.config.profiles.map(toDraft) }
   syncRoles(config)
+  initCustomEndpoints(config)
   draft.value = config
   initial.value = JSON.stringify(config)
+  const nextMain = config.profiles.find(p => p.id === config.active_profile_id)
+  const sameMainGateway = preserveSharedModels && prevMain && nextMain
+    && prevMain.protocol === nextMain.protocol
+    && prevMain.base_url === nextMain.base_url
+    && prevMain.api_key === nextMain.api_key
+  sharedModels.value = sameMainGateway ? prevShared : []
+  roleModels.value = {}
+  roleFeedback.value = {}
+  gatewayFeedback.value = undefined
   select(config.active_profile_id || config.profiles[0]?.id || '')
 }
 
@@ -216,22 +387,47 @@ async function load() {
 
 function setMode(byTask: boolean) {
   if (!draft.value) return
+  const wasMain = isMain.value
+  const carryModels = wasMain ? (byTask ? singleModels.value : sharedModels.value) : []
   draft.value.endpoint_mode = byTask ? 'independent' : 'unified'
-  if (byTask) syncRoles(draft.value)
+  if (byTask) {
+    syncRoles(draft.value)
+    initCustomEndpoints(draft.value)
+  }
   select(main.value?.id ?? '')
+  if (byTask) sharedModels.value = carryModels
+  else singleModels.value = carryModels
 }
 
 function select(id: string) {
   selectedId.value = id
-  models.value = []
+  singleModels.value = []
   feedback.value = undefined
+}
+
+function toggleCustomEndpoint(roleId: string, enabled: boolean) {
+  customEndpoints.value[roleId] = enabled
+  roleModels.value[roleId] = []
+  roleFeedback.value[roleId] = undefined
+  if (!enabled && draft.value && main.value) {
+    const role = draft.value.profiles.find(p => p.id === roleId)
+    if (!role) return
+    const savedRole = saved.value?.config.profiles.find(p => p.id === roleId)
+    role.protocol = main.value.protocol
+    role.preset_key = customPreset
+    role.base_url = ''
+    role.api_key = ''
+    role.api_id = ''
+    role.use_legacy_chat_completions = false
+    role.clear_api_key = savedRole?.api_key ? true : undefined
+  }
 }
 
 function addProfile(copy: boolean) {
   if (!draft.value || !current.value) return
+  const source = isPrimaryTaskView.value && main.value ? main.value : current.value
   const next = createProfile('新配置')
   if (copy) {
-    const source = current.value
     Object.assign(next, source, { id: next.id, name: source.name + ' 副本', json: { ...source.json } })
   }
   const base = next.name
@@ -247,73 +443,204 @@ function removeProfile() {
   select(main.value?.id || '')
 }
 
-function payload(profile: ProfileDraft) {
-  const result = toProfile(profile)
-  if (task.value && main.value) return { ...result, main_profile: toProfile(main.value) }
-  return result
+function buildPayload(profile: ProfileDraft, isTaskRole: boolean) {
+  const converted = toProfile(profile)
+  if (!isTaskRole || !main.value) return converted
+  const primary = toProfile(main.value)
+  const effectiveRole = customEndpoints.value[profile.id]
+    ? converted
+    : normalizeSharedTaskProfile(converted, primary)
+  return { ...effectiveRole, main_profile: primary }
 }
 
-async function fetchModels() {
+async function fetchSingleModels() {
   if (!current.value || busy.value) return
-  action.value = 'fetch'
-  models.value = []
+  busyTarget.value = 'fetch:' + current.value.id
+  singleModels.value = []
   feedback.value = undefined
   try {
-    const result = await llmControlApi.fetchModels(payload(current.value))
-    models.value = result.items
-    if (!models.value.length) feedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
+    const result = await llmControlApi.fetchModels(buildPayload(current.value, task.value))
+    singleModels.value = result.items
+    if (!singleModels.value.length) feedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
   } catch (error) {
     feedback.value = { type: 'warning', text: formatApiError(error, '获取列表失败，可手动填写模型 ID。') }
   } finally {
-    action.value = ''
+    busyTarget.value = ''
   }
 }
 
-async function test() {
+async function fetchMainModels() {
+  if (!main.value || busy.value) return
+  busyTarget.value = 'gateway-fetch'
+  sharedModels.value = []
+  gatewayFeedback.value = undefined
+  try {
+    const result = await llmControlApi.fetchModels(toProfile(main.value))
+    sharedModels.value = result.items
+    if (!sharedModels.value.length) {
+      gatewayFeedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
+    }
+  } catch (error) {
+    gatewayFeedback.value = { type: 'warning', text: formatApiError(error, '获取列表失败，可手动填写模型 ID。') }
+  } finally {
+    busyTarget.value = ''
+  }
+}
+
+async function fetchRoleModels(role: ProfileDraft) {
+  if (busy.value) return
+  busyTarget.value = 'fetch:' + role.id
+  roleModels.value[role.id] = []
+  roleFeedback.value[role.id] = undefined
+  try {
+    const result = await llmControlApi.fetchModels(buildPayload(role, true))
+    roleModels.value[role.id] = result.items
+    if (!result.items.length) {
+      roleFeedback.value[role.id] = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
+    }
+  } catch (error) {
+    roleFeedback.value[role.id] = { type: 'warning', text: formatApiError(error, '获取列表失败，可手动填写模型 ID。') }
+  } finally {
+    busyTarget.value = ''
+  }
+}
+
+async function runConnectionTest(profile: ProfileDraft, isTaskRole: boolean): Promise<RoleFeedback> {
+  const result = await llmControlApi.testProfile(buildPayload(profile, isTaskRole))
+  const info = [apiLabel(result.api_id), result.latency_ms + ' ms'].filter(Boolean).join(' · ')
+  return result.ok
+    ? { type: 'success', text: '流式连接成功 · ' + info }
+    : { type: 'error', text: info + ' · ' + (result.error || '连接失败') }
+}
+
+async function testSingle() {
   if (!current.value || busy.value) return
-  action.value = 'test'
+  busyTarget.value = 'test:' + current.value.id
   feedback.value = undefined
   try {
-    const result = await llmControlApi.testProfile(payload(current.value))
-    const info = [apiLabel(result.api_id), result.latency_ms + ' ms'].filter(Boolean).join(' · ')
-    feedback.value = result.ok
-      ? { type: 'success', text: '流式连接成功 · ' + info }
-      : { type: 'error', text: info + ' · ' + (result.error || '连接失败') }
+    feedback.value = await runConnectionTest(current.value, task.value)
   } catch (error) {
     feedback.value = { type: 'error', text: formatApiError(error, '测试连接失败') }
   } finally {
-    action.value = ''
+    busyTarget.value = ''
+  }
+}
+
+async function testRole(role: ProfileDraft, isTaskRole: boolean) {
+  if (busy.value) return
+  busyTarget.value = 'test:' + role.id
+  roleFeedback.value[role.id] = undefined
+  try {
+    roleFeedback.value[role.id] = await runConnectionTest(role, isTaskRole)
+  } catch (error) {
+    roleFeedback.value[role.id] = { type: 'error', text: formatApiError(error, '测试连接失败') }
+  } finally {
+    busyTarget.value = ''
   }
 }
 
 async function save(activate: boolean) {
   const config = draft.value
   if (!config || !current.value || busy.value) return
-  action.value = 'save'
+  busyTarget.value = 'save'
   feedback.value = undefined
   try {
-    const profiles = config.profiles.map(toProfile)
+    let profiles = config.profiles.map(toProfile)
     if (profiles.some(p => !taskIds.value.includes(p.id) && taskNames.includes(p.name)
       && !saved.value?.config.profiles.some(existing => existing.id === p.id && existing.name === p.name))) {
       throw new Error('经济模型和知识图谱模型是任务专用名称，请修改档案名称')
     }
     const activeId = activate ? current.value.id : config.active_profile_id
     const active = profiles.find(p => p.id === activeId)
-    if (activate && (!active?.model || (!active.api_key && !(active.protocol === 'openai' && isLocalGateway(active.base_url))))) throw new Error('启用前请填写 API Key 和模型 ID')
+    if (activate && (!active?.model || !hasOwnCredentials(active))) {
+      throw new Error('启用前请填写 API Key 和模型 ID')
+    }
+    if (config.endpoint_mode === 'independent' && !activate && active) {
+      profiles = profiles.map(profile => {
+        if (taskIds.value.includes(profile.id) && !customEndpoints.value[profile.id]) {
+          return normalizeSharedTaskProfile(profile, active)
+        }
+        return profile
+      })
+    }
     const previous = selectedId.value
     saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
-    restore()
+    restore(true)
     if (draft.value?.profiles.some(p => p.id === previous)) select(previous)
     message.success(activate ? '已保存并切换主力模型' : '配置已保存')
   } catch (error) {
     feedback.value = { type: 'error', text: formatApiError(error, '保存失败，草稿已保留') }
   } finally {
-    action.value = ''
+    busyTarget.value = ''
   }
 }
 
-watch(current, () => { feedback.value = undefined }, { deep: true })
-watch(() => [current.value?.protocol, current.value?.base_url, current.value?.api_key], () => { models.value = [] })
+watch(draft, () => { feedback.value = undefined }, { deep: true })
+watch(
+  () => [current.value?.protocol, current.value?.base_url, current.value?.api_key],
+  (next, prev) => {
+    if (prev && next[0] === prev[0] && next[1] === prev[1] && next[2] === prev[2]) return
+    singleModels.value = []
+  },
+)
+
+watch(
+  () => main.value?.protocol,
+  (protocol) => {
+    if (!protocol || !draft.value) return
+    for (const id of taskIds.value) {
+      if (!id || customEndpoints.value[id]) continue
+      const role = draft.value.profiles.find(p => p.id === id)
+      if (role && role.protocol !== protocol) {
+        role.protocol = protocol
+        role.preset_key = customPreset
+        role.api_id = ''
+        role.use_legacy_chat_completions = false
+      }
+    }
+  },
+)
+
+watch(
+  () => [main.value?.protocol, main.value?.base_url, main.value?.api_key],
+  (next, prev) => {
+    if (prev && next[0] === prev[0] && next[1] === prev[1] && next[2] === prev[2]) return
+    sharedModels.value = []
+    gatewayFeedback.value = undefined
+    if (main.value) roleFeedback.value[main.value.id] = undefined
+    for (const id of taskIds.value) {
+      if (id && !customEndpoints.value[id]) roleFeedback.value[id] = undefined
+    }
+  },
+)
+
+watch(
+  () => taskRoles.value.map(r => `${r.profile.id}|${r.profile.protocol}|${r.profile.base_url}|${r.profile.api_key}`),
+  (next, prev) => {
+    if (!prev) return
+    next.forEach((sig, i) => {
+      if (sig !== prev[i]) {
+        const id = taskRoles.value[i]?.profile.id
+        if (id) {
+          roleModels.value[id] = []
+          roleFeedback.value[id] = undefined
+        }
+      }
+    })
+  },
+)
+
+watch(
+  () => [main.value?.model, ...taskRoles.value.map(r => r.profile.model)],
+  (next, prev) => {
+    if (!prev) return
+    if (next[0] !== prev[0] && main.value) roleFeedback.value[main.value.id] = undefined
+    taskRoles.value.forEach((r, i) => {
+      if (next[i + 1] !== prev[i + 1]) roleFeedback.value[r.profile.id] = undefined
+    })
+  },
+)
+
 onMounted(load)
 </script>
 
@@ -333,7 +660,7 @@ onMounted(load)
   border-radius: 14px;
   padding: 16px;
 }
-header, footer, h3, .profile-head, .switcher, .role-tabs, .meta, .local-note {
+header, footer, h3, .profile-head, .switcher, .meta, .local-note {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -341,6 +668,7 @@ header, footer, h3, .profile-head, .switcher, .role-tabs, .meta, .local-note {
 header, footer, .meta { justify-content: space-between; flex-wrap: wrap }
 h3 { margin: 0; font-size: var(--font-size-section); font-weight: var(--font-weight-strong) }
 h3 .n-icon { color: var(--color-brand); font-size: var(--font-size-heading) }
+h4 { margin: 0; font-size: var(--font-size-body); font-weight: var(--font-weight-strong); color: var(--app-text-primary) }
 button { font: inherit; cursor: pointer; color: inherit; background: none; border: none }
 button:disabled { cursor: default }
 .switcher {
@@ -350,7 +678,7 @@ button:disabled { cursor: default }
   border: 1px solid var(--app-border);
   gap: 2px;
 }
-.switcher button, .role-tabs button {
+.switcher button {
   font-size: var(--font-size-label);
   color: var(--app-text-muted);
   border-radius: 6px;
@@ -362,11 +690,31 @@ button:disabled { cursor: default }
   color: var(--color-brand);
   font-weight: var(--font-weight-strong);
 }
-.role-tabs { margin-top: 14px; gap: 4px; flex-wrap: wrap }
-.role-tabs button[aria-pressed="true"] { background: var(--color-brand-light); color: var(--color-brand); font-weight: var(--font-weight-strong) }
 .hint, aside p, .meta, .local-note { margin: 8px 0 0; font-size: var(--font-size-caption); color: var(--app-text-muted); overflow-wrap: anywhere }
 .profile-head { margin: 10px 0; padding-top: 10px; border-top: 1px solid var(--app-border); gap: 12px }
 .profile-head strong { margin-right: auto; overflow-wrap: anywhere }
+.gateway-section, .roles-section { display: grid; gap: 12px }
+.gateway-section { padding-bottom: 14px; border-bottom: 1px solid var(--app-border) }
+.roles-section { margin-top: 14px; margin-bottom: 12px }
+.section-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.section-bar .hint { margin-top: 2px }
+.fetched-note {
+  margin: 0;
+  font-size: var(--font-size-caption);
+  color: var(--color-brand);
+}
+.gateway-alert {
+  max-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.role-cards { display: grid; gap: 10px }
 .advanced { margin: 12px 0; display: grid; gap: 8px }
 .advanced details { background: var(--app-surface-subtle); border-radius: 8px; border: 1px solid var(--app-border) }
 .advanced summary { cursor: pointer; padding: 9px 12px; font-size: var(--font-size-label); color: var(--app-text-secondary) }
