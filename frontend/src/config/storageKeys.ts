@@ -10,4 +10,5 @@ export const storageKeys = {
   statsSidebarCollapsed: 'plotpilot_sidebar_collapsed',
   workbenchRightPanelCollapsed: 'plotpilot.rightPanel.collapsed',
   globalLlmFabState: 'plotpilot.global-llm-fab.state.v4',
+  llmModelCatalog: 'plotpilot.llm.model-catalog.v1',
 } as const

@@ -56,7 +56,7 @@
             />
 
             <p v-if="sharedModels.length" class="fetched-note">
-              已获取 {{ sharedModels.length }} 个模型，可直接用于下方各任务模型选择。
+              已加载 {{ sharedModels.length }} 个可选模型，可在下方下拉框随时切换；点击「获取模型列表」可刷新上游最新列表。
             </p>
             <n-alert v-if="gatewayFeedback" class="gateway-alert" :type="gatewayFeedback.type" :show-icon="false" role="status">
               {{ gatewayFeedback.text }}
@@ -73,6 +73,7 @@
 
             <div class="role-cards">
               <TaskRoleCard
+                ref="mainRoleCardRef"
                 :key="main.id"
                 :model-value="main"
                 title="主力模型"
@@ -81,17 +82,18 @@
                 :custom-endpoint="false"
                 :presets="saved.presets"
                 :models="sharedModels"
-                :model-placeholder="mainPreset?.default_model || '输入模型 ID 或从列表选择'"
+                :model-placeholder="mainPreset?.default_model || '选择或输入模型 ID'"
                 :busy="busy"
                 :can-connect="canFetchMain"
                 :testing="busyTarget === 'test:' + main.id"
-                :fetching="false"
+                :fetching="busyTarget === 'gateway-fetch'"
                 :feedback="roleFeedback[main.id]"
                 @test="testRole(main, false)"
               />
 
               <TaskRoleCard
                 v-for="role in taskRoles"
+                :ref="el => setTaskCardRef(role.profile.id, el)"
                 :key="role.profile.id"
                 :model-value="role.profile"
                 :title="role.profile.name"
@@ -99,12 +101,12 @@
                 :is-main-role="false"
                 :custom-endpoint="Boolean(customEndpoints[role.profile.id])"
                 :presets="saved.presets"
-                :models="customEndpoints[role.profile.id] ? (roleModels[role.profile.id] ?? []) : sharedModels"
+                :models="modelsFor(role.profile.id)"
                 model-placeholder="留空时该任务使用主力模型"
                 :busy="busy"
                 :can-connect="canConnectRole(role.profile)"
                 :testing="busyTarget === 'test:' + role.profile.id"
-                :fetching="busyTarget === 'fetch:' + role.profile.id"
+                :fetching="customEndpoints[role.profile.id] ? busyTarget === 'fetch:' + role.profile.id : busyTarget === 'gateway-fetch'"
                 :feedback="roleFeedback[role.profile.id]"
                 @update:custom-endpoint="toggleCustomEndpoint(role.profile.id, $event)"
                 @fetch="fetchRoleModels(role.profile)"
@@ -143,7 +145,7 @@
             </n-popconfirm>
           </div>
 
-          <EndpointGrid :key="current.id" :model-value="current" :presets="saved.presets"
+          <EndpointGrid ref="singleEndpointGridRef" :key="current.id" :model-value="current" :presets="saved.presets"
             :busy="busy" :task="task" :models="singleModels" :can-fetch="hasKey"
             :fetching="busyTarget === 'fetch:' + current.id" @fetch="fetchSingleModels" />
           <div class="advanced" :inert="busy">
@@ -245,13 +247,17 @@ import {
   createProfile,
   prepareProfiles,
   extraFields,
+  catalogIdentity,
+  gatewayCacheKey,
   hasCustomEndpoint,
   hasOwnCredentials,
   matchPreset,
   normalizeSharedTaskProfile,
+  readCachedModels,
   taskNames,
   toDraft,
   toProfile,
+  writeCachedModels,
   type DraftConfig,
   type ProfileDraft,
 } from './llmProfiles'
@@ -273,10 +279,14 @@ const busy = computed(() => Boolean(busyTarget.value))
 const feedback = ref<RoleFeedback>()
 const gatewayFeedback = ref<RoleFeedback>()
 const roleFeedback = ref<Record<string, RoleFeedback | undefined>>({})
-const singleModels = ref<ModelItem[]>([])
-const sharedModels = ref<ModelItem[]>([])
-const roleModels = ref<Record<string, ModelItem[]>>({})
 const customEndpoints = ref<Record<string, boolean>>({})
+const mainRoleCardRef = ref<InstanceType<typeof TaskRoleCard> | null>(null)
+const singleEndpointGridRef = ref<InstanceType<typeof EndpointGrid> | null>(null)
+const taskCardRefs: Record<string, InstanceType<typeof TaskRoleCard> | null> = {}
+
+function setTaskCardRef(id: string, el: unknown) {
+  taskCardRefs[id] = el as InstanceType<typeof TaskRoleCard> | null
+}
 
 const independent = computed(() => draft.value?.endpoint_mode === 'independent')
 const snapshot = () => JSON.stringify([draft.value, customEndpoints.value])
@@ -351,23 +361,14 @@ function initCustomEndpoints(config: DraftConfig, preserve = false) {
   customEndpoints.value = next
 }
 
-function restore(preserveSharedModels = false) {
+function restore() {
   const data = saved.value
   if (!data) return
-  const prevMain = main.value
-  const prevShared = sharedModels.value
   const config: DraftConfig = { ...data.config, profiles: data.config.profiles.map(toDraft) }
   syncRoles(config)
   initCustomEndpoints(config)
   draft.value = config
   initial.value = snapshot()
-  const nextMain = config.profiles.find(p => p.id === config.active_profile_id)
-  const sameMainGateway = preserveSharedModels && prevMain && nextMain
-    && prevMain.protocol === nextMain.protocol
-    && prevMain.base_url === nextMain.base_url
-    && prevMain.api_key === nextMain.api_key
-  sharedModels.value = sameMainGateway ? prevShared : []
-  roleModels.value = {}
   roleFeedback.value = {}
   gatewayFeedback.value = undefined
   select(config.active_profile_id || config.profiles[0]?.id || '')
@@ -390,21 +391,16 @@ async function load() {
 
 function setMode(byTask: boolean) {
   if (!draft.value) return
-  const wasMain = isMain.value
-  const carryModels = wasMain ? (byTask ? singleModels.value : sharedModels.value) : []
   draft.value.endpoint_mode = byTask ? 'independent' : 'unified'
   if (byTask) {
     syncRoles(draft.value)
     initCustomEndpoints(draft.value, true)
   }
   select(main.value?.id ?? '')
-  if (byTask) sharedModels.value = carryModels
-  else singleModels.value = carryModels
 }
 
 function select(id: string) {
   selectedId.value = id
-  singleModels.value = []
   feedback.value = undefined
 }
 
@@ -414,7 +410,6 @@ function toggleCustomEndpoint(roleId: string, enabled: boolean) {
     role.protocol = main.value.protocol
   }
   customEndpoints.value[roleId] = enabled
-  roleModels.value[roleId] = []
   roleFeedback.value[roleId] = undefined
   // Keep the independent draft intact until save so the switch is reversible.
 }
@@ -449,31 +444,92 @@ function buildPayload(profile: ProfileDraft, isTaskRole: boolean) {
   return { ...effectiveRole, main_profile: primary }
 }
 
+// One catalog per effective connection, shared across both views and inherited roles.
+const catalogs = ref(new Map<string, ModelItem[]>())
+const sources = computed(() => {
+  const result = new Map<string, string>()
+  const presets = saved.value?.presets ?? []
+  for (const profile of draft.value?.profiles ?? []) {
+    const role = taskIds.value.includes(profile.id)
+    const parent = role ? main.value : undefined
+    const target = parent && !customEndpoints.value[profile.id] ? parent : profile
+    result.set(profile.id, catalogIdentity(target, presets, parent))
+  }
+  return result
+})
+
+watch(sources, (next, prev) => {
+  const active = new Set(next.values())
+  for (const source of catalogs.value.keys()) {
+    if (!active.has(source)) catalogs.value.delete(source)
+  }
+  for (const [id, source] of next) {
+    if (source === prev?.get(id)) continue
+    roleFeedback.value[id] = undefined
+    if (id === main.value?.id) gatewayFeedback.value = undefined
+  }
+  for (const source of active) {
+    if (catalogs.value.has(source)) continue
+    void gatewayCacheKey(source).then(key => {
+      if ([...sources.value.values()].includes(source) && !catalogs.value.has(source)) {
+        catalogs.value.set(source, readCachedModels(key))
+      }
+    })
+  }
+}, { immediate: true })
+
+function modelsFor(id?: string) {
+  return catalogs.value.get(sources.value.get(id ?? '') ?? '') ?? []
+}
+const singleModels = computed(() => modelsFor(current.value?.id))
+const sharedModels = computed(() => modelsFor(main.value?.id))
+
+async function refreshModels(profile: ProfileDraft, role: boolean) {
+  const source = sources.value.get(profile.id)
+  if (!source) return
+  const payload = buildPayload(profile, role)
+  const [result, key] = await Promise.all([llmControlApi.fetchModels(payload), gatewayCacheKey(source)])
+  if (sources.value.get(profile.id) !== source) return
+  catalogs.value.set(source, result.items)
+  writeCachedModels(key, result.items)
+  return result.items.length
+}
+
 async function fetchSingleModels() {
   if (!current.value || busy.value) return
-  busyTarget.value = 'fetch:' + current.value.id
-  singleModels.value = []
+  const target = current.value
+  const isTaskRole = task.value
+  busyTarget.value = 'fetch:' + target.id
   feedback.value = undefined
+  let fetched = false
   try {
-    const result = await llmControlApi.fetchModels(buildPayload(current.value, task.value))
-    singleModels.value = result.items
-    if (!singleModels.value.length) feedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
+    const count = await refreshModels(target, isTaskRole)
+    if (count === undefined) return
+    if (count) {
+      fetched = true
+    } else {
+      feedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
+    }
   } catch (error) {
     feedback.value = { type: 'warning', text: formatApiError(error, '获取列表失败，可手动填写模型 ID。') }
   } finally {
     busyTarget.value = ''
   }
+  if (fetched) await singleEndpointGridRef.value?.openModelList()
 }
 
 async function fetchMainModels() {
   if (!main.value || busy.value) return
+  const target = main.value
   busyTarget.value = 'gateway-fetch'
-  sharedModels.value = []
   gatewayFeedback.value = undefined
+  let fetched = false
   try {
-    const result = await llmControlApi.fetchModels(toProfile(main.value))
-    sharedModels.value = result.items
-    if (!sharedModels.value.length) {
+    const count = await refreshModels(target, false)
+    if (count === undefined) return
+    if (count) {
+      fetched = true
+    } else {
       gatewayFeedback.value = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
     }
   } catch (error) {
@@ -481,17 +537,20 @@ async function fetchMainModels() {
   } finally {
     busyTarget.value = ''
   }
+  if (fetched) await mainRoleCardRef.value?.openModelList()
 }
 
 async function fetchRoleModels(role: ProfileDraft) {
   if (busy.value) return
   busyTarget.value = 'fetch:' + role.id
-  roleModels.value[role.id] = []
   roleFeedback.value[role.id] = undefined
+  let fetched = false
   try {
-    const result = await llmControlApi.fetchModels(buildPayload(role, true))
-    roleModels.value[role.id] = result.items
-    if (!result.items.length) {
+    const count = await refreshModels(role, true)
+    if (count === undefined) return
+    if (count) {
+      fetched = true
+    } else {
       roleFeedback.value[role.id] = { type: 'warning', text: '列表为空，可手动填写模型 ID 后测试连接。' }
     }
   } catch (error) {
@@ -499,6 +558,7 @@ async function fetchRoleModels(role: ProfileDraft) {
   } finally {
     busyTarget.value = ''
   }
+  if (fetched) await taskCardRefs[role.id]?.openModelList()
 }
 
 async function runConnectionTest(profile: ProfileDraft, isTaskRole: boolean): Promise<RoleFeedback> {
@@ -553,7 +613,7 @@ async function save(activate: boolean) {
     }
     const previous = selectedId.value
     saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
-    restore(true)
+    restore()
     if (draft.value?.profiles.some(p => p.id === previous)) select(previous)
     message.success(activate ? '已保存并切换主力模型' : '配置已保存')
   } catch (error) {
@@ -564,43 +624,6 @@ async function save(activate: boolean) {
 }
 
 watch(draft, () => { feedback.value = undefined }, { deep: true })
-watch(
-  () => [current.value?.protocol, current.value?.base_url, current.value?.api_key],
-  (next, prev) => {
-    if (prev && next[0] === prev[0] && next[1] === prev[1] && next[2] === prev[2]) return
-    singleModels.value = []
-  },
-)
-
-watch(
-  () => [main.value?.protocol, main.value?.base_url, main.value?.api_key],
-  (next, prev) => {
-    if (prev && next[0] === prev[0] && next[1] === prev[1] && next[2] === prev[2]) return
-    sharedModels.value = []
-    gatewayFeedback.value = undefined
-    if (main.value) roleFeedback.value[main.value.id] = undefined
-    for (const id of taskIds.value) {
-      if (id && !customEndpoints.value[id]) roleFeedback.value[id] = undefined
-    }
-  },
-)
-
-watch(
-  () => taskRoles.value.map(r => `${r.profile.id}|${r.profile.protocol}|${r.profile.base_url}|${r.profile.api_key}`),
-  (next, prev) => {
-    if (!prev) return
-    next.forEach((sig, i) => {
-      if (sig !== prev[i]) {
-        const id = taskRoles.value[i]?.profile.id
-        if (id) {
-          roleModels.value[id] = []
-          roleFeedback.value[id] = undefined
-        }
-      }
-    })
-  },
-)
-
 watch(
   () => [main.value?.model, ...taskRoles.value.map(r => r.profile.model)],
   (next, prev) => {

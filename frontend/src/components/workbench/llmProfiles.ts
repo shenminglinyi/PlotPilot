@@ -1,4 +1,5 @@
-import type { LLMControlConfig, LLMProfile, LLMPreset, LLMProtocol } from '@/api/llmControl'
+import type { LLMControlConfig, LLMProfile, LLMPreset, LLMProtocol, ModelItem } from '@/api/llmControl'
+import { storageKeys } from '@/config/storageKeys'
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/constants/llm'
 
 export const taskNames = ['经济模型', '知识图谱模型']
@@ -144,4 +145,140 @@ export function normalizeSharedTaskProfile(
     api_id: '',
     use_legacy_chat_completions: false,
   }
+}
+
+const MAX_CACHED_GATEWAYS = 20
+
+interface CachedGatewayModels {
+  ids: string[]
+  updatedAt: number
+}
+
+function defaultStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
+  try {
+    return globalThis.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+const defaults: Record<LLMProtocol, string> = {
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+}
+
+type Gateway = Pick<LLMProfile, 'protocol' | 'base_url' | 'preset_key' | 'api_key'>
+
+// Match infrastructure/ai/url_utils.py before resolving a task's inherited endpoint.
+function gatewayRoot(profile: Gateway, presets: LLMPreset[]) {
+  const protocol = profile.protocol
+  let url = normalizeGatewayUrl(profile.base_url)
+  if (!url) {
+    const preset = presets.find(p => p.protocol === protocol && p.key === profile.preset_key)
+    url = normalizeGatewayUrl(preset?.default_base_url || '')
+  }
+  if (!url) return ''
+  if (protocol === 'anthropic') return url.replace(/\/(v1\/messages|v1\/models|v1|messages)$/i, '').replace(/\/+$/, '')
+  if (protocol === 'gemini') return url.replace(/\/models$/i, '').replace(/\/+$/, '')
+  if (!url.includes('://')) url = 'https://' + url
+  url = url.replace(/\/(chat\/completions|responses|completions|models|embeddings)$/i, '').replace(/\/+$/, '')
+  return /^https?:\/\/api\.(openai|deepseek)\.com$/i.test(url) ? url + '/v1' : url
+}
+
+// In-memory identity only. Never write this string to storage or logs.
+export function catalogIdentity(profile: Gateway, presets: LLMPreset[], main?: Gateway): string {
+  const own = gatewayRoot(profile, presets)
+  const parent = main?.protocol === profile.protocol ? gatewayRoot(main, presets) : ''
+  const inherit = main?.protocol === profile.protocol && (!own || own === parent)
+  const endpoint = own || parent || defaults[profile.protocol]
+  const token = profile.api_key.trim() || (inherit ? main.api_key.trim() : '')
+  return JSON.stringify([profile.protocol, endpoint, token])
+}
+
+export async function gatewayCacheKey(identity: string): Promise<string> {
+  try {
+    const hash = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity))
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    // Non-secure browser contexts can still use the in-memory list.
+    return ''
+  }
+}
+
+function readCatalogMap(storage = defaultStorage()): Record<string, CachedGatewayModels> {
+  if (!storage) return {}
+  try {
+    const raw = storage.getItem(storageKeys.llmModelCatalog)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, CachedGatewayModels>
+  } catch {
+    return {}
+  }
+}
+
+export function readCachedModels(
+  key: string,
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+): ModelItem[] {
+  if (!key) return []
+  const entry = readCatalogMap(storage)[key]
+  if (!entry || !Array.isArray(entry.ids)) return []
+  const seen = new Set<string>()
+  const items: ModelItem[] = []
+  for (const rawId of entry.ids) {
+    if (typeof rawId !== 'string') continue
+    const id = rawId.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    items.push({ id, name: id, owned_by: '' })
+  }
+  return items
+}
+
+export function writeCachedModels(
+  key: string,
+  items: ModelItem[],
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+): void {
+  if (!key || !storage) return
+  const seen = new Set<string>()
+  const ids: string[] = []
+  for (const item of items) {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  const catalog = readCatalogMap(storage)
+  catalog[key] = { ids, updatedAt: Date.now() }
+  const entries = Object.entries(catalog)
+    .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+    .slice(0, MAX_CACHED_GATEWAYS)
+  try {
+    storage.setItem(storageKeys.llmModelCatalog, JSON.stringify(Object.fromEntries(entries)))
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export function buildModelSelectOptions(
+  models: ModelItem[],
+  currentModel: string,
+): Array<{ label: string; value: string }> {
+  const seen = new Set<string>()
+  const options: Array<{ label: string; value: string }> = []
+  const current = currentModel.trim()
+  for (const item of models) {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    options.push({ label: id, value: id })
+  }
+  if (current && !seen.has(current)) {
+    options.unshift({ label: current, value: current })
+  }
+  return options
 }
