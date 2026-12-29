@@ -13,6 +13,7 @@ const {
   prepareProfiles,
   canConnectProfile,
   toDraft,
+  catalogIdentity,
   gatewayCacheKey,
   readCachedModels,
   writeCachedModels,
@@ -60,7 +61,7 @@ test('keyless local access cannot be inherited by a different remote endpoint', 
   assert.equal(canConnectProfile({ ...task, protocol: 'anthropic' }, local, true), false)
 })
 
-test('model catalog cache persists per gateway and updates on refresh', () => {
+test('model catalog cache persists per gateway and updates on refresh', async () => {
   const store = new Map()
   const storage = {
     getItem: key => store.get(key) ?? null,
@@ -70,8 +71,8 @@ test('model catalog cache persists per gateway and updates on refresh', () => {
     { key: 'magpie', label: 'Magpie', protocol: 'openai', default_base_url: 'http://127.0.0.1:3425/v1', default_model: '', description: '', tags: ['local'] },
   ]
   const magpie = { ...createProfile('magpie'), preset_key: 'magpie', base_url: 'http://127.0.0.1:3425/v1/' }
-  const key = gatewayCacheKey(magpie, presets)
-  assert.equal(key, 'openai|http://127.0.0.1:3425/v1')
+  const key = await gatewayCacheKey(catalogIdentity(magpie, presets))
+  assert.match(key, /^[a-f0-9]{64}$/)
   assert.deepEqual(readCachedModels(key, storage), [])
 
   writeCachedModels(key, [
@@ -82,10 +83,12 @@ test('model catalog cache persists per gateway and updates on refresh', () => {
   assert.deepEqual(readCachedModels(key, storage).map(m => m.id), ['model-a', 'model-b'])
 
   // Refreshing overwrites with latest upstream models without affecting other gateways.
-  const otherKey = gatewayCacheKey({ ...createProfile('other'), base_url: 'https://openrouter.ai/api/v1' }, presets)
+  const otherKey = await gatewayCacheKey(catalogIdentity({ ...createProfile('other'), base_url: 'https://openrouter.ai/api/v1' }, presets))
   writeCachedModels(otherKey, [{ id: 'or/model-x', name: 'or/model-x', owned_by: '' }], storage)
   writeCachedModels(key, [{ id: 'model-c', name: 'model-c', owned_by: '' }], storage)
   assert.deepEqual(readCachedModels(key, storage).map(m => m.id), ['model-c'])
+  writeCachedModels(key, [], storage)
+  assert.deepEqual(readCachedModels(key, storage), [])
   assert.deepEqual(readCachedModels(otherKey, storage).map(m => m.id), ['or/model-x'])
 })
 
@@ -103,4 +106,29 @@ test('model select options keep all fetched models visible when a model is alrea
     buildModelSelectOptions(models, 'custom-retired-model').map(o => o.value),
     ['custom-retired-model', 'model-a', 'model-b', 'model-c'],
   )
+})
+
+test('catalog resolves protocol defaults and normalizes the same suffixes as the backend', () => {
+  for (const [protocol, root, suffix] of [
+    ['openai', 'https://api.openai.com/v1', '/responses'],
+    ['anthropic', 'https://api.anthropic.com', '/v1'],
+    ['anthropic', 'https://api.anthropic.com', '/v1/messages'],
+    ['gemini', 'https://generativelanguage.googleapis.com/v1beta', '/models'],
+  ]) {
+    const identity = base_url => catalogIdentity({ ...createProfile('test'), protocol, base_url }, [])
+    assert.equal(identity(''), identity(root))
+    assert.equal(identity(root + suffix + '/'), identity(root))
+  }
+})
+
+test('catalog follows inherited gateway and isolates accounts without storing raw keys', async () => {
+  const main = { ...createProfile('a'), base_url: 'https://one.test/v1', api_key: 'example-a' }
+  const role = { ...createProfile('b'), api_key: 'example-b' }
+  const key = async (profile, parent) => gatewayCacheKey(catalogIdentity(profile, [], parent))
+  const first = await key(role, main)
+  assert.ok(first && !first.includes(role.api_key))
+  assert.equal(first, await key({ ...role, base_url: main.base_url }))
+  assert.notEqual(first, await key(role, { ...main, base_url: 'https://two.test/v1' }))
+  assert.notEqual(first, await key(main))
+  assert.equal(await key({ ...role, api_key: '' }, main), await key(main))
 })

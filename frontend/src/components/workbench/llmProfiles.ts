@@ -162,17 +162,48 @@ function defaultStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
   }
 }
 
-export function gatewayCacheKey(
-  profile: Pick<LLMProfile, 'protocol' | 'base_url' | 'preset_key'> | undefined,
-  presets: LLMPreset[],
-): string {
-  if (!profile) return ''
-  const raw = normalizeGatewayUrl(profile.base_url)
-    .replace(/\/(chat\/completions|responses|v1\/messages|models)$/i, '')
-  const matched = presets.find(p => p.protocol === profile.protocol && p.default_base_url &&
-    (raw ? p.default_base_url === raw : p.key === profile.preset_key))
-  const endpoint = raw || matched?.default_base_url || ''
-  return endpoint ? `${profile.protocol}|${endpoint}` : ''
+const defaults: Record<LLMProtocol, string> = {
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+}
+
+type Gateway = Pick<LLMProfile, 'protocol' | 'base_url' | 'preset_key' | 'api_key'>
+
+// Match infrastructure/ai/url_utils.py before resolving a task's inherited endpoint.
+function gatewayRoot(profile: Gateway, presets: LLMPreset[]) {
+  const protocol = profile.protocol
+  let url = normalizeGatewayUrl(profile.base_url)
+  if (!url) {
+    const preset = presets.find(p => p.protocol === protocol && p.key === profile.preset_key)
+    url = normalizeGatewayUrl(preset?.default_base_url || '')
+  }
+  if (!url) return ''
+  if (protocol === 'anthropic') return url.replace(/\/(v1\/messages|v1\/models|v1|messages)$/i, '').replace(/\/+$/, '')
+  if (protocol === 'gemini') return url.replace(/\/models$/i, '').replace(/\/+$/, '')
+  if (!url.includes('://')) url = 'https://' + url
+  url = url.replace(/\/(chat\/completions|responses|completions|models|embeddings)$/i, '').replace(/\/+$/, '')
+  return /^https?:\/\/api\.(openai|deepseek)\.com$/i.test(url) ? url + '/v1' : url
+}
+
+// In-memory identity only. Never write this string to storage or logs.
+export function catalogIdentity(profile: Gateway, presets: LLMPreset[], main?: Gateway): string {
+  const own = gatewayRoot(profile, presets)
+  const parent = main?.protocol === profile.protocol ? gatewayRoot(main, presets) : ''
+  const inherit = main?.protocol === profile.protocol && (!own || own === parent)
+  const endpoint = own || parent || defaults[profile.protocol]
+  const token = profile.api_key.trim() || (inherit ? main.api_key.trim() : '')
+  return JSON.stringify([profile.protocol, endpoint, token])
+}
+
+export async function gatewayCacheKey(identity: string): Promise<string> {
+  try {
+    const hash = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity))
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+  } catch {
+    // Non-secure browser contexts can still use the in-memory list.
+    return ''
+  }
 }
 
 function readCatalogMap(storage = defaultStorage()): Record<string, CachedGatewayModels> {

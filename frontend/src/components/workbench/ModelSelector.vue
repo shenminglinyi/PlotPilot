@@ -51,7 +51,7 @@ async function open() {
   await nextTick()
   if (props.disabled) return
   const root = (selectRef.value as unknown as { $el?: HTMLElement } | null)?.$el
-  root?.scrollIntoView({ block: 'center', behavior: 'instant' })
+  root?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
   selectRef.value?.focus()
   menuOpen.value = true
 }
