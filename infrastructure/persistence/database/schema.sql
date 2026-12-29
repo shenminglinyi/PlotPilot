@@ -916,3 +916,17 @@ CREATE INDEX IF NOT EXISTS idx_dag_versions_novel_version ON dag_versions(novel_
 -- 索引：按更新时间排序（用于清理旧版本）
 CREATE INDEX IF NOT EXISTS idx_dag_versions_updated_at ON dag_versions(novel_id, updated_at DESC);
 
+
+-- 入戏存档与原书、章节版本及角色记忆完全独立。更新仅在预期版本上生效。
+CREATE TABLE IF NOT EXISTS play_runs (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    role TEXT NOT NULL,
+    turn INTEGER NOT NULL,
+    ending TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    write_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_play_recent ON play_runs(updated_at DESC);

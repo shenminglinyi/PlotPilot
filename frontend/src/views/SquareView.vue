@@ -12,6 +12,7 @@
         <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : 'plotpilot.xyz · 社区资源' }}</span>
       </div>
 
+      <router-link class="pp-button" to="/play"><DramaMask />入戏</router-link>
       <router-link class="pp-button" to="/tools"><Prompt />我的工具</router-link>
       <div v-if="activeTab !== 'trial'" class="square-session">
         <template v-if="session?.logged_in">
@@ -396,7 +397,7 @@
 <script setup lang="ts">
 import WorkshopTrial from '@/components/square/WorkshopTrial.vue'
 import WorkshopAsset from '@/components/square/WorkshopAsset.vue'
-import { Back as PpBack, Prompt, Search as PpSearch } from '@/components/icons'
+import { Back as PpBack, DramaMask, Prompt, Search as PpSearch } from '@/components/icons'
 import { computed, onScopeDispose, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDrawer, NDrawerContent, NModal } from 'naive-ui'

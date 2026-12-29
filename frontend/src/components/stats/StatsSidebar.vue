@@ -12,6 +12,7 @@
       <button class="pp-nav" aria-current="page" title="我的作品" aria-label="我的作品" @click="$emit('home')">
         <Library /><span>我的作品</span><small>{{ count }}</small>
       </button>
+      <router-link class="pp-nav" to="/play" title="入戏" aria-label="入戏"><DramaMask /><span>入戏</span></router-link>
       <GlobalLLMEntryButton />
       <p>创作资源</p>
       <PromptPlazaEntryButton />
@@ -36,7 +37,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Library, Settings, BookOpen, Plot, ExternalLink, CollapseLeft, ExpandLeft } from '@/components/icons'
+import { DramaMask, Library, Settings, BookOpen, Plot, ExternalLink, CollapseLeft, ExpandLeft } from '@/components/icons'
 import BrandMark from '@/components/brand/BrandMark.vue'
 import GlobalLLMEntryButton from '@/components/global/GlobalLLMEntryButton.vue'
 import PromptPlazaEntryButton from '@/components/global/PromptPlazaEntryButton.vue'

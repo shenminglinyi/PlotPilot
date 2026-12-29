@@ -41,6 +41,10 @@ CHAPTER_BRIDGE_FIX = "chapter-bridge-fix"
 # ── Scene ────────────────────────────────────────────────────────────────
 SCENE_GENERATION = "scene-generation"
 SCENE_DIRECTOR = "scene-director"
+PLAY_DIALOGUE = "play-dialogue"
+PLAY_NARRATION = "play-narration"
+PLAY_CLOSEUP = "play-closeup"
+PLAY_INTENT = "play-intent"
 BEAT_SHEET_DECOMPOSITION = "beat-sheet-decomposition"
 
 # ── Script / Prose (两阶段生成) ──────────────────────────────────────────
@@ -150,6 +154,7 @@ ALL_KEYS: frozenset[str] = frozenset({
     CHAPTER_BRIDGE_EXTRACT, CHAPTER_BRIDGE_CHECK, CHAPTER_BRIDGE_FIX,
     # Scene
     SCENE_GENERATION, SCENE_DIRECTOR, BEAT_SHEET_DECOMPOSITION,
+    PLAY_NARRATION, PLAY_DIALOGUE, PLAY_CLOSEUP, PLAY_INTENT,
     # Script / Prose
     SCRIPT_GENERATION, PROSE_FROM_SCRIPT,
     # Dialogue

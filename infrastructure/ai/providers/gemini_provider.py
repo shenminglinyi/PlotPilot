@@ -136,9 +136,10 @@ class GeminiProvider(BaseProvider):
         payload: dict[str, Any] = {
             'contents': [
                 {
-                    'role': 'user',
-                    'parts': [{'text': prompt.user}],
+                    'role': 'model' if message['role'] == 'assistant' else 'user',
+                    'parts': [{'text': message['content']}],
                 }
+                for message in prompt.to_messages()[1:]
             ],
             'generationConfig': generation_config,
         }

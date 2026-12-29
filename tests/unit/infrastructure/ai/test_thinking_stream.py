@@ -81,3 +81,19 @@ async def test_inline_delimiters_never_enter_text(size):
     with observe_thinking(states.append):
         assert "".join([part async for part in generate()]) == "山水<"
     assert states == [True, False, True, False]
+
+
+def test_deepseek_flash_uses_profile_preference_only_for_native_chat():
+    settings = Settings(base_url="https://api.deepseek.com/v1")
+    assert request_options(settings, "deepseek-flash", "openai_chat", 4096) == {
+        "thinking": {"type": "disabled"}
+    }
+    settings.thinking_mode = "on"
+    assert request_options(settings, "deepseek-flash", "openai_chat", 4096) == {
+        "thinking": {"type": "enabled"}
+    }
+    assert request_options(settings, "deepseek-flash", "openai_responses", 4096) == {}
+    settings.extra_body = {"thinking": {"type": "disabled"}}
+    assert request_options(settings, "deepseek-flash", "openai_chat", 4096) == {}
+    settings = Settings(base_url="https://proxy.example.com/v1")
+    assert request_options(settings, "deepseek-flash", "openai_chat", 4096) == {}

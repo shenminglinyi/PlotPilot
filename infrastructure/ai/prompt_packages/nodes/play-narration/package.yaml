@@ -1,0 +1,21 @@
+id: play-narration
+name: 入戏 · 自由演绎
+category: generation
+source: application/play/narrator.py::Narrator.direct
+description: 自由演绎开局生成规则与人物，后续按当前路线和结算结果演绎事件。
+builtin: true
+tags:
+- 入戏
+- 互动叙事
+output_format: json
+variables:
+- name: story_context
+  desc: 当前分支的故事材料与玩家行动
+  type: string
+  required: true
+- name: mode
+  desc: 开场、开放故事、数值挑战或终幕校订
+  type: string
+  required: false
+  default: opening
+sort_order: 100

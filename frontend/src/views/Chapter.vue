@@ -32,6 +32,8 @@
           </n-button>
         </n-button-group>
 
+        <router-link v-if="chapterId && content && saveStatus === 'saved'" class="pp-button"
+          :to="{path:'/play',query:{book:slug,chapter:chapterId}}"><DramaMask />入戏</router-link>
         <n-dropdown :options="toolOptions" @select="handleToolSelect">
           <n-button size="small" secondary>工具</n-button>
         </n-dropdown>
@@ -43,6 +45,8 @@
         </n-button>
       </n-space>
     </header>
+    <ChapterExcerpt v-if="route.query.playRun && chapterId && !pageLoading" :key="route.fullPath"
+      :content="content" :number="chapterId" :novel-id="slug" @insert="insertExcerpt" />
 
     <n-split direction="horizontal" :default-size="0.72" :min="0.55" :max="0.88">
       <template #1>
@@ -215,7 +219,8 @@
 
 <script setup lang="ts">
 import { rememberManuscript } from '@/domain/readingPosition'
-import { Back as PpBack, ChevronLeft as PpChevronLeft, ChevronRight as PpChevronRight } from '@/components/icons'
+import ChapterExcerpt from '@/features/play/ChapterExcerpt.vue'
+import { DramaMask, Back as PpBack, ChevronLeft as PpChevronLeft, ChevronRight as PpChevronRight } from '@/components/icons'
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
@@ -414,6 +419,12 @@ const autosaveTask = useDebouncedTask(
     },
   },
 )
+
+function insertExcerpt(next: string) {
+  content.value = next
+  updatePreview(true)
+  void saveContent()
+}
 
 const onInput = () => {
   saveStatus.value = 'unsaved'

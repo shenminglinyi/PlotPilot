@@ -1,0 +1,18 @@
+id: play-dialogue
+name: 入戏 · 角色接话
+category: generation
+source: application/play/dialogue.py::reply
+description: 根据单个人物的性格、示例、亲历和当前发言接戏。
+builtin: true
+tags: [入戏, 角色扮演]
+output_format: text
+variables:
+- name: actor
+  desc: 当前人物能看到的角色卡和场景资料
+  type: string
+  required: true
+- name: line
+  desc: 当前话语以及已经发生的回应
+  type: string
+  required: true
+sort_order: 103

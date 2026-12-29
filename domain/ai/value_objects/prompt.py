@@ -8,6 +8,7 @@ class Prompt:
     """提示词值对象"""
     system: str
     user: str
+    history: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self):
         if not self.user or not self.user.strip():
@@ -20,5 +21,8 @@ class Prompt:
         messages = []
         if self.system:
             messages.append({"role": "system", "content": self.system})
+        for question, reply in self.history:
+            messages.append({"role": "user", "content": question})
+            messages.append({"role": "assistant", "content": reply})
         messages.append({"role": "user", "content": self.user})
         return messages

@@ -50,6 +50,8 @@ def request_options(settings: Settings, model: str, api: str, limit: int) -> dic
         effort = "medium" if enabled else "none"
         return {"reasoning": {**reasoning, "effort": effort}} if responses else {"reasoning_effort": effort}
     if not responses:
+        if host == "api.deepseek.com" and name == "deepseek-flash":
+            return {"thinking": toggle}
         if name.startswith(("deepseek-v4", "deepseek-v3.1", "glm-4.5", "glm-4.6", "glm-4.7")):
             return {"thinking": toggle}
         if name.startswith("qwen3") and "thinking" not in name and "instruct" not in name:

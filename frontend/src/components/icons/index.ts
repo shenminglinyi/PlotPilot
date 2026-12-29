@@ -20,6 +20,7 @@ function glyph(name: string, path: string) {
 // PlotPilot navigation and writing tools.
 export const Pilot = /* @__PURE__ */ glyph('Pilot', 'M2 8.3 18 2l-6.2 16-3.3-6.6L2 8.3Zm6.5 3.1L18 2M2 15l2-2m0 5 2-2')
 export const Library = /* @__PURE__ */ glyph('Library', 'M2 3.5h3.5V17H2zm6-1h3.5V17H8zm5.6 2.3 2.7-.7 2.5 12-2.8.7zM2 7h3.5M8 14h3.5')
+export const DramaMask = /* @__PURE__ */ glyph('DramaMask', 'M2.25 2.75Q10 6 17.75 2.75V7c0 5.3-3.65 9.45-7.75 10.5C5.9 16.45 2.25 12.3 2.25 7ZM5.3 8.35q1.35-1.55 2.75 0m3.9 0q1.4-1.55 2.75 0M7.5 11.9q2.5 2.3 5 0')
 export const Quill = /* @__PURE__ */ glyph('Quill', 'M2.5 17.5 13 7M5 13c0-5 6-10 12.5-10.5-.2 2.6-.6 4.6-1.7 6.5l-4.1 1 2.6 1c-2.1 2.6-5.3 4.1-9.3 4M10 17.5h7.5')
 export const OutlineTree = /* @__PURE__ */ glyph('OutlineTree', 'M3 2.5h5v4H3zM5.5 7v7.5q0 1.5 1.5 1.5h2m-3.5-6H9m2-2h6v4h-6zm0 6h6v4h-6z')
 export const ThreadLoop = /* @__PURE__ */ glyph('ThreadLoop', 'M2 15c2-4 8-4 9-8s-5-6-6-2c-1.5 6 8 5 10 9M17 15a2.2 2.2 0 1 1-4.4 0 2.2 2.2 0 1 1 4.4 0Z')

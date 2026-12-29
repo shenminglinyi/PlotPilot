@@ -133,10 +133,7 @@ class OpenAIProvider(BaseProvider):
 
     @staticmethod
     def _build_messages(prompt: Prompt) -> list[dict[str, str]]:
-        return [
-            {"role": "system", "content": prompt.system},
-            {"role": "user", "content": prompt.user}
-        ]
+        return prompt.to_messages()
 
     def _build_chat_request_kwargs(
         self,
@@ -191,7 +188,7 @@ class OpenAIProvider(BaseProvider):
         kwargs: dict[str, Any] = {
             "model": model_id,
             "instructions": prompt.system,
-            "input": [{"role": "user", "content": prompt.user}],
+            "input": prompt.to_messages()[1:],
             "temperature": config.temperature,
             "max_output_tokens": config.max_tokens,
         }

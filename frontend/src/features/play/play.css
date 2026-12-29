@@ -1,0 +1,355 @@
+/* One reading surface. The story picks a palette and weather, never markup. */
+.play-view {
+  --night:#09171e; --sky:#214554; --haze:#789796; --rim:#ffcf91; --sun:#ffebbc;
+  --light:#f7ebd7; --muted:#afc1c3; --rule:#d3e2d629;
+  --song:'Songti SC','STSong','Noto Serif CJK SC','SimSun',serif;
+  --sky-height:clamp(245px,32dvh,410px);
+  --spread:.14em;
+  height:100dvh; position:relative; isolation:isolate;
+  color:var(--light); background:var(--night); color-scheme:dark;
+  font:var(--type-body); transition:background .7s; overflow-wrap:anywhere;
+}
+.play-view[data-vista="orbit"] { --night:#0c1020; --sky:#202750; --haze:#796d9c; --rim:#a2c7ff; --sun:#e1ebff; --muted:#aebad5; --light:#eff0fd }
+.play-view[data-vista="tide"] { --night:#191a27; --sky:#675266; --haze:#dd8b74; --sun:#ffe4ba; --rim:#ffbb88; --muted:#c7babd }
+.play-view[data-vista="city"] { --night:#111723; --sky:#373f65; --haze:#aa6f77; --sun:#ffdfb8; --rim:#fcc09c; --muted:#c0bdd2 }
+.play-view *, .play-view *::before, .play-view *::after { box-sizing:border-box }
+:is(.play-view,.play-modal) :is(h1,h2,p,fieldset) { margin:0 }
+.play-view :is(h1,h2){ color:inherit; font-family:var(--song); letter-spacing:var(--tracking-wide); font-weight:var(--font-weight-strong) }
+.play-view :is(a,button) {
+  font:inherit; color:inherit; display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  background:none; border:0; padding:0; min-height:36px; text-decoration:none; cursor:pointer;
+  transition:color .18s, background-color .18s, opacity .18s; touch-action:manipulation;
+}
+.play-view :is(button,a):is(:hover,:focus-visible), .play-view button[aria-pressed=true]{ color:var(--sun) }
+.play-view :focus-visible{ outline:2px solid var(--rim); outline-offset:3px }
+.play-view button:disabled { opacity:.5; cursor:default }
+.play-view small,.play-view time { font:var(--type-label); color:var(--muted) }
+.play-view .pp-icon { font-size:var(--font-size-section); flex:none }
+.play-view .grow,.play-modal .grow { flex:1; min-width:0 }
+.play-scroll { position:relative; isolation:isolate; height:100%; overflow:auto; padding:calc(var(--sky-height)*.85) 5vw 52px; overscroll-behavior:contain }
+.play-sky {
+  position:absolute;z-index:-1;inset:0 0 auto;height:var(--sky-height);overflow:hidden;pointer-events:none;
+  mask-image:linear-gradient(black 73%,transparent);
+}
+.play-sky svg { width:100%; height:100%; display:block; margin:auto; max-width:calc(var(--sky-height)*5.3);mask-image:linear-gradient(90deg, transparent,black 12% 88%,transparent) }
+.play-sky stop { transition:stop-color .75s }
+.sky-drift { position:absolute;inset:0 }
+.sky-drift i { position:absolute; border-radius:50%; background:#e9faff; width:3px;height:3px;animation:play-fall 9s linear infinite }
+.sky-drift.rain i { width:1px; height:16px;animation-duration:1.4s;transform:rotate(8deg) }
+.sky-drift.fireflies i { background:var(--sun);box-shadow:0 0 6px var(--rim);animation-direction:reverse;animation-duration:12s }
+@keyframes play-fall { from{top:-5%;translate:0}to{top:100%;translate:-40px} }
+.play-header, .play-brand, .play-tools, .play-actions,.stage-line,.play-wait,.section-heading,.stage-footer,.play-compose,.play-tip,.seed-ideas {
+  display:flex; align-items:center; gap:12px;
+}
+.play-header {
+  position:absolute; inset:0 0 auto; padding:10px clamp(16px,3vw,60px) 14px; min-height:62px; z-index:2;
+  justify-content:space-between; background:linear-gradient(var(--night),color-mix(in srgb,var(--night) 52%,transparent) 54%,transparent);
+}
+.play-header.scrolled {
+  background:color-mix(in srgb, var(--night) 94%, transparent);
+  backdrop-filter:blur(14px);
+  box-shadow:0 1px var(--rule);
+}
+.play-brand { min-width:0 }
+.play-brand .brand-home { width:34px;flex:none }
+.brand-home svg,.brand-home:is(:hover,:focus-visible) img {display:none}
+.brand-home:is(:hover,:focus-visible) svg { display:block }
+.play-brand .play-name { font:var(--type-heading); font-family:var(--song); letter-spacing:var(--spread); flex:none }
+.play-slash{ opacity:.38 }
+.play-brand .book-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted) }
+.play-tools { flex:none; gap:6px }
+.play-tools .pp-button,.play-tools .pp-link { padding:0 10px; color:var(--muted); border-radius:6px }
+.play-tools .pp-button:hover,.play-tools .pp-link:hover{background:#ffffff0a}
+.play-library { max-width:940px; margin:0 auto }
+.play-invite { max-width:720px; margin:auto;text-align:center }
+.play-invite h1 {font-size:clamp(var(--font-size-page),3vw,calc(var(--font-size-display)*1.18));letter-spacing:var(--spread); margin:0 0 25px}
+.play-seed { text-align:left;border:1px solid #ffeac552; border-radius:16px;background:linear-gradient(130deg,#fff4cf0d,#c8e8fd05);padding:20px 18px 14px;box-shadow:0 18px 48px #0002 }
+.play-seed:focus-within,.play-compose:focus-within {border-color:var(--rim)}
+.play-seed textarea,.play-compose input { font:var(--type-body);font-size:var(--font-size-section);background:none;width:100%;border:none;outline:none;color:inherit; min-width:0 }
+.play-seed textarea { resize:none; min-height:66px; padding:0 3px; line-height:var(--line-height-reading) }
+.play-view :is(textarea,input)::placeholder {color:var(--muted)}
+.play-actions { flex-wrap:wrap }
+.play-seed .play-actions { color:var(--muted);gap:18px }
+.play-view .begin { padding:0 19px; min-height:41px; font-weight:var(--font-weight-strong); color:#18212a; border-radius:9px; background:linear-gradient(100deg,var(--sun),var(--rim)) }
+.play-seed .begin {margin-left:auto}
+.play-view .begin:is(:hover,:focus-visible) { color:#101e28; filter:brightness(1.08) }
+.seed-ideas { flex-wrap:wrap; color:var(--muted); justify-content:center;gap:clamp(16px,3.4vw,45px); margin:15px auto 0 }
+.seed-ideas button { font:var(--type-label) }
+.play-columns { display:grid; grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr); gap:7%; margin-top:clamp(36px,6vh,84px); border-top:1px solid var(--rule);padding-top:25px }
+.play-columns h2 { font-size:var(--font-size-title) }
+.section-heading { justify-content:space-between; margin-bottom:8px; min-height:36px }
+.play-columns .section-heading button {color:var(--muted);font:var(--type-label)}
+.play-view .play-row,.play-modal .play-row {text-align:left;display:flex;align-items:center;width:100%;gap:13px;padding:12px 0}
+.play-row+.play-row{border-top:1px solid var(--rule, var(--app-border))}
+.play-row small { display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis }
+.play-row strong {font:var(--type-section);font-family:var(--song);letter-spacing:var(--tracking-wide)}
+.play-row > .pp-icon:last-child { color:var(--muted,var(--app-text-muted)) }
+.run-symbol { display:grid;place-items:center; width:38px;height:38px; border:1px solid var(--rule); color:var(--sun);border-radius:50% }
+.play-empty {padding:32px 10px;display:grid;justify-items:center;gap:10px;text-align:center;color:var(--muted,var(--app-text-muted))}
+.play-cover {
+  display:grid; align-content:end; gap:5px; height:204px; border:1px solid var(--rule); border-radius:12px; padding:18px 20px;
+  background:linear-gradient(0deg,#030d15e8,#05182640 87%),url('/images/play/fog/title.webp') 70% 50% / cover;
+}
+.play-cover h2 {font-size:var(--font-size-page)}
+.play-cover p,.play-cover button {font:var(--type-label);color:#ccd6db}
+.play-cover .play-actions {margin-top:6px;justify-content:space-between}
+.play-cover a {color:#ffde9b}
+.play-page,.prologue { margin:0 auto;max-width:690px }
+.stage-line { justify-content:center; color:var(--sun); font:var(--type-label); letter-spacing:var(--spread);text-align:center }
+.stage-line i { width:4px;height:4px;flex:none; background:currentColor; transform:rotate(45deg) }
+.stage-line::before,.stage-line::after { content:'';width:clamp(24px,6vw,95px);height:1px;background:linear-gradient(to right,transparent,currentColor);opacity:.55 }
+.stage-line::after {transform:rotate(180deg)}
+.stage-goal { text-align:center; font:var(--type-label);margin:13px auto 0;color:var(--muted);line-height:var(--line-height-body) }
+.scene-prose {font:var(--type-manuscript);white-space:pre-line;letter-spacing:var(--tracking-prose)}
+.play-view .scene-prose,.seed-echo {font-family:var(--song);font-size:var(--font-size-heading);margin:clamp(18px,3vh,38px) 0; line-height:var(--line-height-reading);text-wrap:pretty }
+.play-view .scene-prose p+p {margin-top:.5em}
+.play-beat,.prologue {animation:play-in .32s ease-out}
+@keyframes play-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.play-choices { display:grid;gap:9px }
+.play-choices .play-choice {
+  position:relative; width:100%; padding:11px 40px;min-height:49px;
+  font-size:var(--font-size-section);font-family:var(--song);letter-spacing:var(--tracking-wide);line-height:var(--line-height-body);
+  background:linear-gradient(90deg,transparent,#ffffff09 15%,#ffffff09 85%,transparent);
+  border-block:1px solid;border-image:linear-gradient(90deg,transparent,var(--rule) 12%,var(--rule) 88%,transparent) 1;
+}
+.play-choice::before,.play-choice::after {content:'';position:absolute;left:24px;width:7px;height:7px;transform:rotate(45deg);border:1px solid var(--rim);opacity:.68}
+.play-choice::after {left:auto;right:24px}
+.play-choice:is(:hover,:focus-visible) {background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--rim) 14%,transparent),transparent);border-image:linear-gradient(90deg,transparent,var(--rim),transparent) 1}
+.play-choice:is(:hover,:focus-visible)::before,.play-choice:is(:hover,:focus-visible)::after {background:var(--rim);box-shadow:0 0 8px var(--rim)}
+.play-compose {margin-top:20px;border:1px solid var(--rule);padding:7px 10px 7px 17px;border-radius:12px;color:var(--muted);background:#ffffff04}
+.play-compose input {flex:1; color:var(--light);font-size:var(--font-size-body)}
+.play-compose button {background:var(--sun);color:var(--night);width:36px;border-radius:50%}
+.play-compose button:hover {color:var(--night)}
+.stage-footer {margin-top:9px;gap:22px;color:var(--muted);font:var(--type-label)}
+.stage-footer small {margin-left:auto;opacity:.8}
+.play-finale {text-align:center;border-top:1px solid var(--rule);padding:22px 0;display:grid;justify-items:center;gap:14px}
+.play-finale h2 { color:var(--sun);font-size:var(--font-size-page) }
+.play-finale p { color:var(--muted);margin:0 0 9px }
+.play-finale .play-actions {gap:24px}
+.play-wait,.prologue {text-align:center;justify-content:center}
+.prologue { --flight-height:-196px }
+.prologue .scene-prose {text-align:left}
+.play-view .play-error {color:#ffbdaa;justify-content:center;display:flex;align-items:center;gap:12px}
+.play-error { color:var(--color-danger);padding:14px 0 }
+.story-load { display:grid;place-items:center;background:#09171e;color:#dbd2bd;height:100dvh }
+
+.play-dialog { margin:auto; position:fixed; max-height:85dvh; width:min(480px,92vw); padding:0; border:1px solid #ac9263a3; background:linear-gradient(150deg,#102831,#03121b); color:var(--ivory); box-shadow:0 12px 65px #0008; overscroll-behavior:contain; animation:fog-enter .22s }
+.play-dialog::backdrop { background:#000c16a1; backdrop-filter:blur(6px) }
+.play-dialog > section { padding:18px 28px 26px }
+.play-dialog > section > header, .play-dialog .fog-row { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--rule); width:100%; min-height:52px; text-align:left; padding:10px 0 }
+.play-dialog > section > header { margin-bottom:8px; color:var(--gold) }
+.play-dialog h2 { font:var(--display); letter-spacing:var(--wide) }
+.play-dialog > section > header button { width:36px; height:36px }
+
+.play-view .play-dialog {
+  --gold:var(--sun); --ivory:var(--light); --display:var(--type-heading); --wide:var(--tracking-wide);
+  --app-text-muted:var(--muted); --app-border:var(--rule);--app-border-strong:#fff3;--app-text-primary:var(--light);
+  --app-surface:var(--night);--app-surface-subtle:#ffffff09;--app-text-secondary:var(--muted);--color-brand:var(--sun);--pp-selected:#ffffff12;
+  --color-danger:#ffbd99; border-radius:16px; background:linear-gradient(155deg,color-mix(in srgb,var(--night) 70%,var(--sky)),var(--night));
+  width:min(540px,94vw); color:var(--light); max-height:86dvh; animation:play-in .22s
+}
+/* Keep the book and cancel control anchored as the streamed preview grows. */
+.play-view .play-dialog:has(.story-wait) {
+  margin-block: max(7dvh, 50dvh - 240px) auto;
+  max-height: min(86dvh, 43dvh + 240px);
+}
+.play-view .play-dialog .pp-button {color:var(--sun);padding:0 9px}
+.play-view .play-dialog .pp-button.primary {background:var(--sun);color:var(--night);padding:0 16px;border-radius:8px}
+.play-view .play-dialog .play-form {margin-top:18px}
+.play-dialog .play-notes {padding-top:8px}
+.play-dialog .play-drafts section {padding-block:12px}
+.play-dialog .play-drafts .scene-prose, .play-dialog .scene-prose {font-size:var(--font-size-section)}
+.play-dialog.with-map { width:min(1000px,96vw);max-height:94dvh; }
+.play-dialog.with-map > section { padding:8px clamp(14px,2vw,28px) 16px }
+.play-choice small {margin-left:4px;color:var(--rim)}
+.play-modal {font:var(--type-body);color:var(--app-text-primary);overflow-wrap:anywhere}
+.play-modal small {font:var(--type-label);color:var(--app-text-muted)}
+.play-modal :is(.play-row,.note-tabs button,.play-anchors button) {background:transparent;color:inherit;border:none;text-align:left;font:inherit;cursor:pointer}
+.play-modal .play-row:is(:hover,[aria-current]) {color:var(--color-brand)}
+.play-person > span { width:32px; height:32px; flex:none; display:grid; place-items:center; border-radius:50%; color:var(--color-brand); background:var(--pp-selected);font:var(--type-label) }
+.play-person + .play-person,.play-clue + .play-clue {border-top:1px solid var(--app-border)}
+.play-modal :disabled {opacity:.55;cursor:default}
+.play-notes p { color: var(--app-text-secondary); line-height: var(--line-height-body) }
+.note-tabs { display: flex; margin: 24px 0 4px; gap: 24px; border-bottom: 1px solid var(--app-border) }
+.note-tabs button { display: flex; align-items: center; gap: 7px; color: var(--app-text-muted); padding: 10px 0; border-bottom: 2px solid transparent }
+.note-tabs button[aria-pressed=true] { color: var(--color-brand); border-color: currentColor }
+.play-person { display: flex; gap: 12px; padding: 15px 0 }
+.play-person p, .play-clue p { margin-top: 4px; font-size: var(--font-size-label) }
+.play-clue { padding: 12px 0 }
+.play-clue summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between }
+.play-clue[open] summary svg { transform: rotate(180deg) }
+.play-notes .note-model { margin: 16px 0 0 -10px; color: var(--app-text-muted); font: var(--type-label) }
+.play-modal.n-card { margin: 24px auto; width: min(540px, 94vw); border-radius: 16px }
+.play-form, .play-form fieldset, .play-drafts section { display: grid; gap: 18px; padding: 0; border: none }
+.play-form label { display: grid; gap: 7px; align-items: center; font-weight: var(--font-weight-medium) }
+.play-form :is(input:not([type=radio],[type=checkbox]),select,textarea) {
+  width: 100%; min-width: 0; box-sizing: border-box; font: var(--type-body); border-radius: 8px;
+  border: 1px solid var(--app-border-strong); color: inherit; background: var(--app-surface); padding: 9px 10px;
+}
+.play-form textarea { resize: vertical }
+.play-form :is(.play-radio,.play-check) { grid-template-columns: auto 1fr; cursor: pointer; gap: 12px }
+.play-form :is(.play-radio,.play-check) input { accent-color: var(--color-brand); margin: 0; width: 16px; height: 16px }
+.play-form .form-pair { display: grid; grid-template-columns: 3fr 2fr; gap: 14px }
+.play-form .end { justify-content: flex-end }
+.play-tip, .play-context { background: var(--app-surface-subtle); border-radius: 10px; padding: 12px; flex-wrap: wrap; justify-content: space-between }
+.play-compose + .play-tip { margin-top: 8px }
+.play-anchors { max-height: 210px; overflow: auto; display: grid }
+.play-anchors button { padding: 8px; border-radius: 6px }
+.play-anchors button:hover { background: var(--app-surface-subtle) }
+.play-anchors button[aria-pressed=true] { color: var(--color-brand); background: var(--pp-selected) }
+.play-drafts section + section { border-top: 1px solid var(--app-border); margin-top: 22px; padding-top: 22px }
+.play-drafts .primary { margin-left: auto }
+.play-modal .scene-prose { font-size: var(--font-size-section) }
+.play-notes .return-chapter { margin:6px 0 0 -10px; color:var(--color-brand) }
+.play-notes small,.play-radio small { display:block }
+@media (min-width:761px) and (max-height:840px) {
+  .play-view { --sky-height:clamp(172px,25dvh,220px) }
+  .play-scroll {padding-top:calc(var(--sky-height)*.89);padding-bottom:20px}
+  .play-view .scene-prose { font-size:var(--font-size-title);margin:16px 0 }
+  .play-choices { gap:6px }
+  .play-choices .play-choice {padding-block:7px;min-height:42px}
+  .play-compose {margin-top:13px;padding-block:4px}
+  .play-columns {margin-top:26px;padding-top:10px}
+}
+@media (max-width:760px) {
+  .play-view { --sky-height:clamp(196px,26dvh,262px) }
+  .play-scroll {padding-inline:20px;padding-bottom:28px}
+  .play-header {min-height:56px;padding:6px 12px 14px}
+  .play-tools,.play-brand{gap:3px}
+  .play-tools .pp-button, .play-tools .pp-link {padding:0 6px;gap:5px;font:var(--type-label)}
+  .play-brand :is(.play-slash,.book-name) { display:none }
+  .play-invite h1 {letter-spacing:var(--tracking-wide);margin-bottom:20px}
+  .play-seed {padding:13px 12px 11px}
+  .play-seed .play-actions {gap:11px;font:var(--type-label)}
+  .play-view .begin {padding:0 11px}
+  .seed-ideas {display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:10px}
+  .play-columns{grid-template-columns:1fr;gap:18px;margin-top:22px;padding-top:12px}
+  .play-view .scene-prose {font-size:var(--font-size-title);margin:16px auto}
+  .play-choices .play-choice {padding:10px 24px}
+  .play-choice::before {left:10px}
+  .play-choice::after {right:10px}
+  .stage-footer { gap:12px }
+  .stage-footer button{gap:4px}
+  .play-compose {gap:6px;padding-left:11px}
+  .stage-line {gap:8px;letter-spacing:var(--tracking-label)}
+  .stage-line::before,.stage-line::after{display:none}
+  .play-header .ai-control { max-width:54vw;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis }
+  .play-header .ai-control svg {margin-inline:5px}
+}
+@media (max-width:389px) {
+  .play-tools .pp-button:not(.ai-control) svg,.play-seed .play-actions button svg,.stage-footer small {display:none}
+  .play-scroll{padding-inline:14px}
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-view * {animation:none;transition:none}
+  .sky-drift {display:none}
+}
+
+.play-view .replay-action { margin-top:7px; width:100%; min-width:0; justify-content:flex-start; white-space:nowrap; color:var(--rim); font:var(--type-label) }
+.replay-action span { overflow:hidden; text-overflow:ellipsis; color:var(--muted) }
+.play-view .play-wait {justify-content:center;gap:16px}
+
+.play-invite .reopen {margin-top:10px;color:var(--rim);font:var(--type-label);overflow-wrap:anywhere}
+.play-invite .reopen small {flex:none}
+
+/* The skyline belongs to the whole scene. Keep the reading column free of HUD overlays. */
+.play-view:has(.campaign) {
+  --sky-height: clamp(166px, 23dvh, 260px);
+}
+.campaign {
+  max-width: 1020px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(215px, 1fr) minmax(0, 2.9fr);
+  gap: clamp(32px, 5vw, 78px);
+  align-items: start;
+}
+@media (min-width:960px) and (min-height:690px) {
+  .game-status { position:sticky; top:calc(80px - var(--sky-height)*.85) }
+}
+.campaign .play-page { width: 100%; min-width: 0 }
+.campaign .scene-prose { margin: 18px 0; line-height: var(--line-height-reading); font-size: var(--font-size-title) }
+.game-status { font: var(--type-body); font-variant-numeric: tabular-nums; color: var(--light) }
+.role-history { flex-basis:100%; margin-top:12px; font:var(--type-label) }
+.role-history summary { cursor:pointer; color:var(--muted) }
+.role-history[open] summary { margin-bottom:6px }
+.game-cast .game-row > small { max-width:60%; text-align:right }
+.game-role > small { color: var(--rim); letter-spacing: var(--tracking-wide) }
+.game-role h2 { margin: 6px 0; font-size: var(--font-size-heading) }
+.game-role p,.game-cast { font: var(--type-label); color: var(--muted); line-height:var(--line-height-body) }
+.game-meters,.game-cast { border-top: 1px solid var(--rule); margin-top: 19px; padding-top: 17px }
+.game-meters { display: grid; gap: 18px }
+.game-row,.game-cast summary { display: flex; gap: 7px; align-items: center }
+.game-row span { flex: 1 }
+.game-row > .pp-icon { color: var(--rim) }
+.game-row strong { font: var(--type-section) }
+.game-cast summary { justify-content: space-between; cursor: pointer; letter-spacing: var(--tracking-label) }
+.game-cast summary::-webkit-details-marker { display:none }
+.game-cast[open] summary svg { transform: rotate(180deg) }
+.game-cast .game-row { color: var(--light); margin-top: 6px }
+.game-cast .game-row > button { flex:1; justify-content:start; text-align:start }
+.game-cast .game-row > button[aria-pressed=true] { color:var(--rim) }
+.game-cast .game-row > button[aria-pressed=true] svg { opacity:1 }
+.cast-hint { display:block; margin-top:6px }
+.spoken-line + .spoken-line { margin-top:1.25em }
+.play-view .spoken-line small { display:flex; align-items:center; gap:12px; margin-bottom:4px; color:var(--rim); letter-spacing:var(--tracking-wide) }
+.spoken-line small::after { content:""; height:1px; width:38px; background:var(--rule) }
+.play-compose .talk-to span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.game-cast .game-row > button svg { color:var(--rim); opacity:.75; font-size:var(--font-size-label) }
+.play-compose .talk-to { width:auto; max-width:42%; min-height:28px; border-radius:5px; padding:3px 8px; color:var(--sun); background:var(--rule); font:var(--type-label) }
+.play-compose .talk-to:hover { color:var(--sun) }
+.play-compose:focus-within { border-color: var(--rim) }
+.meter-track { height: 3px; margin: 8px 0 5px; background: var(--rule); position: relative }
+.meter-track i { display:block; height:100%; background:var(--rim); transition:width .42s ease }
+.meter-track b { position:absolute; width:2px; height:9px; top:-3px; background: var(--light) }
+.game-meter:nth-child(2) .meter-track i { background: #80c5bf }
+.game-meter:nth-child(3) .meter-track i { background: #b5a7d5 }
+.play-view .gain { color: #98d6be }
+.play-view .cost { color: #f2b29c }
+.world-news {
+  display:flex; gap:10px; align-items:baseline;
+  font:var(--type-label); line-height:var(--line-height-body);color:var(--muted);
+}
+.world-news .pp-icon { align-self:flex-start; margin-top:2px; color:var(--rim) }
+.event-tabs { margin: 18px 0 0; display:flex; border-bottom:1px solid var(--rule); gap:16px }
+.event-tabs button {
+  flex:1; min-width:0; padding:6px 0 10px; color: var(--muted); font-family:var(--song);
+  font-size:var(--font-size-section); border-bottom:2px solid transparent; margin-bottom:-1px;
+}
+.event-tabs button[aria-pressed=true] { border-color:var(--rim) }
+.event-tabs small { color:inherit; opacity:.75; font-variant-numeric:tabular-nums }
+.play-view .event-hook {
+  color:var(--light); font:var(--type-body); line-height:var(--line-height-body); margin:15px 0;
+}
+.campaign .play-choices .play-choice {
+  border-radius: 5px; padding:10px 16px; gap:12px; justify-content:space-between; flex-wrap:wrap;
+  text-align:left; background:color-mix(in srgb,var(--sky) 30%,transparent);
+  border:1px solid var(--rule); min-height:48px;
+}
+.campaign .play-choice::before,.campaign .play-choice::after {display:none}
+.campaign .play-choice:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--rim) 9%,transparent); border-color:var(--rim) }
+.effect-list { display:flex; flex-wrap:wrap; gap:4px 11px; font-variant-numeric:tabular-nums }
+.effect-list small { white-space:nowrap; margin:0 }
+.campaign .play-compose { margin-top:13px }
+.campaign .play-compose input:focus-visible { outline:none }
+.play-beat .story-wait { margin-top:16px }
+@media (max-width:959px) {
+  .campaign { display:block; max-width:690px }
+  .game-status { margin-bottom:20px }
+  .game-role { display:flex; align-items:baseline; gap:4px 12px; flex-wrap:wrap }
+  .game-role h2 { order:-1; font-size:var(--font-size-title); margin:0 }
+  .game-role p { flex-basis:100% }
+  .game-meters { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; margin-top:11px; padding-top:11px }
+  .game-cast { margin-top:10px; padding-top:8px }
+}
+@media (max-width:600px) {
+  .play-view:has(.campaign) { --sky-height:150px }
+  .game-meters { gap:12px }
+  .game-meter .pp-icon,.event-tabs small {display:none}
+  .game-row { flex-wrap:wrap; font:var(--type-label); gap:3px }
+  .game-row strong { font:var(--type-body) }
+  .game-status { margin-bottom:14px }
+  .event-tabs { gap:8px }
+  .event-tabs button { font-size: var(--font-size-body); gap:3px }
+  .campaign .play-choices .play-choice { padding:10px 13px; gap:3px; align-items:flex-start; flex-direction:column }
+}

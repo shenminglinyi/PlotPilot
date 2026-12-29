@@ -220,7 +220,7 @@ class AnthropicProvider(BaseProvider):
             "max_tokens": config.max_tokens,
             "temperature": config.temperature,
             "system": prompt.system,
-            "messages": [{"role": "user", "content": prompt.user}],
+            "messages": prompt.to_messages()[1:],
         }
         if config.response_format:
             payload["system"] += _json_response_instruction(config.response_format)

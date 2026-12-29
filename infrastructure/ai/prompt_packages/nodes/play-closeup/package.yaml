@@ -1,0 +1,16 @@
+id: play-closeup
+name: 入戏 · 道具特写
+category: generation
+source: application/play/narrator.py::Narrator.closeup
+description: 道具特写。仅接收当前路线的故事材料，返回结构化结果。
+builtin: true
+tags:
+- 入戏
+- 互动叙事
+output_format: json
+variables:
+- name: story_context
+  desc: 当前分支的故事材料与玩家行动
+  type: string
+  required: true
+sort_order: 102
