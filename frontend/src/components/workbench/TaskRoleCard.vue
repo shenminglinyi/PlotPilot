@@ -24,15 +24,15 @@
       <div class="shared-model-field">
         <span class="field-label">模型 ID</span>
         <div class="model-input-row">
-          <n-auto-complete
+          <ModelSelector
+            ref="modelSelectorRef"
             class="model-input"
-            :value="profile.model"
-            :options="modelOptions"
-            :get-show="() => modelOptions.length > 0"
-            clearable
+            :model-value="profile.model"
+            :models="models"
             :disabled="busy"
+            :loading="fetching"
             :placeholder="modelPlaceholder"
-            @update:value="profile.model = $event ?? ''"
+            @update:model-value="profile.model = $event"
           />
           <n-button
             size="small"
@@ -51,6 +51,7 @@
 
     <template v-else>
       <EndpointGrid
+        ref="endpointGridRef"
         :model-value="profile"
         :presets="presets"
         :busy="busy"
@@ -107,7 +108,8 @@
 
 <script setup lang="ts">
 import ThinkingMode from "@/components/workbench/ThinkingMode.vue"
-import { computed } from 'vue'
+import ModelSelector from "@/components/workbench/ModelSelector.vue"
+import { ref } from 'vue'
 import { Activity as PulseOutline } from '@/components/icons'
 import type { LLMPreset, ModelItem } from '@/api/llmControl'
 import EndpointGrid from '../settings/sections/EngineMatrixEndpointGrid.vue'
@@ -121,7 +123,7 @@ export interface RoleFeedback {
 
 const profile = defineModel<ProfileDraft>({ required: true })
 
-const props = defineProps<{
+defineProps<{
   title: string
   description: string
   isMainRole: boolean
@@ -142,12 +144,18 @@ const emit = defineEmits<{
   test: []
 }>()
 
-const modelOptions = computed(() => {
-  const term = profile.value.model.trim().toLowerCase()
-  return props.models
-    .filter(item => item.id.toLowerCase().includes(term))
-    .map(item => ({ label: item.id, value: item.id }))
-})
+const modelSelectorRef = ref<InstanceType<typeof ModelSelector> | null>(null)
+const endpointGridRef = ref<InstanceType<typeof EndpointGrid> | null>(null)
+
+async function openModelList() {
+  if (modelSelectorRef.value) {
+    await modelSelectorRef.value.open()
+  } else {
+    await endpointGridRef.value?.openModelList()
+  }
+}
+
+defineExpose({ openModelList })
 </script>
 
 <style scoped>

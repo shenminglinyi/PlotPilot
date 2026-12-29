@@ -7,8 +7,17 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { createProfile, hasCustomEndpoint, prepareProfiles, canConnectProfile, toDraft } =
-  await server.ssrLoadModule('/src/components/workbench/llmProfiles.ts')
+const {
+  createProfile,
+  hasCustomEndpoint,
+  prepareProfiles,
+  canConnectProfile,
+  toDraft,
+  gatewayCacheKey,
+  readCachedModels,
+  writeCachedModels,
+  buildModelSelectOptions,
+} = await server.ssrLoadModule('/src/components/workbench/llmProfiles.ts')
 
 test('explicit endpoint, API mode and local preset survive a round trip', () => {
   const main = { ...createProfile('main'), base_url: 'http://localhost:3425/v1' }
@@ -49,4 +58,49 @@ test('keyless local access cannot be inherited by a different remote endpoint', 
   assert.equal(canConnectProfile(task, local, true), true)
   assert.equal(canConnectProfile({ ...task, base_url: 'https://example.invalid' }, local, true), false)
   assert.equal(canConnectProfile({ ...task, protocol: 'anthropic' }, local, true), false)
+})
+
+test('model catalog cache persists per gateway and updates on refresh', () => {
+  const store = new Map()
+  const storage = {
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value) },
+  }
+  const presets = [
+    { key: 'magpie', label: 'Magpie', protocol: 'openai', default_base_url: 'http://127.0.0.1:3425/v1', default_model: '', description: '', tags: ['local'] },
+  ]
+  const magpie = { ...createProfile('magpie'), preset_key: 'magpie', base_url: 'http://127.0.0.1:3425/v1/' }
+  const key = gatewayCacheKey(magpie, presets)
+  assert.equal(key, 'openai|http://127.0.0.1:3425/v1')
+  assert.deepEqual(readCachedModels(key, storage), [])
+
+  writeCachedModels(key, [
+    { id: 'model-a', name: 'model-a', owned_by: 'test' },
+    { id: 'model-b', name: 'model-b', owned_by: 'test' },
+    { id: 'model-a', name: 'model-a', owned_by: 'test' },
+  ], storage)
+  assert.deepEqual(readCachedModels(key, storage).map(m => m.id), ['model-a', 'model-b'])
+
+  // Refreshing overwrites with latest upstream models without affecting other gateways.
+  const otherKey = gatewayCacheKey({ ...createProfile('other'), base_url: 'https://openrouter.ai/api/v1' }, presets)
+  writeCachedModels(otherKey, [{ id: 'or/model-x', name: 'or/model-x', owned_by: '' }], storage)
+  writeCachedModels(key, [{ id: 'model-c', name: 'model-c', owned_by: '' }], storage)
+  assert.deepEqual(readCachedModels(key, storage).map(m => m.id), ['model-c'])
+  assert.deepEqual(readCachedModels(otherKey, storage).map(m => m.id), ['or/model-x'])
+})
+
+test('model select options keep all fetched models visible when a model is already selected', () => {
+  const models = [
+    { id: 'model-a', name: 'model-a', owned_by: '' },
+    { id: 'model-b', name: 'model-b', owned_by: '' },
+    { id: 'model-c', name: 'model-c', owned_by: '' },
+  ]
+  assert.deepEqual(
+    buildModelSelectOptions(models, 'model-a').map(o => o.value),
+    ['model-a', 'model-b', 'model-c'],
+  )
+  assert.deepEqual(
+    buildModelSelectOptions(models, 'custom-retired-model').map(o => o.value),
+    ['custom-retired-model', 'model-a', 'model-b', 'model-c'],
+  )
 })

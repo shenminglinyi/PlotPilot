@@ -1,4 +1,5 @@
-import type { LLMControlConfig, LLMProfile, LLMPreset, LLMProtocol } from '@/api/llmControl'
+import type { LLMControlConfig, LLMProfile, LLMPreset, LLMProtocol, ModelItem } from '@/api/llmControl'
+import { storageKeys } from '@/config/storageKeys'
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/constants/llm'
 
 export const taskNames = ['经济模型', '知识图谱模型']
@@ -144,4 +145,109 @@ export function normalizeSharedTaskProfile(
     api_id: '',
     use_legacy_chat_completions: false,
   }
+}
+
+const MAX_CACHED_GATEWAYS = 20
+
+interface CachedGatewayModels {
+  ids: string[]
+  updatedAt: number
+}
+
+function defaultStorage(): Pick<Storage, 'getItem' | 'setItem'> | undefined {
+  try {
+    return globalThis.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+export function gatewayCacheKey(
+  profile: Pick<LLMProfile, 'protocol' | 'base_url' | 'preset_key'> | undefined,
+  presets: LLMPreset[],
+): string {
+  if (!profile) return ''
+  const raw = normalizeGatewayUrl(profile.base_url)
+    .replace(/\/(chat\/completions|responses|v1\/messages|models)$/i, '')
+  const matched = presets.find(p => p.protocol === profile.protocol && p.default_base_url &&
+    (raw ? p.default_base_url === raw : p.key === profile.preset_key))
+  const endpoint = raw || matched?.default_base_url || ''
+  return endpoint ? `${profile.protocol}|${endpoint}` : ''
+}
+
+function readCatalogMap(storage = defaultStorage()): Record<string, CachedGatewayModels> {
+  if (!storage) return {}
+  try {
+    const raw = storage.getItem(storageKeys.llmModelCatalog)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, CachedGatewayModels>
+  } catch {
+    return {}
+  }
+}
+
+export function readCachedModels(
+  key: string,
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+): ModelItem[] {
+  if (!key) return []
+  const entry = readCatalogMap(storage)[key]
+  if (!entry || !Array.isArray(entry.ids)) return []
+  const seen = new Set<string>()
+  const items: ModelItem[] = []
+  for (const rawId of entry.ids) {
+    if (typeof rawId !== 'string') continue
+    const id = rawId.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    items.push({ id, name: id, owned_by: '' })
+  }
+  return items
+}
+
+export function writeCachedModels(
+  key: string,
+  items: ModelItem[],
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
+): void {
+  if (!key || !storage) return
+  const seen = new Set<string>()
+  const ids: string[] = []
+  for (const item of items) {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  const catalog = readCatalogMap(storage)
+  catalog[key] = { ids, updatedAt: Date.now() }
+  const entries = Object.entries(catalog)
+    .sort((a, b) => (b[1]?.updatedAt ?? 0) - (a[1]?.updatedAt ?? 0))
+    .slice(0, MAX_CACHED_GATEWAYS)
+  try {
+    storage.setItem(storageKeys.llmModelCatalog, JSON.stringify(Object.fromEntries(entries)))
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export function buildModelSelectOptions(
+  models: ModelItem[],
+  currentModel: string,
+): Array<{ label: string; value: string }> {
+  const seen = new Set<string>()
+  const options: Array<{ label: string; value: string }> = []
+  const current = currentModel.trim()
+  for (const item of models) {
+    const id = item.id.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    options.push({ label: id, value: id })
+  }
+  if (current && !seen.has(current)) {
+    options.unshift({ label: current, value: current })
+  }
+  return options
 }

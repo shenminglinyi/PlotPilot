@@ -34,11 +34,16 @@
           获取模型列表
         </n-button>
       </div>
-      <n-auto-complete :value="profile.model" :options="modelOptions" :get-show="() => modelOptions.length > 0"
-        clearable :disabled="busy"
-        :placeholder="task ? '留空时该任务使用主力模型' : preset?.default_model || '输入模型 ID 或从列表选择'"
-        @update:value="profile.model = $event ?? ''" />
-      <small v-if="models.length">已获取 {{ models.length }} 个模型，输入关键词可筛选。</small>
+      <ModelSelector
+        ref="modelSelectorRef"
+        :model-value="profile.model"
+        :models="models"
+        :disabled="busy"
+        :loading="fetching"
+        :placeholder="task ? '留空时该任务使用主力模型' : preset?.default_model || '选择或输入模型 ID'"
+        @update:model-value="profile.model = $event"
+      />
+      <small v-if="models.length">已加载 {{ models.length }} 个可选模型，点击下拉框可切换，输入关键词可筛选。</small>
     </div>
     <label v-if="profile.protocol === 'openai'" :class="{ wide: hideModel }">
       <span>请求接口</span>
@@ -50,6 +55,7 @@
 
 <script setup lang="ts">
 import ThinkingMode from "@/components/workbench/ThinkingMode.vue"
+import ModelSelector from "@/components/workbench/ModelSelector.vue"
 import { computed, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
@@ -71,6 +77,7 @@ const props = defineProps<{
 const emit = defineEmits<{ fetch: [] }>()
 const message = useMessage()
 const originalURL = ref('')
+const modelSelectorRef = ref<InstanceType<typeof ModelSelector> | null>(null)
 const protocols = [
   { label: 'OpenAI 兼容', value: 'openai' },
   { label: 'Claude / Anthropic', value: 'anthropic' },
@@ -89,11 +96,6 @@ const urlPlaceholder = computed(() => {
   if (preset.value) return preset.value.default_base_url
   if (props.task) return '同协议留空时沿用主力地址'
   return '填写服务商提供的完整地址'
-})
-const modelOptions = computed(() => {
-  const term = profile.value.model.trim().toLowerCase()
-  return props.models.filter(item => item.id.toLowerCase().includes(term))
-    .map(item => ({ label: item.id, value: item.id }))
 })
 function clearCredentials() {
   const draft = profile.value
@@ -142,6 +144,12 @@ function finishURL() {
   }
   originalURL.value = profile.value.base_url
 }
+
+async function openModelList() {
+  await modelSelectorRef.value?.open()
+}
+
+defineExpose({ openModelList })
 </script>
 
 <style scoped>
