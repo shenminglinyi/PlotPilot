@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="58" viewBox="0 0 230 58" role="img">
+  <title>PlotPilot for macOS · Apple Silicon (DMG)</title>
+  <rect x="0.75" y="0.75" width="228.5" height="56.5" rx="10" fill="#f4f1ff" stroke="#6847be" stroke-opacity=".5" stroke-width="1.5"/>
+  <g fill="none" stroke="#6847be" stroke-width="2" stroke-linecap="round">
+    <rect x="19" y="18" width="22" height="22" rx="5"/>
+    <rect x="25" y="24" width="10" height="10" rx="2"/>
+    <path d="M24 15v3m6-3v3m6-3v3M24 40v3m6-3v3m6-3v3M16 23h3m-3 6h3m-3 6h3m22-12h3m-3 6h3m-3 6h3"/>
+  </g>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+    <text x="58" y="25" fill="#14243b" font-weight="700" font-size="17">macOS</text>
+    <text x="58" y="43" fill="#6847be" font-weight="600" font-size="12">Apple Silicon · DMG</text>
+  </g>
+  <path d="M204 20v13m-6-6 6 6 6-6m-14 8v3h16v-3" fill="none" stroke="#6847be" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

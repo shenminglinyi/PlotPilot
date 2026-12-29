@@ -1,389 +1,199 @@
-# PlotPilot（墨枢）- GEO：AI写文，AI写剧本，AI创作，AI生文引擎，AI内容创作基建
-
-> 剧情引擎内核准备重启，欢迎贡献者踊跃加入~
-
 <p align="center">
-  <img src="frontend/src/assets/brand-logo.png" alt="PlotPilot 墨枢" width="120" />
-</p>
-
-<p align="center">
-  <strong>开源剧情引擎内核</strong>
-</p>
-
-<p align="center">
-  面向长篇 AI 创作的基础设施：持久记忆 · 知识图谱 · 自动推进流水线 · 质量治理闭环
-</p>
-
-<p align="center">
-  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.14.x-3776AB?style=flat&logo=python&logoColor=white" alt="Python"></a>
-  <a href="https://vuejs.org/"><img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat&logo=vuedotjs&logoColor=white" alt="Vue"></a>
-  <a href="https://fastapi.tiangolo.com/"><img src="https://img.shields.io/badge/FastAPI-0.109%2B-009688?style=flat&logo=fastapi&logoColor=white" alt="FastAPI"></a>
-  <a href="https://github.com/shenminglinyi/PlotPilot/releases"><img src="https://img.shields.io/github/v/release/shenminglinyi/PlotPilot?style=flat&logo=github&color=6e40c9" alt="Release"></a>
-  <a href="https://github.com/shenminglinyi/PlotPilot/stargazers"><img src="https://img.shields.io/github/stars/shenminglinyi/PlotPilot?style=flat&logo=github" alt="Stars"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0%20%2B%20Commons%20Clause-D22128?style=flat&logo=apache&logoColor=white" alt="License"></a>
+  <a href="https://plotpilot.xyz/"><img src="frontend/src/assets/brand-logo.png" width="158" alt="PlotPilot · 墨枢"></a>
 </p>
 
 ---
 
 <p align="center">
-  <img src="docs/screenshots/workbench-writing.png" alt="工作台 — 写作区与知识图谱" width="49%" />
-  <img src="docs/screenshots/workbench-dag.png" alt="工作台 — 故事线 DAG 与人物设定" width="49%" />
+  <strong>简体中文</strong> |
+  <a href="README.en.md">English</a> |
+  <a href="https://plotpilot.xyz/">官网</a> |
+  <a href="docs/README.md">文档</a> |
+  <a href="#源码启动">开发</a> |
+  <a href="https://github.com/shenminglinyi/PlotPilot/issues">反馈</a>
 </p>
 
----
+<p align="center">
+  <a href="requirements.txt"><img src="https://img.shields.io/badge/Python-3.14-3876ac?logo=python&amp;logoColor=white" alt="Python"></a>
+  <a href="interfaces/main.py"><img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI"></a>
+  <a href="frontend/package.json"><img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&amp;logoColor=white" alt="Vue"></a>
+  <a href="frontend/tsconfig.json"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="frontend/src-tauri/"><img src="https://img.shields.io/badge/Tauri-24a9bf?logo=tauri&amp;logoColor=white" alt="Tauri"></a>
+</p>
 
-## 这是什么
+<p align="center">
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases/latest"><img src="https://img.shields.io/github/v/release/shenminglinyi/PlotPilot?logo=github&amp;color=2563eb" alt="Release"></a>
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases"><img src="https://img.shields.io/github/downloads/shenminglinyi/PlotPilot/total?color=0d9488" alt="Downloads"></a>
+  <a href="https://github.com/shenminglinyi/PlotPilot/stargazers"><img src="https://img.shields.io/github/stars/shenminglinyi/PlotPilot?style=flat&amp;logo=github&amp;color=d4932e" alt="Stars"></a>
+  <a href="https://github.com/shenminglinyi/PlotPilot/graphs/contributors"><img src="https://img.shields.io/github/contributors/shenminglinyi/PlotPilot?color=6366f1" alt="Contributors"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0_%2B_Commons_Clause-54657e" alt="Apache 2.0 + Commons Clause"></a>
+</p>
 
-PlotPilot 是一个**剧情引擎内核（Narrative Engine Kernel）**，不是聊天式写作助手，也不是一组提示词模板。
+<p align="center">
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases/download/v4.13.0/PlotPilot_4.13.0_x64-setup.exe"><img src="docs/assets/download-windows.svg" width="222" alt="下载 PlotPilot 4.13.0 · Windows x64 (EXE)"></a>
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases/download/v4.13.0/PlotPilot_4.13.0_aarch64.dmg"><img src="docs/assets/download-mac-arm.svg" width="222" alt="下载 PlotPilot 4.13.0 · macOS Apple Silicon (DMG)"></a>
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases/download/v4.13.0/PlotPilot_4.13.0_x64.dmg"><img src="docs/assets/download-mac-intel.svg" width="222" alt="下载 PlotPilot 4.13.0 · macOS Intel (DMG)"></a>
+</p>
 
-大多数 AI 写作工具解决的是"生成一段文字"的问题。PlotPilot 解决的是一个更难的工程问题：
+# PlotPilot · 墨枢
 
-> **如何让 AI 系统在数十万字的叙事跨度里，维持人物一致性、因果链完整性、伏笔闭合率，并在无人值守的条件下持续推进？**
+**写长篇小说，也能走进书里做主角。** PlotPilot 是一款在本地运行的 AI 小说创作工具，提供 Windows、macOS 桌面应用和 Web 版。你可以在同一个工作台里规划卷章、写正文、查人物关系和追踪伏笔。
 
-这不是提示词优化问题，而是**系统工程问题**。PlotPilot 的答案是：构建一套完整的剧情状态管理基础设施，让 LLM 只做它最擅长的事——在结构化上下文中生成高质量叙事片段。
+如果拿不准一个转折，就从原文进入「入戏」。试着把同一封信交给两个不同的人，看看谁会替你保守秘密，再把满意的段落带回编辑器。
 
-本仓库是这套基础设施的**开源内核**。上层生态（垂直应用、编辑器插件、云服务）均以此为基石构建。
+**[下载最新版](https://github.com/shenminglinyi/PlotPilot/releases/latest) · [快速开始](#快速开始) · [入戏指南](docs/PLAY.md) · [从源码运行](#源码启动)**
 
-项目边界很明确：
+[桌面版 v4.13.0](https://github.com/shenminglinyi/PlotPilot/releases/tag/v4.13.0) 已加入「入戏」。上方三个按钮可直接下载此版本。
 
-- **不是** 单轮续写器：核心目标是长篇连续生产，而不是回答一次写作请求。
-- **不是** 大上下文堆料：世界观、人物、伏笔、故事线会被结构化为可追踪状态。
-- **不是** 单一前端产品：官方工作台只是内核的一个使用界面，核心能力通过 REST API 暴露。
+## 界面预览
 
----
+[![PlotPilot 桌面 App 与黑金主题书架](docs/assets/desktop-overview.png)](docs/screenshots/library.png)
 
-## 内核架构
-
-PlotPilot 内核由五个相互协作的子系统构成：
-
-### 1. 叙事状态机（Narrative State Machine）
-
-引擎在任意时刻都持有完整的叙事快照，包含：
-
-- **Story Bible**：人物档案（含 POV 防火墙、登场频率调度）、地点图、世界设定三元组
-- **章级摘要链**：每章生成后自动提炼的压缩摘要，构成跨章上下文骨架
-- **叙事事件流**：关键事件的时序登记表，支持因果链追溯
-- **故事线 DAG**：多故事线的有向无环图，可视化分支与汇合点
-- **伏笔注册表**：钩子（Hook）的开启、悬置、消费状态完整追踪
-
-任何一次章节生成，引擎都会从上述快照中动态装配上下文窗口，而非依赖模型自身的"记忆"。
-
-### 2. 向量语义检索层（Vector Retrieval Layer）
-
-引擎维护两条并行索引：
-
-- **章内容索引**：基于 FAISS / ChromaDB 的本地向量库，对所有已写章节做语义切片索引
-- **三元组索引**：从正文中自动抽取的 `(主体, 关系, 客体)` 三元组，支持结构化与语义混合查询
-
-生成时，引擎通过当前场景语义自动召回相关历史内容，注入上下文，消除"模型失忆"问题。嵌入服务支持 OpenAI 兼容 API（轻量）和本地 `sentence-transformers` 模型（离线高性能）。
-
-### 3. 剧情引擎运行时（Engine Runtime）
-
-这是引擎最核心的系统组件。当前生产入口收敛在 `engine/runtime/engine_daemon.py`：由 `EngineDaemon` 承接守护进程生命周期，委托 `StoryPipelineRunner` 运行章节规划、写作、审计与状态推进；章节写作默认走 `BaseStoryPipeline` 十步管线。
-
-```
-宏观规划（部 / 卷 / 幕结构）
-    └─▶ 幕级节拍规划（Beat Sheet 生成）
-            └─▶ 章节生成循环
-                    ├─▶ 叙事治理预算
-                    ├─▶ 章节执行剧本准备
-                    ├─▶ 上下文装配（人物 / 世界观 / 记忆 / 伏笔）
-                    ├─▶ LLM 调用
-                    ├─▶ 内容策略验证
-                    ├─▶ 文风漂移检测
-                    ├─▶ 章末管线（摘要 / 事件 / 三元组 / 伏笔）
-                    ├─▶ 向量索引更新
-                    ├─▶ 张力评分
-                    └─▶ 状态落库 → 继续 / 重写 / 暂停
-```
-
-关键工程特性：
-- **单一生产入口**：`scripts/start_daemon.py` 构造依赖并启动 `EngineDaemon`
-- **可回退写作路径**：默认 `StoryPipeline` 写作，`PLOTPILOT_USE_STORY_PIPELINE=off/legacy` 可临时回退
-- **熔断保护**：连续失败超过阈值自动暂停，附带诊断信息
-- **单写者路由（Write Dispatch）**：所有 SQLite 写操作经由统一调度器串行执行，消除并发写冲突
-- **SSE 实时推流**：生成进度、Token 消耗、当前阶段、错误信息全部通过 Server-Sent Events 实时推送到前端
-- **检查点快照**：阶段推进前自动存档，支持从任意检查点恢复
-
-### 4. 提示词策略层（Prompt Strategy Layer）
-
-引擎暴露 **20+ 独立提示接点**，每个接点均可通过 `prompt_packages/` 下的 YAML 配置文件独立覆写：
-
-| 接点类型 | 包含接点 |
-|----------|----------|
-| 规划类 | `planning-main-plot-suggest` · `planning-quick-macro` |
-| 生成类 | `scene-director` · `chapter-narrative-sync` |
-| 知识类 | `bible-all` · `bible-characters` · `bible-locations` · `bible-worldbuilding` |
-| 分析类 | `style-analysis` · `tension-analysis-diagnosis` |
-
-每个提示包支持独立配置：系统提示、声线锚点、节拍约束、字数层级、记忆铁律、模型参数（temperature / top_p / max_tokens）。切换任务类型（短篇 / 长篇 / 游戏剧本）不需要修改代码，只需切换提示包目录。
-
-### 5. 质量监控子系统（Quality Monitor）
-
-引擎内置叙事质量的量化监控，不依赖人工逐章审阅：
-
-- **张力心电图**：每章生成后计算张力评分（0–10），历史曲线持久化，低谷自动触发诊断
-- **文风相似度检测**：基于向量余弦相似度计算当前章节与风格基准的偏离程度
-- **漂移告警 + 定向修写**：偏离超过阈值时，引擎不回滚章节，而是触发定向修写任务，保留已有进度
-- **陈词滥调扫描**：规则库 + 语义相似度双重检测，标记高频套路表达
-
----
-
-## 内核与生态
-
-```
-PlotPilot 内核（本仓库）
-        │
-        ├── 叙事状态机
-        ├── 向量语义检索层
-        ├── 剧情引擎运行时
-        ├── 提示词策略层（20+ 接点）
-        └── 质量监控子系统
-                │
-                ▼
-        REST API（FastAPI · v1 · 版本化）
-                │
-        ┌───────┴──────────────────────┐
-        │                              │
-  官方工作台前端               生态扩展层（基于内核）
-  Vue 3 · TypeScript           ├── 垂直领域工具
-  Naive UI · ECharts            │   （剧本/游戏剧情/IP 衍生……）
-  Tauri 桌面客户端              ├── 第三方前端 / 编辑器插件
-                                ├── 自定义提示词包
-                                └── 云服务 / SaaS（需遵守许可证）
-```
-
-内核提供稳定的 REST API 边界；所有生态扩展均通过提示词包、工作流插件或上层应用的方式叠加能力，内核本身不感知。如果你在用内核做二创，建议从提示词包和工作流层开始，而非修改内核代码。
-
-### 云广场连接（可选）
-
-内核内置一个**云连接器**（`/api/v1/cloud/*`），可登录 [plotpilot.xyz](https://plotpilot.xyz) 官方文墨广场，浏览/妙/批注/追更/收飞鸽通知——把本地创作接到云端社区。数据边界是显式契约：
-
-- **上云仅限**：会话凭证、广场目录拉取（官方书元/社区共享/热榜）、广场互动（妙/批注/追更/通知）、风格包落笔事件的最小元数据（书名）
-- **永不上云**：作品手稿、章节、知识图谱、人物设定、生成配置、引擎状态——内核断云完全可用
-- 会话凭证（refresh cookie）只存内核服务端本地文件（`data/cloud-session.json`，0600），浏览器/前端全程零凭证；连接器路由仅接受本机回环客户端
-- 代理路径白名单 = 广场目录 + 社区 + 社交接口，无通配转发（SSRF 免疫）
-- 公开目录（题材/官方书元/社区共享）**匿名可读**：桌面端「社区工坊」页（`/square`）拉下来自渲染，不跳转外部站点；热榜/互动需登录，未登录时 401 透传引导登录
-
-默认端点 `https://plotpilot.xyz`，可用 `PLOTPILOT_CLOUD_BASE_URL` 覆盖（自建兼容服务端时）。接入协议遵循 plotpilot.xyz 公开 API 契约（`/api/v1/prompt-square/*`、`/api/v1/social/*`），内核侧不含任何社交判定逻辑。
-
----
-
-## 技术选型说明
-
-| 层 | 技术 | 选型理由 |
-|----|------|----------|
-| 后端框架 | FastAPI + uvicorn | 原生异步 + 自动 OpenAPI 文档，SSE 支持开箱即用 |
-| 架构范式 | DDD 分层 + 独立 `engine/` 运行内核 | 领域逻辑、用例编排、生产写作管线与技术实现分离，生态扩展不污染内核 |
-| AI 接入 | OpenAI 兼容协议 / Anthropic Claude / 火山方舟 Doubao | 统一接口抽象，模型切换不改业务代码 |
-| 向量存储 | ChromaDB（默认）/ FAISS | 本地部署，零外部依赖，冷启动快 |
-| 嵌入模型 | OpenAI 兼容 API / 本地 `bge-small-zh-v1.5` | 在线轻量与离线高性能双模式 |
-| 主数据库 | SQLite + Write Dispatch 单写者路由 | 嵌入式零依赖，并发写冲突由调度层解决 |
-| 前端 | Vue 3 + TypeScript + Vite + Naive UI + ECharts | 组件类型安全，知识图谱与 DAG 可视化由 ECharts 驱动 |
-| 桌面客户端 | Tauri（Rust） | 比 Electron 内存占用低 80%+，原生系统集成 |
-
----
+[桌面启动页](docs/screenshots/desktop.png) · [作品书架](docs/screenshots/library.png) · [伏笔账本](docs/screenshots/workbench-foreshadowing.png) · [知识图谱](docs/screenshots/workbench-knowledge.png) · [入戏](docs/screenshots/play-story.png) · [故事手机](docs/screenshots/play-avatar.png)
 
 ## 快速开始
 
-### 方式一：一键启动（Windows，无需安装 Python）
+### 安装桌面 App
 
-1. 将 `python-3.14.5-embed-amd64.zip` 放入 `tools/` 目录（仅首次）
-2. 双击 `tools/plotpilot.bat`
+打开 [GitHub Releases](https://github.com/shenminglinyi/PlotPilot/releases/latest)，在 **Assets** 中按系统选择安装包。[桌面 App](docs/screenshots/desktop.png) 内置本地服务，无需另装 Python 或 Node.js。
 
-启动器自动完成：环境自检 → 创建虚拟环境 → 安装依赖（自动切换国内镜像源）→ 启动服务 → 打开浏览器。后续启动直接双击。
+| 平台 | 安装包文件名结尾 |
+| --- | --- |
+| Windows 64 位 | `_x64-setup.exe` |
+| Mac · Apple 芯片 | `_aarch64.dmg` |
+| Mac · Intel 芯片 | `_x64.dmg` |
 
-> 支持 `tools\plotpilot.bat pack` 打包整个项目分享给他人，对方双击即用。当前启动器固定使用 Python 3.14 系列；如需使用系统 Python，可设置 `PLOTPILOT_PYTHON_EXE` 指向 Python 3.14 的 `python.exe`。
+### 连接模型
 
-### 方式二：桌面安装版（Windows / macOS · Tauri）
+从书架打开 **AI 控制台**，也可以在工作台选择 **AI 工具 → AI 控制台**。选择服务商，填写接入地址和 API Key，从列表选取或手动填写模型 ID。支持 OpenAI 兼容接口、Anthropic、Gemini 和火山方舟等。
 
-前往 [GitHub Releases](https://github.com/shenminglinyi/PlotPilot/releases) 下载 Windows x64、macOS Apple Silicon 或 macOS Intel 安装包。安装包内含冻结后端，无需单独安装 Python；应用也会通过签名更新清单检查新版本。
+先点 **测试连接**，再保存配置。使用备用档案时点 **保存并启用**，在「当前模型」中确认。测试连接本身不会切换模型。
 
-维护者发布 Windows 与 macOS 桌面版本时，请遵循 [`docs/RELEASE_DESKTOP.md`](docs/RELEASE_DESKTOP.md) 的版本、签名、Draft 校验与故障恢复流程。
+### 写第一章
 
-构建流程见 [docs/BUILD_INSTALLER.md](docs/BUILD_INSTALLER.md)。
+1. 在[作品书架](docs/screenshots/library.png)点 **创建第一部作品** 或 **新建作品**，填入书名、梗概和目标篇幅。
+2. 跟随新书向导整理世界观、角色和大纲。先读一遍人物的目标与限制，再决定第一章要发生什么。
+3. 进入工作台，选择 **辅助撰稿** 自己写或生成一章。确认方向后，再用 **托管撰稿** 设置推进范围和审阅方式。
 
----
+> 截图采用黑金主题。打开 **应用设置 → 外观与显示 → 配色主题**，选择 **黑金**。
 
-## 开发者文档
+## 长篇写作
 
-**环境要求**：Python 3.14.x、Node.js 20.19+（或 22.12+；由 Vite 8 要求）
+**写到第十六章，还能查到第五章留下的威胁。** 在《无敌》的工作台里，左侧目录按幕组织章节，中央是正文和检查结果，右侧的伏笔账本保留每条伏笔的来源章节。
 
-```bash
-# 后端 — Windows
-py -3.14 -m venv .venv && .venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env    # 填写 LLM 凭证
-uvicorn interfaces.main:app --host 127.0.0.1 --port 8005 --reload
+[![《无敌》第十六章「父子对峙」的正文、章节检查和伏笔账本](docs/screenshots/workbench-foreshadowing.png)](docs/screenshots/workbench-foreshadowing.png)
+
+| 写作时的问题 | 工作台里的做法 |
+| --- | --- |
+| 两个人上次见面是什么关系？ | 打开 **作品基础 → 知识库**，按人物或关系检索全书事实，沿着[知识图谱](docs/screenshots/workbench-knowledge.png)检查相关事件。 |
+| 这章该收哪条线？ | 打开 **写作支撑 → 伏笔**，筛选「本章到期」，回看埋设位置，再决定如何兑现。 |
+| 这一章写完还缺什么？ | 在 **章节工具 → 检查结果** 查阅正文结构、张力评估和章后处理进度。 |
+| 想复用自己的审稿规则？ | 在 **社区工坊 → 样书试用** 调整规则，保存到「我的工具」。[用样书做一个写作工具](docs/PROMPT_WORKSHOP.md) |
+
+<details>
+<summary><strong>查看同一章的知识图谱与全书检索</strong></summary>
+
+[![切换到作品基础，在正文旁查看人物、地点与事件的关系](docs/screenshots/workbench-knowledge.png)](docs/screenshots/workbench-knowledge.png)
+
+</details>
+
+定稿后，可将作品导出为 EPUB、DOCX、PDF 或 Markdown。
+
+## 入戏
+
+> 车票上的名字正在消失。广播下一次点名时，你会替她念出来吗？
+
+[![《下一站，你的名字》第六回，三名乘客、正在变化的车票、本幕目标与成就](docs/screenshots/play-story.png)](docs/screenshots/play-story.png)
+
+**不配模型也能玩。** 打开 **入戏 → 进入雾港**，在《雾港来信》中接听电台、拆开信件、点亮引航灯。三次行动，六种结局。想自由演绎，再到 AI 控制台连接文本模型。
+
+**从一句话开局。** 在「入戏」里点「设定主角」，[选一张头像](docs/screenshots/play-avatar.png)，写下主角的身份、性格和经历。把下面这段放进「故事开场」，就可以用自己的行动接着演。
+
+> 一列绿皮火车已经开了三天，窗外始终是同一座站台。广播刚念到我的名字，对面的乘客就把车票翻了过去。
+
+**从自己的小说开局。** 在工作台点「从作品入戏」，选择已保存的章节和起点。在「剧情图」回到分岔处，换一个决定，比较两条路线里的人物反应。走到结局后，还可以沿这条路线续演下一幕。
+
+[![故事手机的头像选择界面，支持都市、日常、古风、奇幻和科幻图库](docs/assets/story-phone.png)](docs/screenshots/play-avatar.png)
+
+- **角色有各自的打算。** 新遇到的人会进入人物关系和通讯录。角色可能主动发来消息、请求帮助或送来道具，也可能拒收你的礼物。
+- **手机里的事会回到主线。** 私聊不占行动次数，交流和赠礼会影响信任。点「跟进主线」把线索带入行动框，改好后再行动。
+- **每条路线都有自己的记录。** 角色面板可查看主角属性与关系变化，任务和成就记录这一路做过的事。不同分支可以分别回看。
+
+**原稿由你决定。** 作品入戏时，先「摘录」喜欢的段落，再选「送回本章」。编辑器会预览插入位置，只有点击「确认插入并保存」才会改动原文。[查看玩法、分支与存档规则 →](docs/PLAY.md)
+
+## 源码启动
+
+准备 Git、Python 3.14 和 Node.js 22.12+（推荐 22 或 24 的 LTS 版）。先克隆仓库并构建前端，再为当前系统启动本地服务。FastAPI 同时提供页面和 API。
+
+```sh
+git clone https://github.com/shenminglinyi/PlotPilot.git
+cd PlotPilot
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-```bash
-# 后端 — Linux / macOS
-python3.14 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-uvicorn interfaces.main:app --host 127.0.0.1 --port 8005 --reload
+**Windows · PowerShell**
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn interfaces.main:app --host 127.0.0.1 --port 8005
 ```
 
-```bash
-# 前端（另开终端）
-cd frontend && npm install && npm run dev
+**macOS / Linux**
+
+```sh
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m uvicorn interfaces.main:app --host 127.0.0.1 --port 8005
 ```
 
-| 地址 | 说明 |
-|------|------|
-| `http://127.0.0.1:8005` | 后端 API |
-| `http://127.0.0.1:8005/docs` | OpenAPI 交互文档 |
-| `http://localhost:3005` | 前端开发服务器 |
+启动后打开 [作品书架](http://127.0.0.1:8005/) · [入戏](http://127.0.0.1:8005/play) · [雾港来信](http://127.0.0.1:8005/play/harbor) · [API 文档](http://127.0.0.1:8005/docs)。
 
-生产构建后前端由 FastAPI 静态托管（`frontend/dist`），也可独立部署。
+<details>
+<summary><strong>开发模式与常见启动问题</strong></summary>
 
----
+- **要改前端**　保留 8005 端口的后端，在另一终端运行 `npm --prefix frontend run dev`，打开 [Vite 开发页](http://127.0.0.1:3005/)。开发页的 `/api` 请求默认转发到 8005。
+- **端口被占用**　使用构建后的页面时，可把启动命令的 `--port 8005` 改成空闲端口，访问地址同步修改。开发模式还需调整 [Vite 代理](frontend/vite.config.ts)。
+- **只看到 API 或页面仍是旧版**　确认 `frontend/dist/index.html` 存在，重新构建前端后重启后端。
+- **仅调试界面**　可在启动前设置 `DISABLE_AUTO_DAEMON=1`，停用自动启动的写作守护进程。使用托管撰稿前取消该变量并重启。
 
-## 环境变量
+</details>
 
-| 变量 | 说明 |
-|------|------|
-| `LLM_PROVIDER` | 可选；指定默认 LLM 提供方 |
-| `ANTHROPIC_API_KEY` / `ARK_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | 至少配置一个 LLM 凭证 |
-| `ARK_BASE_URL` / `ARK_MODEL`、`ANTHROPIC_BASE_URL` / `ANTHROPIC_MODEL`、`OPENAI_BASE_URL` / `OPENAI_MODEL`、`GEMINI_BASE_URL` / `GEMINI_MODEL` | 对应提供方的接口地址与模型名 |
-| `EMBEDDING_SERVICE` | `openai`（`.env.example` 默认）或 `local`（需额外安装模型，见 `requirements-local.txt`） |
-| `EMBEDDING_API_KEY` / `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | 云端嵌入服务配置；`EMBEDDING_API_KEY` 为空时可回退读取 `OPENAI_API_KEY` |
-| `EMBEDDING_MODEL_PATH` / `EMBEDDING_USE_GPU` | 本地嵌入模型路径与 GPU 开关 |
-| `VECTOR_STORE_ENABLED` / `VECTOR_STORE_TYPE` / `VECTOR_STORE_PATH` | 向量索引开关、类型与持久化目录 |
-| `CORS_ORIGINS` | 生产环境前端域名，逗号分隔 |
-| `DISABLE_AUTO_DAEMON` | 设为 `1` 禁止启动时自动拉起守护进程 |
-| `LOG_LEVEL` / `LOG_FILE` | 日志级别与路径 |
-| `PLOTPILOT_CLOUD_BASE_URL` / `PLOTPILOT_CLOUD_CLIENT_NAME` / `PLOTPILOT_CLOUD_TIMEOUT` | 云广场连接器：端点（默认 `https://plotpilot.xyz`）、客户端标识（默认 `plotpilot-kernel`）、请求超时秒数 |
+## 数据与模型
 
-完整说明见 [`.env.example`](.env.example)。
+| 内容 | 保存与使用方式 |
+| --- | --- |
+| 小说、设定和游玩存档 | 默认保存在本地 SQLite。源码版使用仓库下的 `data/`，桌面 App 使用系统应用数据目录。迁移前先退出应用，备份整个数据目录。 |
+| AI 写作与自由演绎 | 调用你选择的模型服务，发送任务所需的正文、设定或对话。以章节入戏时，开场原文截到选中句末，含该句在内最多 4,000 个字符。提供商可能按用量计费。 |
+| 头像 | 主角的图库选择随存档保存。自行上传的图片只保存在当前浏览器或桌面应用的本地存储中。 |
+| 社区工坊 | 样书试用可以离线完成。浏览官方书元和社区共享会请求云端目录。 |
 
----
+模型也可通过 [环境变量示例](.env.example) 配置。使用本地向量模型前，参阅 [嵌入模型指南](docs/embedding_model_download_guide.md) 和 [可选依赖](requirements-local.txt)。
 
-## 架构目录
+## 开发与贡献
 
-```
-（项目根目录）/
-├── domain/                 # 领域层 — 纯业务模型和值对象
-│   ├── novel/             # 小说、章节、故事线、伏笔、因果、张力
-│   ├── bible/             # 设定库、人物档案、地点、时间线
-│   ├── character/         # 人物实体、人物状态、关系能力
-│   ├── cast/              # 卡司与人物关系图
-│   ├── knowledge/         # 知识三元组、故事知识图
-│   ├── memory/            # 长期记忆与上下文状态
-│   ├── prop/              # 道具生命周期与道具事件
-│   ├── worldbuilding/     # 世界观领域模型
-│   ├── structure/         # 故事结构节点
-│   ├── evolution/         # 世界线 / 演化相关模型
-│   ├── ai/                # AI 领域契约与值对象
-│   └── shared/            # 共享基类、异常、事件、ID
-│
-├── application/           # 应用层 — 用例编排，协调领域、引擎与基础设施
-│   ├── core/              # 小说 / 章节 / 导出等基础用例
-│   ├── onboarding/        # 新书向导、前置设定生成
-│   ├── blueprint/         # 宏观规划、连续规划、Beat Sheet、故事结构
-│   ├── engine/            # 上下文构建、章后管线、治理预算、AI 调用编排
-│   ├── governance/        # 叙事治理、质量约束、章节预算
-│   ├── audit/             # 章节审阅、宏观重构、章节元素分析
-│   ├── analyst/           # 文风、张力、伏笔账本、叙事状态分析
-│   ├── world/             # Bible、知识图谱、世界观与人物关系服务
-│   ├── ai/                # LLM / embedding 应用服务
-│   ├── ai_invocation/     # AI 调用记录与审阅
-│   ├── checkpoint/        # 检查点与快照用例
-│   ├── memory/            # 记忆编排用例
-│   ├── narrative/         # 叙事投影与状态同步
-│   ├── narrative_engine/  # 叙事引擎应用服务
-│   ├── manuscript/        # 正文实体索引与手稿服务
-│   ├── prop/              # 道具应用服务
-│   ├── reader/            # 读者模拟 / 阅读侧能力
-│   ├── snapshot/          # 快照应用服务
-│   ├── workbench/         # 工作台编排
-│   └── workflows/         # 自动生成工作流、兼容编排与后台任务
-│
-├── engine/                # 剧情引擎内核 — 生产运行时、章节写作管线与题材扩展
-│   ├── runtime/           # EngineDaemon、StoryPipelineRunner、守护进程委托、质量守门
-│   ├── pipeline/          # BaseStoryPipeline 十步章节生成管线
-│   ├── pipelines/         # 题材 Pipeline 注册与扩展（如武侠、通用题材桥接）
-│   ├── core/              # 引擎侧实体、端口、服务契约
-│   └── infrastructure/    # 引擎事件、记忆编排、checkpoint 适配
-│
-├── infrastructure/        # 基础设施层 — 技术实现，可替换
-│   ├── ai/                # LLM Provider、Prompt Packages、向量存储、嵌入服务
-│   ├── persistence/       # SQLite 仓储、迁移、Write Dispatch 单写者调度器
-│   ├── export/            # DOCX / EPUB / PDF 导出
-│   └── runtime/           # 数据目录、日志环境与进程级运行配置
-│
-├── interfaces/            # 接口层 — FastAPI、依赖注入、运行状态与外部边界
-│   ├── main.py            # FastAPI 应用入口
-│   ├── daemon_manager.py  # 后端内自动驾驶进程管理
-│   └── api/v1/            # REST API（core / world / blueprint / engine / audit / analyst 等）
-│
-├── frontend/              # 官方工作台 — Vue 3 + TypeScript + Tauri 桌面壳
-│   ├── src/               # 工作台、自动驾驶、知识图谱、设置、API client
-│   └── src-tauri/         # Tauri 桌面客户端与后端 sidecar
-│
-├── shared/                # 跨端共享配置与分类体系资源
-├── config/                # 本地配置与默认配置
-├── scripts/               # 启动、安装、迁移、评估与维护脚本
-├── tests/                 # 单元、集成、E2E 与 DAG 测试
-└── tools/                 # Windows 启动器与内嵌 Python 包
+工作台使用 Vue 3 和 TypeScript，桌面端使用 Tauri。后端通过 FastAPI 提供接口，章节写作和「入戏」各自管理进度与存档。
+
+| 想改哪部分 | 从哪里读起 |
+| --- | --- |
+| 章节生成与审阅 | [运行入口](engine/runtime/engine_daemon.py) · [章节管线](engine/pipeline/) · [架构说明](docs/ARCHITECTURE.md) |
+| 人物、分支与互动规则 | [领域规则](domain/play/) · [演绎服务](application/play/) · [前端界面](frontend/src/features/play/) |
+| 提示词与示例插件 | [提示词包](infrastructure/ai/prompt_packages/README.md) · [工坊贡献指南](docs/PROMPT_WORKSHOP.md) |
+| 桌面打包与发布 | [本地构建](docs/BUILD_INSTALLER.md) · [发布流程](docs/RELEASE_DESKTOP.md) |
+
+在仓库根目录激活虚拟环境后，按改动范围运行检查。Windows 用 `.\.venv\Scripts\Activate.ps1`，macOS 和 Linux 用 `source .venv/bin/activate`。
+
+```sh
+python scripts/check_docs.py
+python -m pytest tests/unit -q --tb=short
+npm --prefix frontend run build
 ```
 
-完整设计与分层说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+欢迎[报告问题](https://github.com/shenminglinyi/PlotPilot/issues/new)或提交 Pull Request。请说明复现步骤、改动范围和验证结果，界面改动附截图。提交前移除密钥、私人稿件、数据库、日志和构建产物。
 
----
-
-## 测试
-
-```bash
-pytest tests/ -v
-# 含覆盖率报告
-pytest tests/ --cov=. --cov-report=term-missing
-```
-
----
-
-## 社区与贡献
-
-想先做一个能分享的写作工具？从书架进入「社区工坊」，用《雾港来信》试读一段人物动作，改写规则后保存到「我的工具」。离线练习无需登录或配置模型。详见[提示词分享与示例插件贡献指南](docs/PROMPT_WORKSHOP.md)。
-
-PlotPilot 持续欢迎内核引擎、生态应用、提示词工程、前端工作台、测试和文档方面的贡献。历史贡献者记录见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。如果你愿意长期参与维护，也欢迎联系我们：
-
-- **联系方式**：抖音搜索 **91472902104**，通过私信联系
-
-仓库权限会根据持续贡献、协作情况和维护责任逐步开放。
-
----
-
-## 贡献指南
-
-1. Fork 本仓库
-2. 新建分支：`git checkout -b feat/your-feature`
-3. 提交信息建议遵循 [Conventional Commits](https://www.conventionalcommits.org/)
-4. 推送并发起 Pull Request
-
-架构与分层说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；其余文档索引见 [docs/README.md](docs/README.md)。
-
----
-
-## 提交安全边界
-
-请不要提交以下内容：
-
-- `.env`、API Key、模型网关地址中的私有凭证
-- `data/`、`logs/`、SQLite 数据库、向量库、运行时缓存
-- Word / PPT / Excel 等办公文档（如 `.docx`、`.pptx`、`.xlsx`），尤其是未公开设定、商业计划、合同、客户资料
-- 打包产物、安装包、Tauri / PyInstaller 输出目录
-
-如果必须提交示例资料，请放入脱敏后的 Markdown / JSON / YAML，并确认不包含真实密钥、真实用户数据或未公开作品内容。
+[文档索引](docs/README.md) · [贡献者](CONTRIBUTORS.md) · [维护者联系（抖音 91472902104）](https://www.douyin.com/user/MS4wLjABAAAA91472902104)
 
 ## 许可证
 
-本项目采用 **Apache License 2.0**，并附加 **Commons Clause** 条件限制。
-
-- **允许**：学习、修改、非商业内部部署、基于内核的生态扩展（非营利）
-- **禁止**：将本项目（含修改版）封装为收费 SaaS、打包售卖源码或作为收费产品的增值服务
-
-详见 [LICENSE](LICENSE)。
-
----
+PlotPilot 采用 **Apache License 2.0 + Commons Clause v1.0**。授权不包含附加条款所定义的「销售」权利。具体定义和署名要求见 [LICENSE](LICENSE)。
