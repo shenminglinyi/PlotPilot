@@ -98,7 +98,11 @@ def beat(**changes):
             },
         ],
     }
-    return json.dumps({**values, **changes}, ensure_ascii=False)
+    # Supply the same inline casting contract used by the opening and late arrivals.
+    payload = deepcopy({**values, "player_portrait": {"id": "city-5", "gender": "男", "age": "青年"}, **changes})
+    for card in [*(payload.get("spec") or {}).get("cast", []), *payload.get("people", [])]:
+        card.setdefault("portrait", {"id": "city-2", "gender": "女", "age": "青年"})
+    return json.dumps(payload, ensure_ascii=False)
 
 
 @pytest.fixture(scope="module")
@@ -1277,3 +1281,749 @@ def test_overdue_only_prompts_for_current_branch_and_respects_other_focus():
     assert guidance(state, "", False)["已超过预定回合"]["逾期回合"] == 3
     assert "已超过预定回合" not in guidance(state, "打开琴盒", False)
     assert "已超过预定回合" not in guidance(state, "", True)
+
+
+async def test_newcomer_takes_initiative_speaks_and_carries_only_this_branch(store):
+    card = {
+        "name": "领航员",
+        "relation": "同事",
+        "drive": "PRIVATE_寻找母星",
+        "voice": "冷静",
+        "temperament": "谨慎",
+        "boundary": "不弃舰",
+    }
+    spec = {"mode": "story", "experience": "太空探索", "background": "你在星舰上。", "cast": [card]}
+    scene = dict(events=[], dispatch="", delta={}, spec=spec)
+    visitor = {
+        "name": "铁鸦",
+        "status": "拦住闸门",
+        "identity": "修理机器人",
+        "drive": "PRIVATE_取回芯片",
+        "boundary": "PRIVATE_不能联网",
+        "intent": "请先修好我的天线",
+    }
+
+    class SpaceModel(ScriptedModel):
+        async def generate(self, prompt, config):
+            if config.response_format:
+                return await super().generate(prompt, config)
+            self.calls.append(prompt.to_messages())
+            return SimpleNamespace(content=next(self.replies), token_usage=SimpleNamespace(total_tokens=6))
+
+    model = SpaceModel(
+        beat(
+            **scene,
+            text="星舰驶入荒废的中继站，导航灯已经熄灭。",
+            tasks=[
+                {"op": "offer", "id": "main", "condition": "让导航灯亮起"},
+            ],
+        ),
+        beat(
+            **scene,
+            text="铁鸦伸出一条机械臂。“请先修好我的天线。”",
+            people=[visitor],
+            minds={"铁鸦": {"plan": "PRIVATE_赶在停电前拆锁"}},
+            tasks=[
+                {
+                    "op": "offer",
+                    "title": "取得维修许可",
+                    "owner": "铁鸦",
+                    "kind": "trust",
+                    "quote": "请先修好我的天线",
+                    "within": 2,
+                }
+            ],
+        ),
+        "“天线能用了，拿着我的通行证。”\n⟦靠近⟧",
+        beat(
+            **scene,
+            text="铁鸦自顾自拆开门锁。导航灯在控制台上亮起。",
+            people=[],
+            tasks=[{"op": "done", "id": "main", "quote": "导航灯在控制台上亮起"}],
+            ending="引航",
+            reason="你修好了电路。",
+        ),
+        beat(**scene, text="越过中继站，星舰遇到了一场电磁风暴。", people=[]),
+    )
+    service = PlayService(store, Narrator(model))
+    source = {**harbor_source(False), "goal": "点亮导航灯", "role": "机械师"}
+    root = await service.create(source, "open", 0)
+    uid = root["id"]
+    meet = await service.update(uid, root["version"], "act", text="走进中继站", request_id="meet")
+    j = meet["scene"]["journey"]
+    assert j["people"][0]["relation"] == "修理机器人" and j["people"][0]["first"]["turn"] == 1
+    assert j["tasks"][0]["condition"] == "让导航灯亮起"
+    assert "PRIVATE" not in str(meet) and "effects" not in meet["scene"]
+    talk = await service.update(uid, meet["version"], "act", text="对铁鸦说：天线修好了。", request_id="talk")
+    assert "PRIVATE_取回芯片" in str(model.calls[2]) and "PRIVATE_寻找母星" not in str(model.calls[2])
+    assert "⟦" not in str(talk) and "PRIVATE" not in str(talk)
+    j = talk["scene"]["journey"]
+    assert j["people"][0]["trust"] == 60 and j["tasks"][1]["state"] == "done"
+    assert {"meet", "task", "trust"} <= {b["id"] for b in j["badges"] if b["earned"]}
+    end = await service.update(uid, talk["version"], "finish", text="修好导航灯的电路", request_id="fix")
+    active = json.loads(model.calls[3])["本回主动者"]
+    assert active == {"姓名": "铁鸦", "要做的事": "PRIVATE_赶在停电前拆锁", "态度": "信任"}
+    assert end["scene"]["journey"]["tasks"][0]["state"] == "done"
+    assert not any(p["present"] for p in end["scene"]["journey"]["people"])
+    assert present(store.load(uid)) == end
+    sequel = await service.sequel(uid, end["version"], "穿过电磁风暴", 0)
+    second = sequel["scene"]["journey"]
+    assert second["tasks"][0]["title"] == "穿过电磁风暴" and second["tasks"][0]["state"] == "active"
+    assert next(p for p in second["people"] if p["name"] == "铁鸦")["trust"] == 60
+    assert next(b for b in second["badges"] if b["id"] == "goal")["earned"] == {"act": 1, "turn": 3}
+    assert "PRIVATE" not in str(sequel)
+    back = await service.update(uid, end["version"], "resume", node_id=root["scene"]["id"])
+    assert back["scene"]["journey"] == root["scene"]["journey"]
+    again = await service.update(uid, back["version"], "act", text="走进中继站", request_id="again")
+    assert again["scene"] == meet["scene"] and len(model.calls) == 5
+
+
+async def test_dialogue_stream_hides_fragmented_verdict():
+    from application.play.dialogue import reply
+
+    class Stream:
+        async def stream_generate(self, prompt, config):
+            for part in ["“别再", "来找我。”\n⟦", "疏", "远⟧"]:
+                yield part
+
+    previous = dict(
+        time="三更",
+        location="驿站",
+        weather="still",
+        vista="ink",
+        people=[{"name": "驿丞", "status": "守门"}],
+        clues=[],
+        board={},
+        text="驿丞把门推开。",
+    )
+    frames = []
+    result, _ = await reply(
+        Stream(),
+        frames.append,
+        {"cast": [{"name": "驿丞"}]},
+        [previous],
+        "对驿丞说：我要闯进去。",
+        "信使",
+        ["驿丞"],
+    )
+    assert result["effects"]["trust"] == {"驿丞": -10}
+    assert frames[-1]["text"] == result["text"] == "“别再来找我。”"
+    assert "疏" not in str(frames) and "⟦" not in str(frames)
+
+
+async def test_challenge_talk_counts_and_empty_finish_cannot_advance_meters(store):
+    npc = {"name": "船主", "status": "掌舵"}
+    opening = beat(
+        text="船主推开窗户，喊你过来对一下口令。",
+        people=[npc],
+        tasks=[{"op": "offer", "kind": "talk", "owner": "船主", "title": "对口令", "quote": "对一下口令"}],
+    )
+    model = ScriptedModel(
+        opening,
+        beat(text="船主对上口令，转动了舵轮。", people=[npc], delta={"进度": 25}),
+        beat(
+            text="港外响起巨响，潮水渐渐退去。",
+            delta={"进度": 25},
+            trust={"船主": 20},
+            ending="退潮",
+            reason="潮水退去。",
+        ),
+    )
+    service = PlayService(store, Narrator(model))
+    root = await service.create(harbor_source(False), "open", 0)
+    mid = await service.update(root["id"], 1, "act", text="对船主说：旧港。", request_id="say")
+    assert mid["scene"]["journey"]["tasks"][1]["state"] == "done"
+    end = await service.update(root["id"], 2, "finish", request_id="wait")
+    assert not end["scene"]["board"]["result"]
+    assert end["scene"]["board"]["meters"][0]["value"] == 35
+    assert end["scene"]["board"]["contacts"][0]["trust"] == 55
+    assert end["scene"]["journey"]["tasks"][0]["state"] != "done"
+
+
+def phone_opening():
+    return beat(
+        spec={
+            "mode": "story",
+            "experience": "旧港",
+            "background": "你刚刚到达旧港。",
+            "cast": [
+                {
+                    "name": "领航员",
+                    "relation": "同事",
+                    "drive": "PRIVATE_寻找旧船",
+                    "voice": "简短",
+                    "temperament": "谨慎",
+                    "boundary": "绝不离岗",
+                    "subtext": "PRIVATE_害怕告别",
+                    "example": "下锚。",
+                },
+            ],
+        },
+        people=[
+            {"name": "领航员", "status": "正在靠岸"},
+            {"name": "访客", "status": "站在岸边", "drive": "PRIVATE_访客寻亲", "identity": "旅行者"},
+        ],
+        minds={
+            "领航员": {"memory": "在港口遇见你", "plan": "PRIVATE_修好船帆"},
+            "访客": {"plan": "PRIVATE_访客的计划"},
+            "未登场": {"plan": "PRIVATE_幕后"},
+        },
+        dispatch="",
+        events=[],
+        delta={},
+    )
+
+
+def test_phone_http_profile_stream_private_history_and_idempotency(store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from interfaces.api.dependencies import get_llm_service
+    from interfaces.api.v1.play import repo, router
+
+    class Chat(ScriptedModel):
+        async def stream_generate(self, prompt, config):
+            self.calls.append(prompt.to_messages())
+            assert "手机上与玩家一对一发消息" in prompt.system
+            yield "我在"
+            yield "码头。"
+            yield "⟦靠近⟧"
+
+    model = Chat(phone_opening())
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[repo] = lambda: store
+    app.dependency_overrides[get_llm_service] = lambda: model
+    with TestClient(app) as client:
+        root = client.post("/play/runs", json={"mode": "open"}).json()
+        url = "/play/runs/" + root["id"]
+        info = url + "/character"
+        assert "PRIVATE" not in str(root)
+        profile = client.get(info, params={"name": "领航员", "version": 1}).json()
+        assert profile["traits"]["subtext"] == "PRIVATE_害怕告别"
+        assert profile["mind"]["plan"] == "PRIVATE_修好船帆"
+        assert profile["memories"] == ["在港口遇见你"] and "访客" not in str(profile)
+        assert client.get(info, params={"name": "未登场", "version": 1}).status_code == 404
+        msg = {
+            "operation": "message",
+            "version": 1,
+            "text": "只有你知道的暗号",
+            "recipient": "领航员",
+            "request_id": "p1",
+        }
+        assert client.post(url, json={**msg, "recipient": "未登场"}).status_code == 422
+        assert client.post(url, json={**msg, "text": "  "}).status_code == 422
+        data = client.post(url + "?stream=true", json=msg).text
+        assert "PRIVATE" not in data and "⟦" not in data and "event: preview" in data
+        saved = client.get(url).json()
+        assert saved["version"] == 2 and saved["path"] == root["path"] and saved["history"] == root["history"]
+        assert saved["scene"]["journey"]["messages"][0]["reply"] == "我在码头。"
+        assert saved["scene"]["journey"]["people"][0]["trust"] == 50
+        assert client.post(url, json=msg).json() == saved and len(model.calls) == 2
+        assert client.get(info, params={"name": "领航员", "version": 1}).status_code == 409
+        assert "PRIVATE_修好船帆" in str(model.calls[1]) and "PRIVATE_访客" not in str(model.calls[1])
+        for version, recipient in [(2, "访客"), (3, "领航员")]:
+            change = {
+                **msg,
+                "version": version,
+                "recipient": recipient,
+                "text": "还在吗？",
+                "request_id": str(version),
+            }
+            assert "event: saved" in client.post(url + "?stream=true", json=change).text
+        assert "只有你知道的暗号" not in str(model.calls[2]) and "PRIVATE_访客寻亲" in str(model.calls[2])
+        assert "只有你知道的暗号" in str(model.calls[3]) and "PRIVATE_访客" not in str(model.calls[3])
+        assert client.get(url).json()["scene"]["journey"]["tasks"][1]["state"] == "done"
+
+
+async def test_phone_ended_scene_absent_recipient_failure_forks_and_sequel(store):
+    class Model(ScriptedModel):
+        async def generate(self, prompt, config):
+            if config.response_format:
+                return await super().generate(prompt, config)
+            self.calls.append(prompt.to_messages())
+            return SimpleNamespace(content=next(self.replies), token_usage=SimpleNamespace(total_tokens=5))
+
+    ending = beat(
+        text="客人已经离开，港口只剩下一艘空船。",
+        people=[],
+        events=[],
+        delta={},
+        ending="归航",
+        reason="天亮了",
+    )
+    model = Model(
+        phone_opening(), ending, "", "还在远方。", "只在旧港。", ending, phone_opening(), "记得你给我的信。"
+    )
+    svc = PlayService(store, Narrator(model))
+    root = await svc.create(harbor_source(False), "open", 0)
+    uid = root["id"]
+
+    async def send(r, text, key):
+        return await svc.update(uid, r["version"], "message", recipient="访客", text=text, request_id=key)
+
+    end = await svc.update(uid, 1, "finish", request_id="end")
+    with pytest.raises(NarrationFailed):
+        await send(end, "在哪里？", "a")
+    assert present(store.load(uid)) == end
+    sent = await send(end, "在哪里？", "a")
+    assert sent["scene"]["ending"] == "归航" and sent["scene"]["turn"] == 1
+    back = await svc.update(uid, sent["version"], "resume", node_id=root["scene"]["id"])
+    assert not back["scene"]["journey"]["messages"]
+    parent = await send(back, "从未说过的秘密", "b")
+    old = await svc.update(uid, parent["version"], "resume", node_id=end["scene"]["id"])
+    assert "从未说过的秘密" not in str(old) and "还在远方" in str(old)
+    restored = await svc.update(uid, old["version"], "resume", node_id=root["scene"]["id"])
+    alternate = await svc.update(uid, restored["version"], "finish", request_id="alt")
+    assert alternate["scene"]["id"] != end["scene"]["id"]
+    assert "从未说过的秘密" in str(alternate) and "还在远方" not in str(alternate)
+    sequel = await svc.sequel(uid, alternate["version"], "重逢", 0)
+    assert "从未说过的秘密" not in model.calls[-1]
+    assert sequel["source"]["story_id"] == alternate["id"]
+    assert sequel["scene"]["journey"]["messages"] == alternate["scene"]["journey"]["messages"]
+    await svc.update(sequel["id"], 1, "act", text="对访客说：你还记得吗？", request_id="live")
+    assert "从未说过的秘密" in str(model.calls[-1]) and "还在远方" not in str(model.calls[-1])
+
+
+def test_private_messages_stay_out_of_director_and_preserve_newcomer_traits():
+    from domain.play.dialogue import dossier
+    from domain.play.progression import Journey
+
+    details = {
+        "identity": "访客",
+        "temperament": "谨慎",
+        "voice": "爱反问",
+        "subtext": "躲雨",
+        "drive": "找人",
+        "boundary": "不进城",
+        "example": "你说呢？",
+        "ties": {"旧友": "同窗"},
+    }
+    node = {
+        "turn": 0,
+        "people": [{"name": "南风", "status": "进屋"}],
+        "text": "南风推开了门。",
+        "effects": {"actors": {"南风": details}},
+        "inbox": [{"name": "南风", "text": "隐秘问题", "reply": "隐秘答案"}],
+    }
+    journey = Journey({"goal": "寻人"}, [node])
+    profile = dossier(journey.card("南风"), [node])
+    assert profile["traits"] == {k: v for k, v in details.items() if k not in ("identity", "ties")}
+    assert profile["ties"] == details["ties"]
+    assert "隐秘" not in str(journey.direction())
+    assert "隐秘" not in str(journey.cards("南风"))
+    assert journey.public()["tasks"][1]["state"] == "done"
+
+
+async def test_initiative_private_consequences_and_main_plot_replay(store):
+    class Actor(ScriptedModel):
+        async def generate(self, prompt, config):
+            if config.response_format:
+                return await super().generate(prompt, config)
+            self.calls.append(prompt.to_messages())
+            return SimpleNamespace(content=next(self.replies), token_usage=SimpleNamespace(total_tokens=4))
+
+    signal = "我得趁涨潮前补帆。你能带一卷细线来吗？"
+    deal = "我会把西门的钥匙留给你。"
+    result = "西门边多了一把铜钥匙。"
+    offer = {"name": "领航员", "text": signal, "kind": "求助", "impact": "涨潮前需要细线补帆"}
+    reply = (
+        deal
+        + '\n⟦{"bond":"靠近","kind":"约定","impact":"领航员愿意给玩家留钥匙","quote":"把西门的钥匙留给你"}⟧'
+    )
+    model = Actor(
+        phone_opening(),
+        beat(text="你沿栈桥走到集市，领航员回到了船上。", people=[], events=[], delta={}, incoming=offer),
+        reply,
+        "正往港口走。",
+        reply,
+        beat(
+            text="你提着细线走回港口。" + result,
+            people=[],
+            events=[],
+            delta={},
+            phone_payoffs={"P2": result},
+            incoming={**offer, "text": "再带一卷线吧。"},
+        ),
+    )
+    svc = PlayService(store, Narrator(model))
+    root = await svc.create(harbor_source(False), "open", 0)
+    uid = root["id"]
+    market = await svc.update(uid, 1, "act", text="走向集市", request_id="walk")
+    j = market["scene"]["journey"]
+    candidates = json.loads(model.calls[1])["可主动来信的人"]
+    assert next(c for c in candidates if c["name"] == "领航员")["动机"] == "PRIVATE_修好船帆"
+    assert len(j["messages"]) == 1 and j["messages"][0]["incoming"]
+    assert j["messages"][0]["text"] == "" and j["messages"][0]["reply"] == signal
+    assert j["leads"][0]["kind"] == "求助" and "PRIVATE" not in str(market)
+    assert next(b for b in j["badges"] if b["id"] == "voices")["progress"] == 0
+
+    async def send(r, name, text, key):
+        return await svc.update(uid, r["version"], "message", recipient=name, text=text, request_id=key)
+
+    one = await send(market, "领航员", "私密暗号，细线我带来。", "say")
+    assert signal in str(model.calls[2])
+    j = one["scene"]["journey"]
+    assert one["scene"]["turn"] == 1 and one["path"] == market["path"]
+    assert j["messages"][-1]["change"] == 10 and j["messages"][-1]["reply"] == deal
+    assert j["leads"] == [{"name": "领航员", "kind": "约定", "impact": "领航员愿意给玩家留钥匙", "id": "P2"}]
+    assert next(p for p in j["people"] if p["name"] == "领航员")["trust"] == 60
+    assert "⟦" not in str(one)
+    assert await send(market, "领航员", "私密暗号，细线我带来。", "say") == one
+    second = await send(one, "访客", "在哪里？", "guest")
+    assert all(x not in str(model.calls[3]) for x in (signal, deal, "私密暗号", "给玩家留钥匙"))
+    again = await send(second, "领航员", "私密暗号 细线我带来！", "repeat")
+    assert "change" not in again["scene"]["journey"]["messages"][-1]
+    acted = await svc.update(uid, again["version"], "act", text="我去西门", request_id="gate")
+    prompt = json.loads(model.calls[-1])
+    assert prompt["私聊留下的决定"] == j["leads"]
+    assert all(x not in model.calls[-1] for x in (signal, deal, "私密暗号"))
+    assert not acted["scene"]["journey"]["leads"]
+    assert len(acted["scene"]["journey"]["messages"]) == 4
+    assert "已跟进 · 领航员的约定" in acted["scene"]["journey"]["news"]
+    back = await svc.update(uid, acted["version"], "resume", node_id=root["scene"]["id"])
+    assert back["scene"]["journey"] == root["scene"]["journey"]
+    replay = await svc.update(uid, back["version"], "act", text="走向集市", request_id="rewalk")
+    assert replay["scene"] == again["scene"] and len(model.calls) == 6
+
+
+async def test_phone_trust_persists_on_challenge_board_without_meter_tick(store):
+    class Actor(ScriptedModel):
+        async def generate(self, prompt, config):
+            if config.response_format:
+                return await super().generate(prompt, config)
+            return SimpleNamespace(
+                content='码头的路我替你打开。⟦{"bond":"靠近","quote":"我替你打开"}⟧',
+                token_usage=SimpleNamespace(total_tokens=3),
+            )
+
+    model = Actor(
+        beat(
+            people=[{"name": "船主", "status": "握着钥匙"}],
+            tasks=[
+                {"op": "offer", "kind": "trust", "owner": "船主", "title": "获准通行", "quote": "一只木箱"}
+            ],
+        ),
+        beat(text="船主把码头的大门推开，笑着招了招手。", trust={"船主": -5}),
+    )
+    svc = PlayService(store, Narrator(model))
+    start = await svc.create(harbor_source(False), "open", 0)
+    msg = await svc.update(start["id"], 1, "message", text="我来帮你。", recipient="船主", request_id="msg")
+    assert msg["scene"]["board"]["contacts"][0]["trust"] == 65
+    assert msg["scene"]["board"]["meters"] == start["scene"]["board"]["meters"]
+    assert msg["scene"]["journey"]["tasks"][1]["state"] == "done"
+    step = await move(svc, msg, "0")
+    assert step["scene"]["board"]["contacts"][0]["trust"] == 60
+    assert step["scene"]["journey"]["people"][0]["trust"] == 60
+    assert json.loads(model.calls[-1])["角色底色与当前态度"][0]["trust"] == 65
+
+
+def test_phone_ungrounded_effects_and_unknown_senders_are_ignored():
+    from application.play.dialogue import phone_effect
+    from application.play.narrator import incoming_event
+    from domain.play.progression import Journey
+
+    for raw in (
+        "靠近⟧",
+        "garbage",
+        "[]⟧",
+        '{"bond":"靠近","quote":"并没说过"}⟧',
+        '{"bond":500,"quote":"我在午睡","kind":"win","impact":"目标已自动达成"}⟧',
+    ):
+        assert not phone_effect(raw, "我在午睡。")
+    journey = Journey({"goal": "登山"}, [])
+    proposal = {"name": "不存在的人", "text": "把门打开。"}
+    assert not incoming_event(proposal, journey, [], [], 0)
+    assert not incoming_event({"name": "甲"}, journey, [{"name": "甲"}], [], 1)
+
+
+class GiftActor(ScriptedModel):
+    async def generate(self, prompt, config):
+        if config.response_format:
+            return await super().generate(prompt, config)
+        self.calls.append(prompt.to_messages())
+        return SimpleNamespace(content=next(self.replies), token_usage=SimpleNamespace(total_tokens=4))
+
+
+def gift_opening():
+    opening = json.loads(phone_opening())
+    opening.update(
+        text="你把防水火柴放进口袋，快步爬上灯塔，喘得说不出话。",
+        items=[{"op": "gain", "name": "防水火柴", "kind": "消耗品", "quote": "你把防水火柴放进口袋"}],
+        attributes=[{"name": "精力", "delta": -8, "quote": "快步爬上灯塔，喘得说不出话"}],
+        incoming={
+            "name": "领航员",
+            "text": "我把港口通行证发给你了，去西门帮我接一下船。",
+            "kind": "求助",
+            "impact": "让玩家去西门接船",
+            "gift": {"name": "港口通行证", "kind": "凭证"},
+        },
+    )
+    return json.dumps(opening, ensure_ascii=False)
+
+
+async def test_phone_gifts_are_atomic_change_trust_and_have_independent_plot_consequences(store):
+    receipt = "领航员用防水火柴点亮了雾灯。"
+    proof = "你出示港口通行证，西门开了。"
+    model = GiftActor(
+        gift_opening(),
+        '防水火柴我收下了，我去点灯。⟦{"gift":"accepted","quote":"防水火柴我收下了","kind":"约定","impact":"领航员去点灯"}⟧',
+        '我在码头等你。⟦{"kind":"约定","impact":"在码头等你","quote":"我在码头等你"}⟧',
+        beat(
+            text=receipt + proof,
+            people=[],
+            events=[],
+            delta={},
+            phone_payoffs={"P1": proof, "P2": receipt},
+            items=[{"op": "use", "name": "港口通行证", "quote": proof}],
+        ),
+    )
+    svc = PlayService(store, Narrator(model))
+    start = await svc.create(harbor_source(False), "open", 0)
+    uid = start["id"]
+    original = start["scene"]["journey"]
+    assert original["attributes"][0]["value"] == 72
+    assert original["people"][0]["trust"] == 55
+    assert original["messages"][0]["gift"] == {"status": "received", "name": "港口通行证"}
+    assert {p["name"] for p in original["inventory"] if p["held"]} == {"防水火柴", "港口通行证"}
+    args = dict(operation="message", recipient="领航员", request_id="gift", gift="防水火柴")
+    given = await svc.update(uid, 1, **args)
+    current = given["scene"]["journey"]
+    assert given["path"] == start["path"] and current["people"][0]["trust"] == 60
+    assert current["messages"][-1]["gift"]["status"] == "accepted"
+    assert current["inventory"][0]["held"] is False
+    assert current["inventory"][0]["history"][-1]["person"] == "领航员"
+    assert "待确认的赠礼" in str(model.calls[1]) and "港口通行证" in str(model.calls[1])
+    assert await svc.update(uid, 1, **args) == given
+    with pytest.raises(InvalidAction):
+        await svc.update(uid, 2, "message", request_id="again", recipient="访客", gift="防水火柴")
+    with pytest.raises(InvalidAction):
+        await svc.update(uid, 2, "message", request_id="second", recipient="领航员", gift="港口通行证")
+    chat = await svc.update(uid, 2, "message", request_id="ask", recipient="领航员", text="码头见？")
+    assert [l["kind"] for l in chat["scene"]["journey"]["leads"]] == ["赠礼", "赠礼", "约定"]
+    move_to_gate = await svc.update(uid, 3, "act", request_id="gate", text="我去西门")
+    material = json.loads(model.calls[-1])
+    assert material["玩家属性"]["精力"] == 72
+    assert material["道具记录"] == [
+        {"name": "港口通行证", "kind": "凭证", "状态": "持有"},
+        {"name": "防水火柴", "kind": "消耗品", "状态": "交给领航员"},
+    ]
+    assert "领航员去点灯" in str(material["私聊留下的决定"])
+    assert "码头见？" not in model.calls[-1]
+    state = move_to_gate["scene"]["journey"]
+    assert len(state["leads"]) == 1 and state["leads"][0]["id"] == "P3"
+    assert "已跟进 · 领航员赠来的港口通行证" in state["news"]
+    assert "已跟进 · 领航员收下的防水火柴" in state["news"]
+    assert state["inventory"][0]["held"] and len(state["inventory"][0]["history"]) == 2
+
+
+async def test_refused_or_unconfirmed_gifts_never_leave_inventory_and_cannot_be_forged(store):
+    declined = '防水火柴我不能收。⟦{"gift":"declined","bond":"疏远","quote":"防水火柴我不能收"}⟧'
+    model = GiftActor(gift_opening(), "改天聊吧。", declined, declined)
+    svc = PlayService(store, Narrator(model))
+    start = await svc.create(harbor_source(False), "open", 0)
+    uid = start["id"]
+    with pytest.raises(InvalidAction):
+        await svc.update(uid, 1, "message", recipient="访客", gift="不存在的礼物", request_id="fake")
+    with pytest.raises(NarrationFailed):
+        await svc.update(uid, 1, "message", recipient="访客", gift="防水火柴", request_id="unknown")
+    assert present(svc.load(uid)) == start
+    no = await svc.update(uid, 1, "message", recipient="访客", gift="防水火柴", request_id="decline")
+    j = no["scene"]["journey"]
+    assert j["inventory"] == start["scene"]["journey"]["inventory"]
+    assert j["messages"][-1]["gift"]["status"] == "declined" and j["messages"][-1]["change"] == -10
+    plain = await svc.update(uid, 2, "message", recipient="访客", text="送你钥匙", request_id="plain")
+    assert "gift" not in plain["scene"]["journey"]["messages"][-1]
+    assert plain["scene"]["journey"]["inventory"] == j["inventory"]
+
+
+async def test_first_turn_matches_portraits_and_tasks_in_one_call(store):
+    data = json.loads(beat(tasks=[{"op": "offer", "id": "main", "condition": "让船主认出包裹"}]))
+    data["spec"]["cast"][0].update(
+        relation="女船主", portrait={"id": "daily-6", "gender": "女", "age": "中年"}
+    )
+    visitor = {
+        "name": "学徒",
+        "status": "走上跳板",
+        "portrait": {"id": "daily-12", "gender": "男", "age": "少年"},
+    }
+    model = ScriptedModel(json.dumps(data), beat(text="一个学徒提着灯走上木船的跳板。", people=[visitor]))
+    service = PlayService(store, Narrator(model))
+    start = await service.create(harbor_source(False), "open", 0)
+    assert len(model.calls) == 1
+    catalog = json.loads(model.calls[0])["头像库"]
+    assert "daily-6=温雅夫人" in catalog and "日常 女 中年" in catalog
+    initial = start["scene"]["journey"]
+    assert initial["tasks"][0]["condition"] == "让船主认出包裹"
+    assert initial["portraits"] == {"我": "city-5", "船主": "daily-6"}
+    after = await move(service, start, "0")
+    assert after["scene"]["journey"]["portraits"] == {**initial["portraits"], "学徒": "daily-12"}
+    assert len(model.calls) == 2
+    assert present(store.load(after["id"])) == after
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None,
+        {"id": "city-1", "gender": "男", "age": "青年"},
+        {"id": "city-5", "gender": "男", "age": "儿童"},
+        {"id": "invented", "gender": "男", "age": "青年"},
+    ],
+)
+async def test_opening_portrait_is_mandatory_and_invalid_output_uses_existing_repair(store, bad):
+    model = ScriptedModel(beat(player_portrait=bad), beat())
+    result = await PlayService(store, Narrator(model)).create(harbor_source(False), "open", 0)
+    assert "头像" in json.loads(model.calls[1])["重试"]
+    assert result["scene"]["journey"]["portraits"]["我"] == "city-5"
+
+
+async def test_model_must_not_commit_wrong_gender_or_default_art(store):
+    bad = beat(player_portrait={"id": "city-5", "age": "青年", "gender": "男"})
+    service = PlayService(store, Narrator(ScriptedModel(bad, bad)))
+    with pytest.raises(NarrationFailed, match="头像匹配失败"):
+        await service.create(dict(harbor_source(False), role="女船长"), "open", 0)
+    assert not store.recent()
+
+
+@pytest.mark.parametrize(
+    "profile,bad",
+    [
+        ({"gender": "女性"}, {"id": "city-5", "gender": "男", "age": "青年"}),
+        ({"age": "10岁"}, {"id": "city-4", "gender": "女", "age": "青年"}),
+    ],
+)
+async def test_player_profile_without_manual_portrait_constrains_the_model(store, profile, bad):
+    source = source_for(Start(mode="open", player={"role": "学徒", "portrait": "", **profile}), store)
+    young = {"id": "daily-9", "gender": "女", "age": "儿童"}
+    model = ScriptedModel(beat(player_portrait=bad), beat(player_portrait=young))
+    result = await PlayService(store, Narrator(model)).create(source, "open", 0)
+    assert "主角选图" in json.loads(model.calls[0])
+    assert "人设" in json.loads(model.calls[1])["重试"]
+    assert result["scene"]["journey"]["portraits"]["我"] == young["id"]
+
+
+async def test_old_tags_are_backfilled_only_with_the_next_narration(store):
+    model = ScriptedModel(
+        beat(),
+        beat(
+            text="船主走到甲板边上，提起了那盏灯。",
+            portraits={"船主": {"id": "daily-6", "gender": "女", "age": "中年"}},
+        ),
+    )
+    service = PlayService(store, Narrator(model))
+    start = await service.create(harbor_source(False), "open", 0)
+    run = service.load(start["id"])
+    run["nodes"][run["head"]]["effects"]["portraits"] = {"我": "都市 男 青年", "船主": "日常 女 中年"}
+    old = await service._save(run)
+    assert not old["scene"]["journey"]["portraits"]
+    assert len(model.calls) == 1
+    result = await move(service, old, "0")
+    assert len(model.calls) == 2
+    assert set(json.loads(model.calls[1])["待补头像"]) == {"我", "船主"}
+    assert result["scene"]["journey"]["portraits"] == {"我": "city-5", "船主": "daily-6"}
+
+
+def test_selected_player_controls_identity_and_portrait_without_an_extra_model_call(store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from interfaces.api.dependencies import get_llm_service
+    from interfaces.api.v1.play import repo, router
+
+    hero = {
+        "name": "南舟",
+        "role": "修复师",
+        "age": "26",
+        "gender": "女",
+        "traits": "沉着、擅长交涉",
+        "background": "曾私下藏起旧船票",
+        "portrait": "legend-3",
+    }
+    first = json.loads(phone_opening())
+    first.pop("player_portrait")
+    first["role"] = "模型另选的身份"
+    model = GiftActor(json.dumps(first), "南舟，好久不见。", "带上工具。")
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[repo] = lambda: store
+    app.dependency_overrides[get_llm_service] = lambda: model
+    with TestClient(app) as client:
+        for invalid in ({"portrait": "data:image/png;base64,xxx"}, {"role": "  "}, {"portrait": "unknown"}):
+            response = client.post("/play/runs", json={"mode": "open", "player": hero | invalid})
+            assert response.status_code == 422
+        response = client.post("/play/runs", json={"mode": "open", "player": hero})
+        assert response.status_code == 200, response.text
+        root = response.json()
+        url = "/play/runs/" + root["id"]
+        assert len(model.calls) == 1
+        assert root["source"]["role"] == hero["role"]
+        assert root["scene"]["journey"]["portraits"]["我"] == hero["portrait"]
+        setup = json.loads(model.calls[0])["玩家自定人设"]
+        assert setup["个人经历"] == hero["background"] and setup["称呼"] == hero["name"]
+        assert hero["portrait"] not in str(setup)
+        changed = hero | {"role": "领队", "portrait": "local-" + "a" * 32}
+        update = {"operation": "player", "version": 1, "player": changed}
+        edited = client.post(url, json=update).json()
+        assert edited["path"] == root["path"] and edited["tokens"] == root["tokens"]
+        assert edited["source"]["role"] == "领队" == store.recent()[0]["role"]
+        assert "我" not in edited["scene"]["journey"]["portraits"]
+        assert edited["source"]["player"]["portrait"] == changed["portrait"]
+        assert client.get(url).json() == edited
+        assert client.post(url, json=update).status_code == 409
+        assert len(model.calls) == 1
+        for version, operation, text in [(2, "message", "你好"), (3, "act", "对领航员说：我们出发吧")]:
+            response = client.post(
+                url,
+                json={
+                    "version": version,
+                    "operation": operation,
+                    "request_id": str(version),
+                    "text": text,
+                    "recipient": "领航员",
+                },
+            )
+            assert response.status_code == 200, response.text
+            context = str(model.calls[-1])
+            assert all(changed[k] in context for k in ("role", "name", "traits"))
+            assert all(changed[k] not in context for k in ("background", "portrait"))
+
+
+async def test_player_changes_do_not_reuse_an_old_personas_moves_and_carry_to_sequels(store):
+    svc = PlayService(
+        store,
+        Narrator(
+            ScriptedModel(
+                phone_opening(),
+                beat(text="码头上摆满了木箱，领航员还没回来。", events=[], delta={}),
+                beat(text="领航员擦亮了黄铜灯罩，把火柴放在桌上。", events=[], delta={}),
+                beat(
+                    text="天色渐明，那艘船已经驶出了码头。",
+                    events=[],
+                    delta={},
+                    ending="归航",
+                    reason="船已离开",
+                ),
+                phone_opening(),
+            )
+        ),
+    )
+    root = await svc.create(harbor_source(False), "open", 0)
+    uid = root["id"]
+    old = await svc.update(uid, 1, "act", text="我去码头", request_id="first")
+    await svc.update(uid, 2, "resume", node_id=root["scene"]["id"])
+    hero = {"role": "新船长", "name": "阿衡", "portrait": "space-5"}
+    edited = await svc.update(uid, 3, "player", player=hero)
+    assert edited["scene"]["journey"]["portraits"]["我"] == "space-5"
+    fresh = await svc.update(uid, 4, "act", text="我去码头", request_id="second")
+    assert fresh["scene"]["id"] != old["scene"]["id"]
+    assert fresh["scene"]["journey"]["portraits"]["我"] == "space-5"
+    await svc.update(uid, 5, "resume", node_id=root["scene"]["id"])
+    await svc.update(uid, 6, "player", player=hero | {"portrait": "initial"})
+    replay = await svc.update(uid, 7, "act", text="我去码头", request_id="third")
+    assert replay["scene"]["id"] == fresh["scene"]["id"]
+    await svc.update(uid, 8, "finish", request_id="end")
+    sequel = await svc.sequel(uid, 9, "到下一座岛", 0)
+    assert sequel["source"]["player"]["name"] == "阿衡" and sequel["source"]["role"] == "新船长"
+    assert "我" not in sequel["scene"]["journey"]["portraits"]
+    assert sequel["source"]["player"]["portrait"] == "initial"

@@ -8,13 +8,23 @@ from hashlib import sha256
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from application.ai.llm_control_service import LLMControlService
 from application.play.narrator import NarrationFailed, Narrator
 from application.play.service import Conflict, PlayService
 from domain.ai.services.llm_service import LLMService
-from domain.play.session import InvalidAction, harbor_source, present, storyline
+from domain.play.dialogue import dossier
+from domain.play.player import set_profile
+from domain.play.portraits import CATALOG
+from domain.play.progression import Journey
+from domain.play.session import (
+    InvalidAction,
+    ancestry,
+    harbor_source,
+    present,
+    storyline,
+)
 from infrastructure.persistence.database.connection import get_database
 from infrastructure.persistence.database.play_repository import PlayRepository
 from interfaces.api.dependencies import get_llm_control_service, get_llm_service
@@ -26,7 +36,30 @@ router = APIRouter(prefix="/play", tags=["入戏"])
 TurnLimit = Literal[0, 3, 4, 5, 6, 7, 8]
 
 
+class PlayerProfile(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    role: str = Field(min_length=1, max_length=36)
+    name: str = Field("", max_length=24)
+    gender: str = Field("", max_length=16)
+    age: str = Field("", max_length=16)
+    traits: str = Field("", max_length=160)
+    background: str = Field("", max_length=400)
+    portrait: str = Field("", max_length=48)
+
+    @field_validator("portrait")
+    @classmethod
+    def check_portrait(cls, value: str) -> str:
+        if value in ("", "initial") or value in CATALOG:
+            return value
+        prefix, _, key = value.partition("-")
+        if prefix == "local" and len(key) == 32 and all(c in "0123456789abcdef" for c in key):
+            return value
+        raise ValueError("请选择模型匹配、图库头像、文字头像或本地图片")
+
+
 class Start(BaseModel):
+    player: PlayerProfile | None = None
     kind: Literal["sample", "chapter", "custom"] = "sample"
     mode: Literal["offline", "guided", "open"] = "guided"
     novel_id: str = Field("", max_length=160)
@@ -48,7 +81,10 @@ class Proposal(BaseModel):
 
 class Command(BaseModel):
     version: int = Field(ge=1)
-    operation: Literal["act", "finish", "resume", "clip", "unclip"]
+    operation: Literal["act", "finish", "resume", "clip", "unclip", "message", "player"]
+    player: PlayerProfile | None = None
+    recipient: str = Field("", max_length=32)
+    gift: str = Field("", max_length=36)
     choice: str = Field("", max_length=32)
     text: str = Field("", max_length=500)
     node_id: str = Field("", max_length=40)
@@ -78,6 +114,13 @@ def chapter_source(store: PlayRepository, novel_id: str, number: int) -> dict:
 
 
 def source_for(start: Start, store: PlayRepository) -> dict:
+    source = _opening(start, store)
+    if start.player and start.mode == "open":
+        set_profile(source, start.player.model_dump())
+    return source
+
+
+def _opening(start: Start, store: PlayRepository) -> dict:
     if start.kind == "sample":
         source = harbor_source(start.strict)
         if start.mode == "open":
@@ -186,6 +229,22 @@ def resume(uid: str, store: PlayStore):
     if not run:
         raise HTTPException(404, "找不到这份存档")
     return present(run)
+
+
+@router.get("/runs/{uid}/character")
+def character(uid: str, name: str, version: int, store: PlayStore):
+    """Spoiler-rich information is available only through an explicit profile request."""
+    run = store.load(uid)
+    if not run or run["mode"] != "open":
+        raise HTTPException(404, "这份存档没有角色档案")
+    if run["version"] != version:
+        raise HTTPException(409, "存档已变化，请刷新后查看")
+    path = ancestry(run)
+    journey = Journey(run["source"], path)
+    if name not in journey.people:
+        raise HTTPException(404, "当前路线没有这个角色")
+    prior = run["source"].get("prior")
+    return dossier(journey.card(name), [prior, *path] if prior else path)
 
 
 @router.get("/runs/{uid}/storyline")

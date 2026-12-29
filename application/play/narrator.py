@@ -7,6 +7,7 @@ import json
 import logging
 from collections.abc import Callable
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import Field, StrictInt, ValidationError
 from pydantic_core import from_json
@@ -25,9 +26,14 @@ from application.play.game_data import (
 from domain.ai.services.llm_service import GenerationConfig, LLMService
 from domain.ai.value_objects.prompt import Prompt
 from domain.play.continuity import advance, context, pacing
-from domain.play.dialogue import solo_departure, speakers
+from domain.play.dialogue import addressed, solo_departure, speakers
 from domain.play.foreshadowing import CAPACITY, UnclosedThreads
-from domain.play.runtime import game_context, initial, opportunities, settle
+from domain.play.inventory import item_events
+from domain.play.phone import KINDS
+from domain.play.player import attribute_events, identity, speaker_identity
+from domain.play.portraits import CATALOG_TEXT, PortraitMismatch, match_cast
+from domain.play.progression import Journey
+from domain.play.runtime import attitude, game_context, initial, opportunities, settle
 from domain.play.session import Record
 from infrastructure.ai.prompt_keys import PLAY_CLOSEUP, PLAY_INTENT, PLAY_NARRATION
 from infrastructure.ai.prompt_utils import (
@@ -54,6 +60,33 @@ class NarrationFailed(Exception):
 class Person(StoryData):
     name: str = Field(min_length=1, max_length=32)
     status: str = Field(min_length=1, max_length=140)
+
+    identity: str = Field(default="", max_length=60)
+    temperament: str = Field(default="", max_length=100)
+    voice: str = Field(default="", max_length=100)
+    subtext: str = Field(default="", max_length=160)
+    example: str = Field(default="", max_length=140)
+    ties: dict[Name, Annotated[str, Field(max_length=100)]] = Field(default_factory=dict, max_length=4)
+    drive: str = Field(default="", max_length=100)
+    boundary: str = Field(default="", max_length=100)
+    intent: str = Field(default="", max_length=140)
+
+    def visible(self) -> Record:
+        return self.model_dump(include={"name", "status"})
+
+
+class TaskEvent(StoryData):
+    """An offer or a receipt. IDs, expiry, scores and rewards belong to the engine."""
+
+    id: str = Field(default="", max_length=16)
+    op: Literal["offer", "active", "done", "failed"]
+    kind: Literal["story", "talk", "clue", "trust"] = "story"
+    title: str = Field(default="", max_length=50)
+    owner: str = Field(default="", max_length=32)
+    condition: str = Field(default="", max_length=110)
+    stakes: str = Field(default="", max_length=100)
+    within: StrictInt = Field(default=0, ge=0, le=30)
+    quote: str = Field(default="", max_length=140)
 
 
 class Clue(StoryData):
@@ -111,6 +144,40 @@ class FinaleEdit(StoryData):
         }
 
 
+class Incoming(StoryData):
+    name: str = Field(min_length=1, max_length=32)
+    text: str = Field(min_length=4, max_length=200)
+    kind: str = ""
+    impact: str = ""
+
+
+def incoming_event(
+    data: object, journey: Journey, candidates: list[Record], opening: list[Record], turn: int
+) -> Record:
+    """Optional phone output cannot invalidate otherwise playable narration."""
+    try:
+        proposal = Incoming.model_validate(data)
+    except ValidationError:
+        return {}
+    eligible = {c["name"] for c in candidates}
+    eligible.update(card["name"] for card in opening if card.get("drive"))
+    if proposal.name not in eligible or not journey.phone.can_receive(
+        proposal.name, proposal.text, journey.act, turn
+    ):
+        return {}
+    event = {"id": uuid4().hex, "name": proposal.name, "text": proposal.text}
+    if proposal.kind in KINDS and 4 <= len(proposal.impact) <= 100:
+        event.update(kind=proposal.kind, impact=proposal.impact)
+    gift = data.get("gift")
+    if isinstance(gift, dict):
+        candidate = {"op": "gain", "name": gift.get("name"), "kind": gift.get("kind"), "quote": proposal.text}
+        if offered := item_events([candidate], proposal.text):
+            event["gift"] = offered[0]
+            if 4 <= len(proposal.impact) <= 100:
+                event["impact"] = proposal.impact
+    return event
+
+
 class Beat(StoryData):
     title: str = Field(default="", max_length=80)
     time: str = Field(default="", max_length=50)
@@ -127,6 +194,7 @@ class Beat(StoryData):
     text: str = Field(min_length=12, max_length=1100)
     location: str = Field(min_length=1, max_length=50)
     people: list[Person] = Field(default_factory=list, max_length=6)
+    tasks: list[TaskEvent] = Field(default_factory=list, max_length=5)
     clue: Clue | None = None
     spec: StorySpec | GameSpec | None = None
     events: list[Event] = Field(default_factory=list, max_length=3)
@@ -261,6 +329,8 @@ class Narrator:
             except (ValueError, TypeError) as error:
                 if not validate:
                     continue
+                if attempt and isinstance(error, PortraitMismatch):
+                    raise NarrationFailed(f"头像匹配失败。{error}。已保留原进度，请重试。") from error
                 if isinstance(error, UnclosedThreads):
                     problem = "unresolved foreshadowing"
                     if attempt:
@@ -290,6 +360,7 @@ class Narrator:
                                     "此前经过",
                                     "物件、承诺与已付代价",
                                     "角色底色与当前态度",
+                                    "玩家自定人设",
                                     "本线已兑现的正文证据",
                                 )
                                 if key in material
@@ -386,6 +457,10 @@ class Narrator:
         # A definition is stored once, on the first node of the act. Older
         # pre-game saves acquire one on their next move, local to that fork.
         frozen = next((n["spec"] for n in path if n.get("spec")), None)
+        journey = Journey(source, path)
+        if frozen:
+            frozen = {**frozen, "cast": journey.cards(action)}
+            previous = {**previous, "board": journey.align_board(previous["board"])}
         selected = next((c for c in previous.get("choices", []) if c["title"] == action), None)
         phase = frozen.get("mode", "challenge") if frozen else "opening"
         solo = phase == "story" and not final and solo_departure(action)
@@ -393,7 +468,10 @@ class Narrator:
             names = speakers(frozen["cast"], previous, action)
             if names:
                 try:
-                    return await reply(self.model, self.preview, frozen, path, action, source["role"], names)
+                    return await reply(
+                        self.model, self.preview, frozen, path, action,
+                        speaker_identity(source), names, journey.messages,
+                    )
                 except Exception as exc:
                     raise NarrationFailed("这次对话未完成，已保留原进度。请重试。") from exc
         game = game_context(frozen, previous, action, selected) if frozen else {}
@@ -401,9 +479,20 @@ class Narrator:
         board, spec, choices, backstage = {}, {}, [], {}
         remaining = limit - len(path) if limit else None
         memory = context(previous, path, final, action, remaining)
+        # Old saves have no authoritative face. Backfill in ordinary narration only.
+        pending = {}
+        if frozen and not journey.player_selected and "我" not in journey.portraits:
+            pending["我"] = source["role"]
+        if not solo:
+            for name, person in journey.people.items():
+                if name not in journey.portraits:
+                    pending[name] = person["relation"]
+                    if len(pending) >= 8:
+                        break
+        portraits = {}
 
         def validate(data: dict) -> None:
-            nonlocal spec, board, choices, backstage
+            nonlocal spec, board, choices, backstage, portraits
             if frozen:
                 data.pop("spec", None)
             if selected:
@@ -434,8 +523,8 @@ class Narrator:
                     raise ValueError("本次自由行动未结算，请在顶层填写本回 delta，属性名须与局势一致")
                 board = settle(
                     previous["board"],
-                    selected["delta"] if selected else beat.delta,
-                    beat.trust,
+                    selected["delta"] if selected else beat.delta if action else {},
+                    beat.trust if action else {},
                     bonus=bool(selected and selected["bonus"]),
                 )
             else:
@@ -443,6 +532,9 @@ class Narrator:
                     raise ValueError("missing game definition")
                 spec = beat.spec.model_dump()
                 board = initial(spec)
+                for contact in board["contacts"]:
+                    if "trust" in contact and (known := journey.people.get(contact["name"])):
+                        contact.update(trust=known["trust"], attitude=attitude(known["trust"]))
             if board["result"]:
                 # A free action may end the game without the forecast of a fixed choice.
                 material["确定结局"] = spec[board["result"]]
@@ -479,6 +571,13 @@ class Narrator:
                     raise ValueError("；".join(missing))
             if final and (not beat.ending or not beat.reason):
                 raise ValueError("incomplete ending")
+            portraits = match_cast(
+                data,
+                opening=not frozen,
+                existing=journey.portraits,
+                pending=pending,
+                player=source.get("player", {}),
+            )
 
         if solo:
             game = {"本回场景": "独自转场。新地点只有玩家和当地陌生人，旧人不知道去向，不出现也不联络。"}
@@ -488,9 +587,12 @@ class Narrator:
             }
         material = {
             "演绎模式": phase,
+            "头像库": CATALOG_TEXT,
             "role": source["role"] or "若玩家开场说“我”，只扮演那个“我”，否则选一个在场角色",
             "goal": "按这次行动展开新生活" if solo else source["goal"] or "按情境选定",
         }
+        if source.get("player"):
+            material["玩家自定人设"] = identity(source)
         if not solo and prior:
             # An old opening and out-of-date character positions compete with
             # the ending. The new act starts only from its parent's outcome.
@@ -517,11 +619,33 @@ class Narrator:
                     "story 每人填 subtext，多人每人至少一条 ties（键为别人的名字）。seeds 至少一条，须含 fact、witnesses、anchor、key、event、after。anchor 从 text 原样截取。"
                 )
             if prior.get("cast"):
-                material["前幕人物底色"] = prior["cast"]
+                material["前幕人物底色"] = journey.cards(action)
             if prior.get("board"):
                 material["前幕落定的局势"] = prior["board"]
         else:
             material.update(game)
+        if not frozen and not journey.player_selected and "我" not in journey.portraits:
+            material["主角选图"] = "按玩家人设和开场在 player_portrait 填写匹配的头像"
+        if pending:
+            material["待补头像"] = pending
+        if journey.portraits:
+            material["已选头像编号"] = sorted(set(journey.portraits.values()))
+        if path and not solo:
+            material.update(journey.direction())
+        material["玩家属性"] = journey.player.context()
+        if items := journey.inventory.context(action or source["goal"], solo):
+            material["道具记录"] = items
+        leads = [] if solo else journey.phone.context(action)
+        candidates = []
+        if not solo:
+            if leads:
+                material["私聊留下的决定"] = leads
+            if journey.people:
+                candidates = journey.phone.candidates(
+                    journey.people, journey.cast, previous.get("backstage", {}).get("minds", {}),
+                    journey.tasks, journey.act, len(path)
+                )
+                material["可主动来信的人"] = candidates
         # Keep the frozen text and role first for providers with prefix caching.
         # Only the bounded branch tail and current move change each turn.
         material.update(
@@ -532,6 +656,9 @@ class Narrator:
                 "玩家本次尝试": action or ("沿本线收束，不添加玩家行动" if final else "进入场景"),
             }
         )
+        if final and not action:
+            material.pop("本回需结算", None)
+            material["收束约束"] = "没有最后行动，保持局势，不替玩家完成任何未决目标。"
         if final:
             material["结尾格式"] = "全篇写在 text。ending 只填2到10字的结局标题，reason 是一句话的原因。"
         data, tokens = await self._ask(PLAY_NARRATION, material, 3600 if not frozen else 2600, 0.8, validate)
@@ -549,6 +676,15 @@ class Narrator:
             ending = spec[board["result"]]
             meter = board["meters"][0 if board["result"] == "win" else 1]
             reason = beat.reason or f"{meter['name']} {meter['value']}，{meter['rule']}。"
+        incoming = incoming_event(
+            data.get("incoming"), journey, candidates, spec["cast"] if not path and not prior else [], len(path)
+        )
+        receipts = data.get("phone_payoffs")
+        payoffs = {
+            item["id"]: quote for item in leads
+            if isinstance(receipts, dict) and isinstance(quote := receipts.get(item["id"]), str)
+            and 4 <= len(quote) <= 140 and quote in beat.text
+        }
         if not path and not prior and not source["book"]:
             source["book"] = beat.title.strip("《》") or beat.location
         source["role"] = source["role"] or beat.role
@@ -564,7 +700,21 @@ class Narrator:
             "dispatch": beat.dispatch,
             "board": board,
             **({} if frozen else {"spec": spec}),
-            "people": [p.model_dump() for p in beat.people],
+            "people": [p.visible() for p in beat.people],
+            "effects": {
+                "portraits": portraits,
+                "items": item_events(data.get("items"), beat.text),
+                "attributes": attribute_events(data.get("attributes"), beat.text),
+                "incoming": incoming,
+                "phone_payoffs": payoffs,
+                "actors": {
+                    p.name: p.model_dump(exclude={"name", "status"}, exclude_defaults=True)
+                    for p in beat.people
+                },
+                "addressed": addressed(journey.here, action),
+                "trust": beat.trust,
+                "tasks": [e.model_dump() for e in beat.tasks],
+            },
             "clues": clues,
             "prompt": "",
             "ending": ending,

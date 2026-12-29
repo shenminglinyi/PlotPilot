@@ -20,7 +20,7 @@
     <div class="note-tabs">
       <button :aria-pressed="notes === 'people'" @click="notes = 'people'">
         <People />
-        人物 {{ scene.people.length }}
+        人物 {{ people.length }}
       </button>
       <button :aria-pressed="notes === 'clues'" @click="notes = 'clues'">
         <Search />
@@ -29,14 +29,16 @@
     </div>
     <div :key="scene.id">
       <template v-if="notes === 'people'">
-        <div v-for="p in scene.people" class="play-person" :key="p.name">
-          <span>{{ Array.from(p.name)[0] }}</span>
+        <div v-for="p in people" class="play-person" :key="p.name">
+          <CastPortrait v-if="scene.journey" :name="p.name" />
+          <span v-else>{{ Array.from(p.name)[0] }}</span>
           <div>
             <b>{{ p.name }}</b>
+            <p v-if="p.caption">{{ p.caption }}</p>
             <p>{{ p.status }}</p>
           </div>
         </div>
-        <p v-if="!scene.people.length">暂时只有你一人。</p>
+        <p v-if="!people.length">暂时只有你一人。</p>
       </template>
       <template v-else>
         <details v-for="c in scene.clues" :key="c.title" class="play-clue">
@@ -67,9 +69,16 @@
 import { computed, ref } from 'vue'
 import { Back, BookOpen, ChevronDown, History, People, Pilot, Search } from '@/components/icons'
 import type { Run } from './api'
+import CastPortrait from './CastPortrait.vue'
 
-const props = defineProps<{ run: Run; model: string }>()
+const props = defineProps<{ run: Run; model: string; clues?: boolean }>()
 const emit = defineEmits<{ original: []; settings: [] }>()
-const notes = ref('people')
+const notes = ref(props.clues ? 'clues' : 'people')
 const scene = computed(() => props.run.scene)
+const people = computed(() =>
+  scene.value.journey?.people.map(p => ({
+    ...p,
+    caption: [p.relation, p.attitude, p.present ? '在场' : '不在场'].join(' · '),
+  })) ?? scene.value.people.map(p => ({ ...p, caption: '' })),
+)
 </script>

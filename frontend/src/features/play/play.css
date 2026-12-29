@@ -273,7 +273,6 @@
 .role-history { flex-basis:100%; margin-top:12px; font:var(--type-label) }
 .role-history summary { cursor:pointer; color:var(--muted) }
 .role-history[open] summary { margin-bottom:6px }
-.game-cast .game-row > small { max-width:60%; text-align:right }
 .game-role > small { color: var(--rim); letter-spacing: var(--tracking-wide) }
 .game-role h2 { margin: 6px 0; font-size: var(--font-size-heading) }
 .game-role p,.game-cast { font: var(--type-label); color: var(--muted); line-height:var(--line-height-body) }
@@ -285,17 +284,11 @@
 .game-row strong { font: var(--type-section) }
 .game-cast summary { justify-content: space-between; cursor: pointer; letter-spacing: var(--tracking-label) }
 .game-cast summary::-webkit-details-marker { display:none }
-.game-cast[open] summary svg { transform: rotate(180deg) }
-.game-cast .game-row { color: var(--light); margin-top: 6px }
-.game-cast .game-row > button { flex:1; justify-content:start; text-align:start }
-.game-cast .game-row > button[aria-pressed=true] { color:var(--rim) }
-.game-cast .game-row > button[aria-pressed=true] svg { opacity:1 }
-.cast-hint { display:block; margin-top:6px }
+.game-cast[open] summary .fold-arrow { transform: rotate(180deg) }
 .spoken-line + .spoken-line { margin-top:1.25em }
 .play-view .spoken-line small { display:flex; align-items:center; gap:12px; margin-bottom:4px; color:var(--rim); letter-spacing:var(--tracking-wide) }
 .spoken-line small::after { content:""; height:1px; width:38px; background:var(--rule) }
 .play-compose .talk-to span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.game-cast .game-row > button svg { color:var(--rim); opacity:.75; font-size:var(--font-size-label) }
 .play-compose .talk-to { width:auto; max-width:42%; min-height:28px; border-radius:5px; padding:3px 8px; color:var(--sun); background:var(--rule); font:var(--type-label) }
 .play-compose .talk-to:hover { color:var(--sun) }
 .play-compose:focus-within { border-color: var(--rim) }

@@ -8,7 +8,7 @@
   >
     <section>
       <header>
-        <h2>{{ title }}</h2>
+        <slot name="title"><h2>{{ title }}</h2></slot>
         <button aria-label="关闭" :disabled="busy" @click="dismiss"><Close :size="20" /></button>
       </header>
       <slot />

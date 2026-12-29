@@ -166,7 +166,7 @@ def game_context(spec: Record, previous: Record, action: str, selected: Record |
     material = {
         "开场时你已知": spec.get("background", ""),
         "玩家期待的体验": spec.get("experience", ""),
-        "角色底色与当前态度": [{**card, **contacts[card["name"]]} for card in spec["cast"]],
+        "角色底色与当前态度": [{**card, **contacts.get(card["name"], {})} for card in spec["cast"]],
         "触及的世界规则": {
             key: value for key, value in (spec.get("world", {}) | spec["lore"]).items() if key in focus
         },

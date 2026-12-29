@@ -72,7 +72,7 @@ class PlayRepository:
             conn.execute(
                 """INSERT INTO play_runs(id,title,role,turn,ending,version,write_id,payload,updated_at)
                    VALUES (?,?,?,?,?,?,?,?,?)
-                   ON CONFLICT(id) DO UPDATE SET turn=excluded.turn,ending=excluded.ending,
+                   ON CONFLICT(id) DO UPDATE SET turn=excluded.turn,ending=excluded.ending,role=excluded.role,
                      version=excluded.version,write_id=excluded.write_id,payload=excluded.payload,
                      updated_at=excluded.updated_at
                    WHERE play_runs.version=excluded.version-1""",

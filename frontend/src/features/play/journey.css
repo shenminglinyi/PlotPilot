@@ -1,0 +1,257 @@
+/* Three reading columns on a wide stage, one foldable notebook on narrow ones. */
+.play-stage.ensemble {
+  --jade: #9ed5c6;
+  --paper: linear-gradient(135deg, color-mix(in srgb, var(--sky) 38%, var(--night)), var(--night) 95%);
+  max-width: 1410px;
+  display: grid;
+  grid-template-areas: 'cast story journal';
+  grid-template-columns: minmax(226px, 1fr) minmax(0, 2.52fr) minmax(255px, 1.07fr);
+  gap: clamp(28px, 3.4vw, 64px);
+  align-items: start;
+}
+.ensemble .game-status { grid-area: cast; min-width: 0; position: static }
+.ensemble .play-page { grid-area: story; max-width: 740px }
+.ensemble .journey-column { grid-area: journal; min-width: 0 }
+.ensemble .game-role {
+  border-left: 2px solid var(--rim);
+  padding-left: 17px;
+}
+.ensemble .spoken-line .cast-portrait { width: 40px; height: 40px; border-radius: 12px }
+.play-person > .cast-portrait { width: 48px; height: 48px; border-radius: 14px }
+.ensemble .game-role > small { letter-spacing: var(--spread) }
+.ensemble .role-history { margin-top: 8px }
+.ensemble .scene-prose { margin-block: clamp(22px, 3.2vh, 38px) }
+.ensemble .scene-prose p + p { margin-top: .85em }
+.ensemble .stage-goal { margin-top: 20px }
+.ensemble .stage-footer { border-top: 1px solid var(--rule); padding-top: 12px }
+.ensemble .play-finale { padding: 30px 0 }
+.ensemble .play-finale h2 { letter-spacing: var(--spread) }
+.ensemble .play-compose { margin-top: 21px; background: #ffffff05; padding-block: 10px }
+.ensemble .play-compose input { font-size: var(--font-size-body) }
+.scene-receipts {
+  color: var(--sun);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 22px;
+  margin: 20px 0;
+  font: var(--type-label);
+}
+.scene-receipts span::before { content: '✦'; padding-right: 7px; color: var(--rim) }
+
+.ensemble .game-cast { margin-top: 26px; padding-top: 18px }
+.ensemble .game-cast summary, .ensemble .quest-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  font: var(--type-body);
+  font-weight: var(--font-weight-strong);
+  color: var(--sun);
+  letter-spacing: var(--tracking-label);
+}
+.ensemble .fold-arrow, .ensemble .awards .quest-label > :last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.present-names, .quest-sheet[open] .quest-count { display: none }
+.cast-entry { position: relative; padding: 20px 0 18px }
+.cast-entry + .cast-entry { border-top: 1px solid var(--rule) }
+.ensemble .person-link {
+  width: 100%;
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  text-align: left;
+  color: var(--light);
+}
+.ensemble .person-link > .pp-icon { color: var(--muted) }
+.ensemble .person-link:hover > .pp-icon { color: var(--sun) }
+.person-bio { min-width: 0; flex: 1; display: grid; gap: 3px }
+.person-bio strong, .profile-sheet h3, .quest-sheet > summary strong {
+  font: var(--type-section);
+  font-family: var(--song);
+  letter-spacing: var(--tracking-wide);
+}
+.cast-seal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  font: var(--type-heading);
+  font-family: var(--song);
+  color: var(--seal);
+  background: radial-gradient(at 20% 0%, color-mix(in srgb, var(--seal) 28%, transparent), transparent 90%);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--seal) 56%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--seal) 20%, transparent);
+  outline-offset: -5px;
+}
+.cast-seal.here::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  bottom: 0;
+  right: 0;
+  border-radius: 100%;
+  background: var(--jade);
+  box-shadow: 0 0 0 3px var(--night);
+}
+.bond-readout { display: flex; align-items: center; gap: 10px; margin-top: 15px; font: var(--type-label) }
+.bond-readout > span:first-child { color: var(--jade) }
+.bond-track { flex: 1; height: 3px; background: var(--rule); border-radius: 8px }
+.bond-track i { display: block; height: 100%; background: var(--jade); border-radius: inherit }
+.cast-entry .cast-signal {
+  margin-top: 10px;
+  line-height: var(--line-height-body);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.ensemble .cast-speak {
+  min-height: 30px;
+  padding: 3px 12px;
+  border: 1px solid var(--rule);
+  color: var(--sun);
+  border-radius: 7px;
+  margin-top: 10px;
+}
+.ensemble .cast-speak:is([aria-pressed=true], :hover) { border-color: var(--rim); background: #ffdfb812 }
+.profile-sheet { display: grid; gap: 20px; padding-top: 14px }
+.profile-sheet h3 { margin: 0 0 5px; color: var(--sun) }
+.profile-sheet p { line-height: var(--line-height-body); color: var(--muted) }
+.profile-history + .profile-history { margin-top: 14px }
+
+.quest-sheet {
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--rim) 30%, transparent);
+  background: radial-gradient(ellipse at top right, #ffdba012, transparent 65%), var(--paper);
+}
+.quest-sheet summary { list-style: none; cursor: pointer }
+.quest-sheet summary::-webkit-details-marker { display: none }
+.quest-sheet > summary { display: grid; gap: 10px; justify-items: start }
+.quest-sheet > summary strong { line-height: var(--line-height-body); color: var(--light) }
+.quest-sheet .quest-label { width: 100% }
+.quest-sheet[open] .fold-arrow { transform: rotate(180deg) }
+.quest-sheet > summary > small { color: var(--rim) }
+.quest-detail { font: var(--type-label); color: var(--muted); margin-top: 8px }
+.quest-detail p { margin-top: 6px; line-height: var(--line-height-body) }
+.quest-detail small + small { margin-left: 12px }
+.quest-detail .proof { padding-left: 9px; border-left: 2px solid var(--jade) }
+.quest-detail button { color: var(--sun) }
+.side-tasks, .quest-sheet .quest-clue {
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.side-task { margin-top: 14px }
+.side-task summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px }
+.side-task summary small { flex: none }
+.side-task summary strong::before { content: '◇'; color: var(--rim); margin-right: 6px }
+.side-task[open] summary strong::before { content: '◆' }
+.quest-sheet .quest-clue { color: var(--muted); width: 100%; text-align: left; font: var(--type-label) }
+.quest-clue span { flex: 1 }
+
+.sequel-leads { display: flex; flex-wrap: wrap; gap: 7px }
+.play-view .sequel-leads button {
+  padding: 4px 10px;
+  font: var(--type-label);
+  color: var(--sun);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.play-view .sequel-leads button:is(:hover, [aria-pressed=true]) { background: #ffffff0d; border-color: var(--rim) }
+.awards { margin-top: 18px }
+.awards .quest-label { width: 100%; min-height: 42px }
+.ensemble .medal-case {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 5px;
+  padding: 12px 0 16px;
+  font: var(--type-label);
+  color: var(--muted);
+}
+.medal-case > span { display: grid; gap: 6px; justify-items: center }
+.story-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 51px;
+  width: 46px;
+  flex: none;
+  color: var(--muted);
+  opacity: .55;
+}
+.story-medal.earned, .ensemble .unlocked { color: var(--sun); opacity: 1 }
+.story-medal.earned { filter: drop-shadow(0 2px 8px #ffad462b) }
+.story-medal > svg:first-child { position: absolute; width: 100%; height: 100%; inset: 0 }
+.story-medal > .pp-icon { position: relative; margin-bottom: 6px; font-size: var(--font-size-heading) }
+.medal-case > span:hover .story-medal { opacity: 1; transform: translateY(-2px) }
+.badge-row { display: flex; align-items: center; gap: 14px; padding: 13px 0 }
+.badge-row + .badge-row { border-top: 1px solid var(--rule) }
+.badge-row small { display: flex; align-items: center; gap: 4px; margin-top: 3px }
+.badge-row > small { max-width: 32%; text-align: right }
+@media (min-width:960px) and (max-width:1199px) {
+  .play-stage.ensemble {
+    grid-template-columns: minmax(244px, 1fr) minmax(0, 2.45fr);
+    grid-template-areas: 'cast story' 'journal story';
+    grid-template-rows: auto 1fr;
+    row-gap: 12px;
+  }
+}
+@media (max-width:959px) {
+  .play-stage.ensemble { display: block; max-width: 690px }
+  .ensemble .game-role { border: 0; padding: 0 }
+  .ensemble .role-history { margin-top: 0; flex-basis: auto }
+  .ensemble .game-cast { margin-top: 9px; padding-top: 9px }
+  .ensemble .game-cast summary { min-height: 34px }
+  .game-cast:not([open]) .present-names {
+    display: block;
+    margin-left: 6px;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ensemble .game-status { margin-bottom: 8px }
+  .ensemble .journey-column { margin-bottom: 24px }
+  .quest-sheet { padding: 12px 14px }
+  .quest-sheet > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px }
+  .quest-sheet > summary strong { flex: 1; min-width: 60% }
+  .awards { margin: 0; border-bottom: 1px solid var(--rule) }
+  .ensemble .medal-case { display: none }
+  .ensemble .scene-prose { margin-block: 20px }
+}
+@media (max-width:600px) {
+  .ensemble .role-history { flex-basis: 100% }
+  .ensemble .scene-prose { font-size: var(--font-size-section) }
+  .ensemble .stage-footer { gap: 12px; flex-wrap: wrap }
+  .ensemble .play-finale .play-actions { justify-content: center; gap: 12px }
+  .badge-row { gap: 9px }
+}
+
+.play-stage .game-role .role-portrait {
+  display: flex;
+  justify-content: flex-start;
+  gap: 14px;
+  color: var(--sun);
+  margin: 10px 0;
+  font: var(--type-heading);
+  font-family: var(--song);
+  line-height: var(--line-height-body);
+  font-weight: var(--font-weight-strong);
+  text-align: left;
+}
+.role-portrait .cast-portrait { width: 62px; height: 62px; border-radius: 17px }
+.person-link .cast-portrait { width: 54px; height: 54px; border-radius: 16px }
+.ensemble :is(.person-link,.role-portrait):hover .cast-portrait { outline-color: var(--sun) }
+@media (max-width: 959px) {
+  .play-stage .game-role .role-portrait { order: -1; font: var(--type-section); margin: 0; gap: 10px }
+  .role-portrait .cast-portrait { width: 40px; height: 40px; border-radius: 12px }
+}

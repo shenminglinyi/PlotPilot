@@ -98,7 +98,13 @@ export function usePlayback(
     advancing.value = change.operation === 'act' || change.operation === 'finish'
     return perform(advancing.value ? '正在演绎下一段…' : '正在保存…', async () => {
       const [state] = await Promise.all([
-        play.update(props.run, change, advancing.value && props.run.mode === 'open' ? begin() : undefined),
+        play.update(
+          props.run,
+          change,
+          (advancing.value || change.operation === 'message') && props.run.mode === 'open'
+            ? begin()
+            : undefined,
+        ),
         cue,
       ])
       if (active) {

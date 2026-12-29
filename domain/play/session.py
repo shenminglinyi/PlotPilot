@@ -6,6 +6,7 @@ from copy import deepcopy
 from uuid import uuid4
 
 from .harbor import HARBOR as H
+from .progression import Journey
 from .runtime import Record, settle
 
 
@@ -32,6 +33,10 @@ def append(
         **scene,
         "id": uid,
         "parent": parent,
+        # Freeze the parent's inbox at the fork. Returning later to chat at
+        # the parent must not inject those messages into an existing child.
+        "inbox_cursor": len(run["nodes"][parent].get("inbox", [])) if parent else 0,
+        "persona_revision": run.get("persona_revision", 0),
         "action": action,
         "key": key,
         "request_id": request_id,
@@ -48,6 +53,10 @@ def recorded(run: Record, operation: str, action: str, choice: str) -> str | Non
             continue
         if run["mode"] == "open":
             # Only the resolved text, not the suggested choice id, enters direct().
+            if node.get("persona_revision", 0) != run.get("persona_revision", 0):
+                continue
+            if node.get("inbox_cursor", 0) != len(run["nodes"][run["head"]].get("inbox", [])):
+                continue
             if node["action"] == action:
                 return node["id"]
         elif node["key"] == choice:
@@ -220,7 +229,7 @@ def storyline(run: Record) -> Record:
 def present(run: Record) -> Record:
     """Return only the selected timeline, not the rules, hidden outcomes or prompts."""
     path = ancestry(run)
-    scene = deepcopy(path[-1])
+    scene = deepcopy({k: v for k, v in path[-1].items() if k not in ("inbox", "inbox_cursor", "persona_revision")})
     if run["mode"] != "open":
         # Resolve controls for old snapshots too. Keep the authored/model prose verbatim.
         keys = [node["key"] for node in path[1:]]
@@ -242,6 +251,12 @@ def present(run: Record) -> Record:
     scene.pop("trace", None)
     scene.pop("spec", None)
     scene.pop("audience", None)
+    scene.pop("effects", None)
+    if run["mode"] == "open":
+        journey = Journey(run["source"], path)
+        scene["journey"] = journey.public()
+        if scene.get("board"):
+            scene["board"] = journey.align_board(scene["board"])
     source = dict(run["source"])
     if prior := source.get("prior"):
         source["prior"] = {k: prior[k] for k in ("id", "ending", "node")}

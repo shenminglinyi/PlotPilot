@@ -15,4 +15,9 @@ variables:
   desc: 当前话语以及已经发生的回应
   type: string
   required: true
+- name: channel
+  desc: 当面接话或手机私聊
+  type: string
+  required: false
+  default: scene
 sort_order: 103

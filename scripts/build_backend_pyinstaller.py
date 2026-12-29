@@ -51,6 +51,7 @@ RESOURCES = (
     "infrastructure/ai/prompts",
     "infrastructure/ai/prompt_packages",
     "shared/taxonomy",
+    "shared/play",
     "infrastructure/persistence/database/migrations",
     "infrastructure/persistence/database/schema.sql",
 )

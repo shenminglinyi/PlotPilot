@@ -1,15 +1,39 @@
 <template>
-  <div class="play-stage" :class="{ campaign: scene.board }">
+  <div class="play-stage" :class="{ campaign: scene.board || scene.journey, ensemble: scene.journey }">
     <GameStatus
-      v-if="scene.board"
+      v-if="scene.board || scene.journey"
       :source="run.source"
       :scene="scene"
-      :board="scene.board"
+      :board="scene.board ?? { contacts: [], meters: [], result: '' }"
       :busy="!!busy"
       :targets="targets"
       @talk="talk"
+      @phone="openPhone"
+    />
+    <JourneyPanel
+      v-if="scene.journey"
+      :scene="scene"
+      :journey="scene.journey"
+      :busy="!!busy"
+      @suggest="suggest"
+      @notes="desk = 'clues'"
+      @follow="followLead"
     />
     <article class="play-page">
+      <button
+        v-if="notice && !advancing"
+        class="incoming-note"
+        :disabled="!!busy"
+        :aria-label="'查看' + notice.name + '发来的消息'"
+        @click="openPhone(notice.name, 'chat')"
+      >
+        <CastPortrait :name="notice.name" />
+        <span class="grow">
+          <strong>{{ notice.name }} <small>发来消息</small></strong>
+          <span>{{ notice.reply }}</span>
+        </span>
+        <ArrowRight />
+      </button>
       <header class="stage-line">
         <span>{{ scene.location }}</span>
         <i v-if="scene.time" />
@@ -37,7 +61,10 @@
         >
           <template v-if="lines?.length">
             <div v-for="line in lines" :key="line.name" class="spoken-line">
-              <small>{{ line.name }}</small>
+              <small>
+                <CastPortrait v-if="scene.journey" :name="line.name" />
+                {{ line.name }}
+              </small>
               <p>{{ line.text }}</p>
             </div>
           </template>
@@ -46,6 +73,9 @@
               {{ line }}
             </p>
           </template>
+        </div>
+        <div v-if="!advancing && scene.journey?.news.length" class="scene-receipts" role="status">
+          <span v-for="(item, i) in scene.journey.news" :key="i">{{ item }}</span>
         </div>
         <div v-if="scene.ending" class="play-finale">
           <h2>终幕 · {{ scene.ending }}</h2>
@@ -127,8 +157,25 @@
         </footer>
       </div>
     </article>
+    <StoryPhone
+      v-if="desk === 'phone' && scene.journey"
+      :run="run"
+      :journey="scene.journey"
+      :model="model"
+      :initial="phoneTarget"
+      :busy="!!busy"
+      :preview="preview.text"
+      :send="sendMessage"
+      :save-player="savePlayer"
+      @cancel="cancel"
+      @settings="settings"
+      @suggest="talkInPerson"
+      @follow="followLead"
+      @action="prepareAction"
+      @close="desk = ''"
+    />
     <PlayDialog
-      v-if="desk"
+      v-else-if="desk"
       :key="desk"
       class="play-modal"
       :class="{ 'with-map': desk === 'history' }"
@@ -137,7 +184,8 @@
       @close="desk = ''"
     >
       <StageNotes
-        v-if="desk === 'notes'"
+        v-if="desk === 'notes' || desk === 'clues'"
+        :clues="desk === 'clues'"
         :run="run"
         :model="model"
         @original="desk = 'original'"
@@ -184,7 +232,7 @@
         <p class="scene-prose">{{ run.source.text }}</p>
       </div>
       <form v-else-if="desk === 'finish'" class="play-form" @submit.prevent="end">
-        <p>顺着这条路线写到结局。结束后仍可回到任意一步，或另开一幕。</p>
+        <p>留空会让人物按自己的打算行动，未完成的目标不会自动达成。结束后仍可回到任意一步。</p>
         <label>最后的行动<input v-model="last" maxlength="500" placeholder="留空，让事情自然发展" /></label>
         <button class="pp-button primary" :disabled="!!busy">写下结局</button>
       </form>
@@ -193,12 +241,23 @@
         <p v-if="preview.text" class="scene-prose">{{ preview.text }}</p>
       </template>
       <form v-else-if="desk === 'sequel'" class="play-form" @submit.prevent="sequel">
-        <p>从「{{ scene.ending }}」之后开始。AI 会读取这条路线的经历、人物和线索，创建一份独立的新存档。</p>
+        <p>从「{{ scene.ending }}」之后开始。沿用这条路线的属性、道具、人物关系、线索和成就，为新目标另建存档。</p>
         <fieldset :disabled="!!busy">
           <label>
             接下来想做什么？
             <input v-model="goal" :maxlength="110" placeholder="留空让剧情自然发展" />
           </label>
+          <div v-if="sequelLeads.length" class="sequel-leads">
+            <button
+              v-for="lead in sequelLeads"
+              :key="lead.label"
+              type="button"
+              :aria-pressed="goal === lead.text"
+              @click="goal = lead.text"
+            >
+              {{ lead.label }}
+            </button>
+          </div>
           <label>
             行动上限
             <select v-model="limit">
@@ -220,8 +279,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import GameStatus from './GameStatus.vue'
+import StoryPhone from './StoryPhone.vue'
+import CastPortrait from './CastPortrait.vue'
+import { providePortraits } from './portraits'
+import { usePhoneInbox } from './phoneInbox'
+import JourneyPanel from './JourneyPanel.vue'
+import './journey.css'
 import EventChoices from './EventChoices.vue'
 import StageNotes from './StageNotes.vue'
 import PlayDialog from './PlayDialog.vue'
@@ -241,12 +306,77 @@ import {
   Refresh,
 } from '@/components/icons'
 import { StoryMap, usePlayback } from './usePlayback'
-import { turnLimits, excerpt, type Run } from './api'
+import { turnLimits, excerpt, type Run, type PhoneLead, type PlayerProfile, type Mutation } from './api'
 
 const props = defineProps<{ run: Run; model: string }>()
 const emit = defineEmits<{ changed: [Run]; newRun: [Run]; settings: []; advance: [] }>()
 const desk = defineModel<string>('desk', { required: true })
 const scene = computed(() => props.run.scene)
+providePortraits(() => props.run)
+const { unread } = usePhoneInbox(() => scene.value.journey)
+const notice = computed(() => unread.value[unread.value.length - 1])
+function followLead(lead: PhoneLead) {
+  const draft = ({
+    约定: '我去履行和' + lead.name + '的约定。',
+    求助: '我决定帮' + lead.name + '解决刚才求助的事。',
+    线索: '我去核实' + lead.name + '提供的线索。',
+    拒绝: '我决定尊重' + lead.name + '的拒绝，另找办法。',
+    赠礼: lead.received
+      ? '我去核实' + lead.name + '送来的「' + lead.item + '」能派上什么用场。'
+      : '我去看看' + lead.name + '收下「' + lead.item + '」之后做了什么。',
+    警告: '我先按' + lead.name + '的警告排查风险。',
+  })[lead.kind] ?? '我去跟进' + lead.name + '提到的事。'
+  prepareAction(draft)
+}
+function prepareAction(draft: string) {
+  if (scene.value.ending) {
+    goal.value = draft.slice(0, 110)
+    desk.value = 'sequel'
+  } else {
+    desk.value = ''
+    const existing = action.value.trim()
+    if (existing && !existing.includes(draft) && existing.length + draft.length < 500) {
+      action.value = existing + ' ' + draft
+    }
+    void suggest('', draft)
+  }
+}
+const phoneTarget = ref<{ name: string; view: 'profile' | 'chat' | 'roles' }>()
+function openPhone(name: string, view: 'profile' | 'chat' | 'roles') {
+  if (busy.value) return
+  phoneTarget.value = { name, view }
+  desk.value = 'phone'
+}
+function sendMessage(recipient: string, text: string, request_id: string, gift?: string) {
+  return phoneUpdate({ operation: 'message', recipient, text, request_id, gift })
+}
+function savePlayer(player: PlayerProfile) {
+  return phoneUpdate({ operation: 'player', player })
+}
+async function phoneUpdate(change: Mutation) {
+  await update(change)
+  const problem = error.value
+  error.value = ''
+  return problem
+}
+function talkInPerson(name: string, draft: string) {
+  desk.value = ''
+  void suggest(name, draft)
+}
+watch(desk, d => {
+  if (d !== 'phone') phoneTarget.value = undefined
+})
+const sequelLeads = computed(() => {
+  const journey = scene.value.journey
+  if (!journey || !scene.value.ending) return []
+  const leads = journey.tasks
+    .filter(q => q.state === 'active')
+    .map(q => ({ label: q.id === 'main' ? '继续本幕目标' : q.title, text: q.title }))
+  for (const p of journey.people.filter(p => p.present && p.intent)) {
+    leads.push({ label: '追问' + p.name, text: '弄清' + p.name + '的打算，问清这句话的意思「' + p.intent.slice(0, 50) + '」' })
+  }
+  return leads
+})
 const pastActions = computed(() =>
   props.run.history
     .filter(
@@ -259,6 +389,7 @@ const deskTitle = computed(
   () =>
     ({
       notes: '手记',
+      clues: '线索手记',
       history: '剧情脉络',
       drafts: '本局草稿',
       original: '查看原文',
@@ -282,6 +413,16 @@ function talk(name: string) {
   focus.value = ''
   composer.value?.focus({ preventScroll: true })
   composer.value?.scrollIntoView({ block: 'center' })
+}
+async function suggest(name: string, draft: string) {
+  targets.value = name ? [name] : []
+  focus.value = ''
+  if (!action.value.trim()) action.value = draft
+  await nextTick()
+  const input = composer.value
+  if (!input) return
+  input.focus()
+  input.setSelectionRange(input.value.length, input.value.length)
 }
 function chooseEvent(name: string) {
   targets.value = []

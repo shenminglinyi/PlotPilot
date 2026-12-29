@@ -1,0 +1,283 @@
+/* The handset inherits each story's dusk palette. */
+.play-view .play-header .phone-tool { color: var(--sun) }
+.cast-contact { display: flex; gap: 9px; flex-wrap: wrap }
+.play-view .play-dialog.story-phone {
+  --glass: color-mix(in srgb, var(--night) 70%, var(--sky));
+  --shell: color-mix(in srgb, var(--sky) 65%, var(--light));
+  width: min(406px, 96vw);
+  height: min(755px, 93dvh);
+  max-height: 96dvh;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 36px;
+  border: 6px solid #0a0d14;
+  outline: 1px solid var(--shell);
+  background: radial-gradient(ellipse at 80% 0, var(--sky), transparent 58%), var(--night);
+  box-shadow: 0 28px 100px #0009, inset 0 0 0 1px #ffffff18;
+  isolation: isolate;
+}
+.story-phone::backdrop { background: #02071491; backdrop-filter: blur(7px) }
+.play-view .story-phone > section { display: flex; flex-direction: column; height: 100%; padding: 0 }
+.play-view .story-phone > section > header {
+  flex: none;
+  min-height: 38px;
+  padding: 2px 12px 0 22px;
+  margin: 0;
+  border: none;
+  gap: 6px;
+  color: var(--light);
+}
+.play-view .story-phone > section > header button { min-height: 32px; height: 32px; width: 32px }
+.device-bar { display: flex; align-items: center; justify-content: space-between; flex: 1; font: var(--type-label); font-variant-numeric: tabular-nums }
+.device-bar i { position: absolute; left: 50%; transform: translateX(-50%); width: 25%; height: 20px; border-radius: 14px; background: #070a10 }
+.device-bar i::after { content: ''; display: block; width: 8px; height: 8px; background: #182131; border-radius: 50%; margin: 6px 7px 6px auto }
+.device-home { width: 31%; height: 4px; border-radius: 4px; margin: 9px auto; background: #ffffff75; flex: none }
+.phone-head, .phone-search, .contact-item, .message-input, .chat-ideas { display: flex; align-items: center; gap: 10px }
+.phone-head { min-height: 66px; padding: 8px 20px 14px; border-bottom: 1px solid var(--rule) }
+.phone-head .grow, .contact-item .grow { display: grid; gap: 4px }
+.phone-head h2, .phone-head small, .contact-item :is(strong,small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.phone-head > .pp-icon { color: var(--sun); font-size: var(--font-size-page) }
+.phone-head > button:first-child { width: 30px; margin-left: -7px }
+.story-phone .phone-file { color: var(--sun); font: var(--type-label); gap: 4px; flex: none; padding: 0 5px }
+.phone-search { padding: 9px 13px; margin: 16px 18px 0; border-radius: 12px; background: #ffffff0e; color: var(--muted); border: 1px solid var(--rule) }
+.story-phone :is(.phone-search input,.message-input textarea) {
+  border: none;
+  outline: none;
+  min-width: 0;
+  width: 100%;
+  background: transparent;
+  color: var(--light);
+  font: var(--type-body);
+}
+.phone-search:focus-within, .message-input:focus-within { border-color: var(--rim) }
+.phone-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 19px 10px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
+.contact-item { padding: 15px 0; border-bottom: 1px solid var(--rule) }
+.contact-item > button:first-child { flex: 1; min-width: 0; text-align: left; gap: 13px }
+.contact-item strong,.chat-intro strong { font: var(--type-section) }
+.story-phone .phone-footnote,.story-phone .chat-time { display: block; text-align: center; margin: 10px 0 2px; color: var(--muted) }
+.story-phone .profile-sheet { padding: 18px 0 }
+.profile-cover,.chat-intro { display: grid; justify-items: center; gap: 6px; padding: 5px 0 10px }
+.chat-intro .cast-seal { width: 66px; height: 66px; font-size: var(--font-size-page) }
+.profile-cover .bond-readout { width: 92%; margin-top: 7px }
+.profile-sheet section { border-top: 1px solid var(--rule); padding-top: 16px }
+.story-phone .profile-sheet h3 { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px }
+.profile-sheet dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 15px; margin: 0 }
+.profile-sheet dt { color: var(--muted); max-width: 6em }
+.profile-sheet dd { margin: 0; white-space: pre-line }
+.profile-sheet p + p { margin-top: 9px }
+.profile-sheet .play-actions { justify-content: space-evenly; color: var(--sun); border-top: 1px solid var(--rule); padding-top: 12px }
+.chat-intro { margin-top: 12%; text-align: center }
+.chat-intro p { max-width: 85%; font-family: var(--song); color: var(--muted); margin-top: 14px; line-height: var(--line-height-reading) }
+.phone-log { padding-top: 10px; overflow-anchor: none }
+.chat-time { clear: both }
+.story-phone .chat-bubble {
+  width: fit-content;
+  max-width: 86%;
+  background: color-mix(in srgb, var(--glass) 88%, var(--light));
+  border: 1px solid #ffffff11;
+  border-radius: 4px 15px 15px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  white-space: pre-wrap;
+  line-height: var(--line-height-body);
+}
+.story-phone .chat-bubble.mine { border-radius: 15px 4px 15px 15px; margin-left: auto; background: var(--sun); color: #161d28 }
+.chat-bubble.typing { color: var(--muted) }
+.phone-bottom { padding: 12px 15px 0; border-top: 1px solid var(--rule); background: var(--night); flex: none }
+.story-phone .phone-bottom .begin { width: 100% }
+.chat-ideas { padding-bottom: 10px; gap: 6px; flex-wrap: wrap }
+.chat-ideas button { font: var(--type-label); min-height: 28px; padding: 4px 9px; border: 1px solid var(--rule); color: var(--sun); border-radius: 15px }
+.message-input { background: #ffffff0b; padding: 7px 8px 7px 12px; border-radius: 16px; border: 1px solid var(--rule) }
+.story-phone .message-input textarea { field-sizing: content; min-height: 24px; max-height: 112px; resize: none; line-height: var(--line-height-body) }
+.story-phone .message-input button { background: var(--sun); color: var(--night); border-radius: 50%; width: 34px; min-height: 34px; flex: none }
+.story-phone .message-input button:hover { color: #08121c; filter: brightness(1.1) }
+@media (max-width: 480px) {
+  .play-view .play-dialog.story-phone { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; border: none; border-radius: 0; outline: none }
+  .play-view .play-header .play-tools .pp-button { padding: 0 5px; gap: 3px }
+  .play-header .play-tools .pp-button:not(.ai-control) svg { display: none }
+  .device-home { margin-bottom: max(10px, env(safe-area-inset-bottom)) }
+}
+
+.play-view .phone-count {
+  display: inline-grid;
+  min-width: 17px;
+  height: 17px;
+  place-items: center;
+  background: #ffb39e;
+  color: #311b26;
+  border-radius: 12px;
+  font: var(--type-label);
+  font-weight: var(--font-weight-strong);
+  padding: 0 4px;
+  vertical-align: middle;
+}
+.phone-tool { position: relative }
+.phone-tool .phone-count { position: absolute; right: -4px; top: -3px }
+.ensemble .incoming-note {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  gap: 14px;
+  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--rim) 34%, transparent);
+  color: var(--sun);
+}
+.incoming-note .grow { display: grid; gap: 3px }
+.incoming-note .grow > span { font: var(--type-body); color: var(--light); overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.incoming-note strong small { margin-left: 5px }
+.story-phone .chat-origin { display: block; color: var(--sun); text-align: center; margin: 14px 0 0 }
+.story-phone .chat-impact { display: block; margin-top: 8px; line-height: var(--line-height-body) }
+.chat-lead { display: grid; justify-items: start; margin-top: 10px; padding-left: 12px; border-left: 2px solid var(--rim) }
+.story-phone .chat-lead button { color: var(--sun); font: var(--type-label); min-height: 30px }
+.phone-leads { display: grid; margin-top: 18px; gap: 10px }
+.ensemble .phone-leads button {
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ffffff08;
+  border: 1px solid var(--rule);
+  line-height: var(--line-height-body);
+}
+.phone-leads button strong { display: block; color: var(--jade); margin-bottom: 3px }
+.phone-leads button small { display: flex; gap: 6px; align-items: center; color: var(--sun) }
+
+/* Persistent navigation on the three top-level phone pages. */
+.story-phone .phone-head, .story-phone .phone-bottom, .story-phone .phone-footnote { flex: none }
+.phone-dock, .pocket-tabs, .player-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none }
+.phone-dock {
+  margin-top: 12px;
+  padding: 8px 12px 0;
+  border-top: 1px solid var(--rule);
+  background: linear-gradient(to bottom, #ffffff08, transparent);
+}
+.story-phone .phone-dock button {
+  position: relative;
+  flex-direction: column;
+  color: var(--muted);
+  font: var(--type-label);
+  gap: 5px;
+  padding: 6px;
+}
+.phone-dock .phone-count { position: absolute; top: 0; left: calc(50% + 10px) }
+.story-phone .phone-dock button[aria-current] { color: var(--sun) }
+.phone-dock button[aria-current] svg { filter: drop-shadow(0 0 8px var(--rim)) }
+.story-phone .pocket-tabs { margin: 14px 18px 0; padding: 3px; border-radius: 12px; background: #0003 }
+.story-phone .pocket-tabs button { font: var(--type-label); color: var(--muted); min-height: 32px }
+.story-phone .pocket-tabs button[aria-pressed=true] { color: var(--sun); border-radius: 9px; background: #ffffff14 }
+.pocket-list { padding-top: 2px }
+.pocket-entry { padding: 17px 0; border-bottom: 1px solid var(--rule) }
+.pocket-title, .attached-gift, .profile-buttons, .pocket-actions, .role-meter { display: flex; align-items: center; gap: 12px }
+.pocket-title .grow, .pocket-record, .phone-cast .grow, .role-trust, .chat-gift .grow, .attached-gift .grow { display: grid; gap: 4px }
+.pocket-title strong, .pocket-empty strong { font: var(--type-section) }
+.pocket-symbol, .chat-gift > svg:first-child, .attached-gift > svg {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--sun);
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--rim) 28%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--rim) 20%, transparent), #ffffff04);
+}
+.chat-gift > svg:first-child, .attached-gift > svg { padding: 9px }
+.story-phone .pocket-entry p, .story-phone .phone-stats p {
+  line-height: var(--line-height-body);
+  color: var(--muted);
+  margin-top: 9px;
+}
+.pocket-actions { gap: 8px; margin-top: 12px; flex-wrap: wrap }
+.story-phone .pocket-actions button { padding: 4px 15px; color: var(--sun); border: 1px solid var(--rule); border-radius: 10px }
+.story-phone .pocket-actions .pocket-send { color: var(--night); background: var(--sun); margin-left: auto; max-width: 100% }
+.pocket-empty { text-align: center; margin: 20% auto 0; display: grid; justify-items: center; gap: 14px; width: 85% }
+.pocket-empty > svg, .story-phone .pocket-empty button { color: var(--sun) }
+.player-pass {
+  padding: 17px;
+  border-radius: 18px;
+  margin-top: 15px;
+  background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--rim) 18%, transparent), transparent 75%), #ffffff06;
+  border: 1px solid var(--rule);
+  --seal: var(--sun);
+}
+.player-pass > small { display: flex; align-items: center; gap: 6px; margin: 14px 0 }
+.player-counts { border-top: 1px solid var(--rule); padding-top: 12px }
+.story-phone .player-counts > * { display: grid; justify-items: center; align-items: center; gap: 2px; font: var(--type-label); color: var(--muted) }
+.player-counts > * + * { border-left: 1px solid var(--rule) }
+.player-counts b { font: var(--type-section); color: var(--sun) }
+.player-counts button { position: relative }
+.player-counts button svg { position: absolute; right: 2px; color: var(--sun) }
+.phone-roles h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--sun);
+  font: var(--type-section);
+  margin: 0 0 9px;
+}
+.phone-roles section + section { margin-top: 20px }
+.phone-stats summary { display: flex; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; list-style: none }
+.phone-stats summary::-webkit-details-marker { display: none }
+.phone-stats summary svg { color: var(--muted) }
+.phone-stats details[open] summary svg { transform: rotate(180deg) }
+.phone-stats summary small { min-width: 2em; text-align: right }
+.phone-stats .bond-track { height: 5px; margin: 0 5px }
+.phone-stats details:nth-of-type(even) .bond-track i { background: var(--rim) }
+.story-phone .phone-stats p { font: var(--type-label); line-height: var(--line-height-body); margin: 3px 0 8px }
+.role-meter { padding: 7px 0 }
+.role-meter b { margin-left: auto }
+.role-goal p { margin-bottom: 5px }
+.story-phone .phone-cast button { width: 100%; text-align: left; padding: 12px 0; gap: 12px; border-bottom: 1px solid var(--rule) }
+.role-trust { text-align: right; color: var(--jade); font: var(--type-label) }
+.phone-cast .cast-seal { width: 40px; height: 40px }
+.story-phone .profile-buttons .begin { min-width: 0; flex: 1 }
+.story-phone .chat-gift, .attached-gift {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--rim) 8%, transparent);
+  text-align: left;
+  color: var(--sun);
+}
+.story-phone .chat-gift { margin-top: 10px }
+.attached-gift { margin-bottom: 10px }
+.story-phone .message-input .attach-item { background: transparent; color: var(--sun); margin-left: -6px }
+.story-phone .message-input .confirm-gift { width: auto; border-radius: 11px; padding: 0 10px; font: var(--type-label) }
+@media (max-height: 580px) {
+  .story-phone .phone-head { min-height: 48px; padding-block: 3px }
+  .story-phone .phone-footnote, .story-phone .chat-ideas { display: none }
+  .story-phone .phone-bottom { padding-top: 5px }
+  .story-phone .message-input textarea { max-height: 50px }
+}
+
+.story-phone .edit-portrait { display: grid; place-items: center; position: relative; border-radius: 20px; flex: none }
+.edit-portrait .cast-portrait { border-radius: inherit }
+.profile-cover .edit-portrait .cast-seal { width: 154px; height: 154px }
+.player-pass .edit-portrait .cast-seal { width: 88px; height: 88px }
+.player-pass .edit-portrait > span:last-child { bottom: -7px; right: -4px; padding-block: 2px }
+.edit-portrait > span:last-child {
+  padding: 4px 8px;
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  font: var(--type-label);
+  background: #07101ec9;
+  backdrop-filter: blur(8px);
+  color: white;
+  border: 1px solid #ffffff42;
+  border-radius: 14px;
+}
+.edit-portrait:hover > span:last-child { background: var(--night); color: var(--sun) }
+.story-phone .profile-cover { gap: 10px; margin-bottom: 6px }
+.profile-cover .edit-portrait { box-shadow: 0 8px 38px color-mix(in srgb, var(--seal) 18%, transparent) }
+.chat-line { display: flex; gap: 10px; align-items: flex-start; margin: 15px 0 0 }
+.chat-line.outgoing { flex-direction: row-reverse }
+.story-phone .chat-line .chat-bubble { margin: 0; min-width: 0; max-width: calc(100% - 52px) }
+.chat-line .cast-portrait { width: 34px; height: 34px; border-radius: 11px; margin-top: 2px }
+.story-phone .phone-log .chat-impact, .phone-log .chat-lead { margin-left: 44px }
+.contact-item .cast-portrait { width: 52px; height: 52px; border-radius: 16px }

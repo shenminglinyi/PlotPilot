@@ -7,7 +7,10 @@ from typing import Protocol
 from uuid import uuid4
 from weakref import WeakValueDictionary
 
+from application.play.dialogue import phone_reply
 from application.play.narrator import NarrationFailed, Narrator
+from domain.play.player import identity, set_profile, speaker_identity
+from domain.play.progression import WAIT, Journey
 from domain.play.session import (
     InvalidAction,
     Record,
@@ -94,7 +97,6 @@ class PlayService:
             + "\n"
             + last["reason"],
             "backstage": last.get("backstage", {}),
-            "cast": next((n["spec"]["cast"] for n in path if n.get("spec")), []),
             "board": last.get("board"),
             "vista": last.get("vista", "tide" if run["source"]["sample"] else "ink"),
             "time": last["time"],
@@ -105,7 +107,14 @@ class PlayService:
             "ending": last["ending"],
             "node": last["id"],
         }
-        if run["mode"] != "open":
+        if run["mode"] == "open":
+            journey = Journey(run["source"], path)
+            prior.update(
+                cast=list(journey.cast.values()),
+                journey=journey.carry(),
+                board=journey.align_board(prior.get("board") or {}),
+            )
+        else:
             public = "air" in last["facts"]
             prior["testimony"] = harbor_hearing(path)
             prior["opening"] = (
@@ -121,6 +130,7 @@ class PlayService:
         source = {
             **run["source"],
             "prior": prior,
+            "story_id": run["source"].get("story_id") or (run["source"].get("prior") or {}).get("id") or uid,
             "strict": False,
             "goal": goal.strip(),
             "act": run["source"].get("act", 1) + 1,
@@ -148,6 +158,43 @@ class PlayService:
         choice = next((c for c in choices if c["id"] == key), None)
         return {"choice": choice, "tokens": tokens}
 
+    async def _message(
+        self, run: Record, recipient: str, text: str, request_id: str, gift: str
+    ) -> Record:
+        path = ancestry(run)
+        journey = Journey(run["source"], path)
+        if run["mode"] != "open" or recipient not in journey.people:
+            raise InvalidAction("当前路线没有这个联系人")
+        if gift:
+            if not journey.inventory.held(gift):
+                raise InvalidAction("这件道具已不在背包中。")
+            if any(m["name"] == recipient and m.get("gift") for m in path[-1].get("inbox", [])):
+                raise InvalidAction("这个场景已向对方送过礼，请推进剧情后再送。")
+            text = f"我想把「{gift}」送给你。" + text
+        if not request_id or not text or len(text) > 500:
+            raise InvalidAction("请输入 1 到 500 字的消息")
+        try:
+            reply, effect, spent = await phone_reply(
+                self.narrator.model,
+                self.narrator.preview,
+                journey.card(recipient),
+                path,
+                speaker_identity(run["source"]),
+                text,
+                journey.messages,
+                gift,
+            )
+        except Exception as exc:
+            raise NarrationFailed("未收到完整回复，消息未保存。请重试。") from exc
+        pair = {"name": recipient, "text": text, "reply": reply, "request_id": request_id, "effect": effect}
+        if gift:
+            if "gift" not in effect:
+                raise NarrationFailed("对方没有明确确认收礼，物品仍在背包中，请重试。")
+            pair["gift"] = {"name": gift, "status": effect.pop("gift")}
+        path[-1].setdefault("inbox", []).append(pair)
+        run["tokens"] += spent
+        return await self._save(run)
+
     async def update(
         self,
         uid: str,
@@ -157,9 +204,22 @@ class PlayService:
         choice: str = "",
         text: str = "",
         request_id: str = "",
+        recipient: str = "",
+        gift: str = "",
+        player: Record | None = None,
     ) -> Record:
         async with _locks.setdefault(uid, asyncio.Lock()):
             run = self.load(uid)
+            if (
+                operation == "message"
+                and request_id
+                and any(
+                    pair["request_id"] == request_id
+                    for n in run["nodes"].values()
+                    for pair in n.get("inbox", [])
+                )
+            ):
+                return present(run)
             if (
                 operation in ("act", "finish")
                 and request_id
@@ -171,6 +231,18 @@ class PlayService:
                 return present(run)
             if run["version"] != version:
                 raise Conflict()
+            if operation == "player":
+                if run["mode"] != "open" or not player or not player.get("role", "").strip():
+                    raise InvalidAction("请在自由演绎中设定主角身份。")
+                source = run["source"]
+                before = identity(source)
+                set_profile(source, player)
+                if identity(source) != before:
+                    # Old children remain visitable, but a new move needs the edited persona.
+                    run["persona_revision"] = run.get("persona_revision", 0) + 1
+                return await self._save(run)
+            if operation == "message":
+                return await self._message(run, recipient, text.strip(), request_id, gift.strip())
             if operation not in ("act", "finish"):
                 switch_or_clip(run, operation, node_id)
                 return await self._save(run)
@@ -182,7 +254,7 @@ class PlayService:
             if operation == "finish":
                 if run["mode"] != "open" or choice:
                     raise InvalidAction("此处不能收束故事")
-                action = text.strip() or "我不再干预，等眼前的事有个结果。"
+                action = text.strip() or WAIT
             elif selected and not text:
                 action = selected["title"]
             elif run["mode"] == "open" and not choice and text.strip():

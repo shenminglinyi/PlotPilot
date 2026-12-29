@@ -22,6 +22,11 @@
       </div>
       <div class="play-tools">
         <template v-if="run">
+          <button v-if="run.scene.journey" class="pp-button phone-tool" @click="desk = 'phone'">
+            <PhoneIcon />
+            手机
+            <b v-if="unread.length" class="phone-count">{{ unread.length }}</b>
+          </button>
           <button class="pp-button" @click="desk = 'notes'">
             <BookOpen />
             手记
@@ -99,6 +104,8 @@ import { formatApiError } from '@/utils/apiError'
 import { play, type Run, type Library, type Vista } from './api'
 import PlayLibrary from './PlayLibrary.vue'
 import PlayStage from './PlayStage.vue'
+import PhoneIcon from './PhoneIcon.vue'
+import { usePhoneInbox } from './phoneInbox'
 import HarborGame from './harbor/HarborGame.vue'
 import Backdrop from './Backdrop.vue'
 import './play.css'
@@ -110,6 +117,7 @@ const scrolled = ref(false)
 const modelPanel = ref<InstanceType<typeof GlobalLLMEntryButton>>()
 const library = ref<Library>()
 const run = ref<Run>()
+const { unread } = usePhoneInbox(() => run.value?.scene.journey)
 const openingVista = ref<Vista>('ink')
 const vista = computed(() => run.value?.scene.vista || (run.value ? 'ink' : openingVista.value))
 const error = ref('')

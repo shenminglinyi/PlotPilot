@@ -33,7 +33,17 @@ export interface Chapter {
   revision: string
   content: string
 }
+export interface PlayerProfile {
+  role: string
+  name: string
+  gender: string
+  age: string
+  traits: string
+  background: string
+  portrait: string
+}
 export interface Setup {
+  player?: PlayerProfile
   kind: 'sample' | 'chapter' | 'custom'
   mode: Mode
   novel_id?: string
@@ -86,7 +96,102 @@ export interface Preview {
   text: string
   vista?: Vista
 }
+export interface Moment {
+  act: number
+  turn: number
+}
+export interface StoryPerson {
+  name: string
+  relation: string
+  present: boolean
+  status: string
+  intent: string
+  location: string
+  first: Moment | null
+  last: Moment | null
+  attitude: string
+  trust: number
+  change: number
+  history: (Moment & { change: number; reason: string; phone?: boolean })[]
+}
+export interface StoryTask {
+  id: string
+  title: string
+  owner: string
+  kind: 'story' | 'talk' | 'trust' | 'clue'
+  state: 'active' | 'done' | 'failed'
+  condition: string
+  stakes: string
+  due: number
+  evidence: string
+  updated: number
+}
+export interface StoryBadge {
+  id: string
+  title: string
+  condition: string
+  earned: Moment | null
+  progress: number
+  target: number
+}
+export interface StoryItem {
+  name: string
+  kind: '工具' | '凭证' | '消耗品' | '纪念品' | '其他'
+  held: boolean
+  history: (Moment & {
+    op: 'gain' | 'use' | 'give' | 'consume' | 'lose'
+    person: string
+    location: string
+    quote: string
+  })[]
+}
+export interface PlayerAttribute {
+  name: string
+  value: number
+  change?: number
+  reason?: string
+  act?: number
+  turn?: number
+}
+export interface PhoneLead {
+  item?: string
+  received?: boolean
+  id: string
+  kind: '约定' | '求助' | '线索' | '拒绝' | '警告' | '赠礼'
+  name: string
+  impact: string
+}
+export interface PhoneMessage extends Moment {
+  gift?: { name: string; status: 'received' | 'accepted' | 'declined' }
+  incoming?: boolean
+  id?: string
+  change?: number
+  reason?: string
+  lead?: PhoneLead
+  name: string
+  text: string
+  reply: string
+}
+export interface CharacterDossier {
+  traits: Record<'temperament' | 'drive' | 'boundary' | 'voice' | 'subtext' | 'example', string>
+  ties: Record<string, string>
+  mind: Record<'outlook' | 'knowledge' | 'plan', string>
+  memories: string[]
+  facts: string[]
+}
+export interface Journey {
+  portraits?: Record<string, string>
+  attributes?: PlayerAttribute[]
+  inventory?: StoryItem[]
+  messages?: PhoneMessage[]
+  leads?: PhoneLead[]
+  people: StoryPerson[]
+  tasks: StoryTask[]
+  badges: StoryBadge[]
+  news: string[]
+}
 export interface Scene extends Clip {
+  journey?: Journey
   lines?: DialogueLine[]
   board?: GameBoard
   vista?: Vista
@@ -113,6 +218,7 @@ export interface Run {
   source: {
     book: string
     chapter: string
+    player?: Omit<PlayerProfile, 'role'>
     role: string
     goal: string
     text: string
@@ -122,6 +228,7 @@ export interface Run {
     number?: number
     offset?: number
     revision?: string
+    story_id?: string
     prior?: { id: string; ending: string; node: string }
     act?: number
   }
@@ -139,7 +246,10 @@ export interface StoryAct {
   history: Run['history']
 }
 export interface Mutation {
-  operation: 'act' | 'finish' | 'resume' | 'clip' | 'unclip'
+  operation: 'act' | 'finish' | 'resume' | 'clip' | 'unclip' | 'message' | 'player'
+  player?: PlayerProfile
+  recipient?: string
+  gift?: string
   node_id?: string
   choice?: string
   text?: string
@@ -190,6 +300,11 @@ export const play = {
     apiClient.get<Chapter>('/play/source', { params: { novel_id, number } }),
   create: (data: Setup, stream?: LiveStory) => narrate('/play/runs', data, stream),
   storyline: (id: string) => apiClient.get<StoryAct[]>(url(id) + '/storyline'),
+  character: (run: Run, name: string) =>
+    apiClient.get<CharacterDossier>(url(run.id) + '/character', {
+      params: { name, version: run.version },
+      silentGlobalFeedback: true,
+    }),
   resume: (id: string) => apiClient.get<Run>(url(id)),
   update: (r: Pick<Run, 'id' | 'version'>, change: Mutation, stream?: LiveStory) =>
     narrate(url(r.id), { version: r.version, ...change }, stream),

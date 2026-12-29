@@ -9,12 +9,21 @@
       <section class="play-invite">
         <h1>这一回，你想成为谁？</h1>
         <form class="play-seed" @submit.prevent="quickStart">
+          <button type="button" class="hero-entry" @click="editPlayer(false)">
+            <img v-if="playerImage" :src="playerImage" alt="" />
+            <span v-else class="hero-placeholder"><Profile v-if="!player" :size="22" /><b v-else>我</b></span>
+            <span class="grow">
+              <strong>{{ playerLabel || '设定主角' }}</strong>
+              <small>{{ player ? player.traits || (player.portrait ? '编辑人设和头像' : '首轮由 AI 匹配头像') : '自己选头像、身份和性格' }}</small>
+            </span>
+            <ChevronRight />
+          </button>
           <textarea
             rows="2"
             maxlength="4000"
             aria-label="故事开场"
             v-model="text"
-            placeholder="说说你想扮演谁，想做成什么事……"
+            placeholder="故事从哪里开始？你想做成什么事？"
             @keydown.ctrl.enter.prevent="quickStart"
             @keydown.meta.enter.prevent="quickStart"
           />
@@ -176,8 +185,13 @@
           <template v-if="kind !== 'sample' || mode === 'open'">
             <div class="form-pair">
               <label>
-                扮演谁
-                <input v-model="role" :maxlength="36" placeholder="由 AI 从开场选取" />
+                主角
+                <button type="button" class="hero-entry compact" @click="editPlayer(false)">
+                  <img v-if="playerImage" :src="playerImage" alt="" />
+                  <Profile v-else />
+                  <span class="grow">{{ playerLabel || '设定主角' }}</span>
+                  <ChevronRight />
+                </button>
               </label>
               <label>
                 行动上限
@@ -214,6 +228,13 @@
         </div>
       </form>
     </PlayDialog>
+    <PlayerEditor
+      v-if="editingPlayer"
+      :initial="player"
+      :confirm-label="beginAfterEdit ? '确认并开始入戏' : '确定主角'"
+      :apply="applyPlayer"
+      @close="editingPlayer = false"
+    />
   </div>
 </template>
 
@@ -223,11 +244,14 @@ import { computedAsync } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { useNarration } from './usePlayback'
 import PlayDialog from './PlayDialog.vue'
+import PlayerEditor from './PlayerEditor.vue'
+import { usePortraitImage } from './portraits'
 import PlayWait from './PlayWait.vue'
 import {
   DramaMask,
   BookOpen,
   Adjust,
+  Profile,
   ArrowRight,
   History,
   Quill,
@@ -245,6 +269,7 @@ import {
   play,
   turnLimits,
   type Library,
+  type PlayerProfile,
   type Mode,
   type Chapter,
   type Run,
@@ -306,7 +331,7 @@ const ideas = [
 ] as const
 function inspire(idea: (typeof ideas)[number]) {
   text.value = idea.text
-  title.value = role.value = goal.value = ''
+  title.value = goal.value = ''
   emit('vista', idea.vista)
 }
 const opened = ref(false)
@@ -318,7 +343,21 @@ const loading = ref(false)
 const error = ref('')
 const strict = ref(false)
 const limit = ref(0)
-const role = ref('')
+const player = ref<PlayerProfile>()
+const playerImage = usePortraitImage(() => player.value?.portrait ?? '')
+const playerLabel = computed(() => [player.value?.name, player.value?.role].filter(Boolean).join(' · '))
+const editingPlayer = ref(false)
+const beginAfterEdit = ref(false)
+function editPlayer(andStart: boolean) {
+  beginAfterEdit.value = andStart
+  editingPlayer.value = true
+}
+async function applyPlayer(profile: PlayerProfile) {
+  player.value = profile
+  editingPlayer.value = false
+  if (beginAfterEdit.value) void start()
+  return ''
+}
 const title = ref('')
 const goal = ref('')
 const text = ref('')
@@ -384,7 +423,6 @@ function show(type: Setup['kind']) {
   error.value = ''
   opened.value = true
   if (kind.value !== type) {
-    role.value = ''
     goal.value = ''
   }
   kind.value = type
@@ -412,7 +450,7 @@ const fingerprint = computedAsync(async () => {
 })
 const recorded = computed(() => {
   const key = fingerprint.value
-  if (!key || key.input !== text.value.trim() || title.value || role.value || goal.value || limit.value)
+  if (!key || key.input !== text.value.trim() || title.value || player.value || goal.value || limit.value)
     return
   return props.library.runs.find((item) => item.opening === key.hash)
 })
@@ -435,17 +473,18 @@ async function replayOpening(saved: Library['runs'][number]) {
 function quickStart() {
   if (busy.value || reopening.value) return
   if (!props.library.model) return emit('settings')
-  if (kind.value !== 'custom') role.value = goal.value = ''
+  if (kind.value !== 'custom') goal.value = ''
   kind.value = 'custom'
   void start()
 }
 async function start() {
   if (busy.value || !ready.value) return
+  if (effectiveMode.value === 'open' && !player.value) return editPlayer(true)
   busy.value = true
   error.value = ''
   const payload: Setup = { kind: kind.value, mode: effectiveMode.value, limit: limit.value }
   if (effectiveMode.value === 'open')
-    Object.assign(payload, { role: role.value.trim(), goal: goal.value.trim() })
+    Object.assign(payload, { player: player.value, goal: goal.value.trim() })
   if (kind.value === 'chapter')
     Object.assign(payload, {
       novel_id: bookId.value,
@@ -473,3 +512,29 @@ function settings() {
   emit('settings')
 }
 </script>
+
+<style scoped>
+.play-view .hero-entry {
+  justify-content: flex-start;
+  gap: 13px;
+  text-align: left;
+  padding: 0 2px 14px;
+  width: 100%;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--sun);
+}
+.hero-entry .grow { display: grid; gap: 3px }
+.hero-entry :is(small,strong,.grow) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.hero-entry img, .hero-placeholder { width: 48px; height: 48px; border-radius: 15px; flex: none }
+.hero-placeholder {
+  display: grid;
+  place-items: center;
+  background: #ffffff0c;
+  border: 1px dashed var(--rim);
+}
+.play-view .hero-entry.compact { padding: 4px 10px; border: 1px solid var(--rule); border-radius: 9px; margin: 0; gap: 6px; min-width: 0 }
+.compact img { width: 30px; height: 30px; border-radius: 9px }
+.compact .grow { display: block }
+.form-pair, .form-pair label { min-width: 0 }
+</style>

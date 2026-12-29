@@ -4,9 +4,14 @@
       <small>{{
         scene.ending ? '终幕 · 已行动 ' + scene.turn + ' 次' : '第 ' + (scene.turn + 1) + ' 回'
       }}</small>
-      <h2>{{ source.role }}</h2>
-      <p v-if="board.meters.length || !scene.turn">{{ source.goal }}</p>
-      <details v-if="board.background" class="role-history" :open="!scene.turn">
+      <button v-if="scene.journey" type="button" class="role-portrait" :disabled="busy" aria-label="查看我的角色面板"
+        @click="emit('phone', '', 'roles')">
+        <CastPortrait name="" />
+        <span>{{ source.player?.name || source.role }}<small v-if="source.player?.name">{{ source.role }}</small></span>
+      </button>
+      <h2 v-else>{{ source.role }}</h2>
+      <p v-if="!scene.journey">{{ source.goal }}</p>
+      <details v-if="board.background" class="role-history" :open="!scene.turn && !scene.journey">
         <summary>故事缘起</summary>
         <p>{{ board.background }}</p>
       </details>
@@ -32,37 +37,33 @@
         >
       </div>
     </div>
-    <details class="game-cast" :open="wide">
-      <summary>人物关系 <ChevronDown /></summary>
-      <small v-if="!scene.ending && !board.meters.length && board.contacts.length > 1" class="cast-hint">
-        点名字对话，可同时选两人
-      </small>
+    <CastLedger
+      v-if="scene.journey"
+      :journey="scene.journey"
+      :scene="scene"
+      :busy="busy"
+      :targets="targets"
+      @talk="emit('talk', $event)"
+      @phone="(name, view) => emit('phone', name, view)"
+    />
+    <div v-else class="game-cast">
       <div v-for="c in board.contacts" :key="c.name" class="game-row">
-        <span v-if="scene.ending">{{ c.name }}</span>
-        <button
-          v-else
-          type="button"
-          :disabled="busy || (targets.length === 2 && !targets.includes(c.name))"
-          :aria-pressed="targets.includes(c.name)"
-          :aria-label="'对' + c.name + '说话'"
-          :title="'对' + c.name + '说话'"
-          @click="emit('talk', c.name)"
-        >
-          {{ c.name }} <Quote />
-        </button>
-        <small v-if="c.change" :class="c.change > 0 ? 'gain' : 'cost'">{{ signed(c.change) }}</small>
-        <small v-if="c.relation">{{ c.relation }}</small>
-        <small v-else>{{ c.attitude }} · {{ c.trust }}</small>
+        <button :disabled="busy || !!scene.ending" @click="emit('talk', c.name)">{{ c.name }}</button>
+        <small>{{ c.relation || c.attitude }}</small>
       </div>
-    </details>
+    </div>
   </aside>
 </template>
 
 <script setup lang="ts">
-import { useMediaQuery } from '@vueuse/core'
-import { Sparkles, Shield, Target, ChevronDown, Quote } from '@/components/icons'
+import CastPortrait from './CastPortrait.vue'
+import CastLedger from './CastLedger.vue'
+import { Sparkles, Shield, Target } from '@/components/icons'
 import { signed, type Run, type GameBoard } from './api'
 defineProps<{ scene: Run['scene']; source: Run['source']; board: GameBoard; busy: boolean; targets: string[] }>()
-const emit = defineEmits<{ talk: [name: string] }>()
-const wide = useMediaQuery('(min-width: 960px)')
+const emit = defineEmits<{ talk: [name: string]; phone: [name: string, view: 'profile' | 'chat' | 'roles'] }>()
 </script>
+
+<style scoped>
+.role-portrait small { display: block; margin-top: 3px }
+</style>
