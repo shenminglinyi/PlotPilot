@@ -49,7 +49,7 @@ const title = computed(() => {
 const hint = computed(() => {
   if (suspended.value) return ''
   if (props.error?.kind === 'auth') {
-    return '这部分内容需要登录 plotpilot.xyz 账号；凭证只存本地内核，浏览器零凭证。'
+    return '这部分内容需要登录 vibmood.com 账号；凭证只存本地内核，浏览器零凭证。'
   }
   if (props.error?.kind === 'unreachable') {
     return '检查网络连接，或稍后重试。'

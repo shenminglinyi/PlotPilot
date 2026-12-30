@@ -1,7 +1,7 @@
 /**
  * 云端广场（线上提示词广场）API：全部经本地内核 /cloud/* 代理。
  *
- * 数据流：前端 → 本地后端 /api/v1/cloud/proxy → https://plotpilot.xyz。
+ * 数据流：前端 → 本地后端 /api/v1/cloud/proxy → https://vibmood.com。
  * 好处：无 CORS、凭证仅存服务端、路径白名单收口（SSRF 免疫）。
  * 公开目录（genres/facets/assets/community）匿名可读；热榜/互动需登录。
  */
@@ -324,8 +324,8 @@ export async function fetchSquareCommunityDetail(id: string, signal?: AbortSigna
 
 // ── 热榜（云端需登录，匿名时上游 401 → CloudSquareError(auth)） ──
 
-export async function fetchHotNovels(limit = 20, signal?: AbortSignal): Promise<HotNovelFeed> {
-  return cloudGet<HotNovelFeed>('/api/v1/prompt-square/hot-novels', { limit }, signal)
+export async function fetchHotNovels(signal?: AbortSignal): Promise<HotNovelFeed> {
+  return cloudGet<HotNovelFeed>('/api/v1/prompt-square/hot-novels', { limit: 20 }, signal)
 }
 
 // ── 社区互动（需登录） ──

@@ -9,7 +9,7 @@
 
       <div class="square-title-block">
         <h1 class="square-title">社区工坊</h1>
-        <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : 'plotpilot.xyz · 社区资源' }}</span>
+        <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : 'vibmood.com · 社区资源' }}</span>
       </div>
 
       <router-link class="pp-button" to="/play"><DramaMask />入戏</router-link>
@@ -177,7 +177,7 @@
           <div v-for="n in 4" :key="n" class="card-skeleton" />
         </div>
         <div v-else-if="!community.assets.length" class="empty-block">
-          <p>{{ submittedCommunityQuery ? '没有找到相关作品' : '目前还没有公开分享的模板。' }}</p>
+          <p>{{ submittedCommunityQuery ? '没有找到相关作品' : '当前没有可查看的公开模板。' }}</p>
           <button v-if="submittedCommunityQuery" class="pp-button" @click="communityQuery = ''; loadCommunity()">清空搜索</button>
           <button v-else class="pp-button" @click="onTabChange('trial')">用样书做一份自己的模板</button>
         </div>
@@ -370,7 +370,7 @@
     <n-modal
       v-model:show="showLogin"
       preset="dialog"
-      title="登录 plotpilot.xyz"
+      title="登录 vibmood.com"
       positive-text="登录"
       negative-text="取消"
       :loading="loginLoading"
@@ -639,7 +639,7 @@ const hotTerms = computed(() => hot.terms)
 const requestHot = useSquareRequest(hot)
 
 function loadHot(): Promise<void> {
-  return requestHot(signal => fetchHotNovels(30, signal), feed => {
+  return requestHot(signal => fetchHotNovels(signal), feed => {
     // highlights 是全来源去重聚合榜；sources 里是各平台快照
     hot.items = feed.highlights ?? []
     hot.terms = feed.terms ?? []

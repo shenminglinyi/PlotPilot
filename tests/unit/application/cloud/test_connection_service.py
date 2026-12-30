@@ -1,6 +1,6 @@
 """云连接器服务测试：服务端 cookie 会话、旋转原子性、白名单、401 单刷。
 
-用 httpx.MockTransport 模拟 plotpilot.xyz（不联网）：
+用 httpx.MockTransport 模拟 vibmood.com（不联网）：
 - 登录下发 access_token + pp_refresh cookie
 - 业务 401 → 自动用 cookie 刷新 → 重发成功
 - 刷新响应旋转 cookie → 新凭证落盘后才算成功
@@ -21,7 +21,7 @@ from application.cloud.connection_service import (
     CloudSessionError,
 )
 from infrastructure.cloud.session_store import CloudSession, CloudSessionStore
-from interfaces.api.settings import CloudSettings
+from interfaces.api.settings import BackendSettings, CloudSettings
 
 BASE = "https://plotpilot.test"
 
@@ -363,3 +363,17 @@ def test_delayed_401_cannot_replay_write_as_another_user(service):
     assert cloud.refresh_calls == 0
     assert connector.status()["username"] == "bob"
     assert attempts == ["Bearer access-1"]
+
+
+def test_cloud_origin_and_session_migration(monkeypatch, tmp_path):
+    monkeypatch.delenv("PLOTPILOT_CLOUD_BASE_URL", raising=False)
+    monkeypatch.delenv("PLOTPILOT_CLOUD_SESSION_PATH", raising=False)
+    cloud = BackendSettings.from_env(tmp_path).cloud
+    assert cloud.base_url == CloudSettings().base_url == "https://vibmood.com"
+    assert Path(cloud.session_path).name != "cloud-session.json"
+
+    monkeypatch.setenv("PLOTPILOT_CLOUD_BASE_URL", BASE + "/")
+    monkeypatch.setenv("PLOTPILOT_CLOUD_SESSION_PATH", "custom.json")
+    configured = BackendSettings.from_env(tmp_path).cloud
+    assert configured.base_url == BASE
+    assert configured.session_path == "custom.json"

@@ -1,4 +1,4 @@
-"""Cloud session store: kernel-side persistence for the plotpilot.xyz session.
+"""Cloud session store: kernel-side persistence for the vibmood.com session.
 
 会话凭证（access_token + refresh cookie）只存在内核服务端本地文件，
 浏览器全程零凭证。写入原子（tmp+rename），权限 0600。
