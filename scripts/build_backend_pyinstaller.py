@@ -65,7 +65,7 @@ COLLECT_ALL = [
     "uvicorn", "fastapi", "starlette", "pydantic", "httpx", "anyio",
     "openai", "anthropic", "dotenv", "jinja2", "json_repair", "volcengine",
     "watchfiles", "websockets", "httptools", "h11", "email_validator",
-    "sniffio", "pydantic_core",
+    "sniffio", "pydantic_core", "keyring",
 ]
 
 # 本地向量 / ML 生态属于可选扩展，不能被桌面安装包默认打入。

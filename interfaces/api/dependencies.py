@@ -1334,7 +1334,7 @@ def get_unified_prop_context_builder():
 
 @lru_cache
 def get_cloud_connection_service():
-    """云连接器服务（广场+社交代理；会话凭证仅存服务端本地文件）。"""
+    """云连接器服务。刷新凭据由当前系统用户的凭据库保管。"""
     from application.cloud.connection_service import CloudConnectionService
     from infrastructure.cloud.session_store import CloudSessionStore
 

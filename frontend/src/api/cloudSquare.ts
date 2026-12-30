@@ -2,8 +2,8 @@
  * 云端广场（线上提示词广场）API：全部经本地内核 /cloud/* 代理。
  *
  * 数据流：前端 → 本地后端 /api/v1/cloud/proxy → https://vibmood.com。
- * 好处：无 CORS、凭证仅存服务端、路径白名单收口（SSRF 免疫）。
- * 公开目录（genres/facets/assets/community）匿名可读；热榜/互动需登录。
+ * 凭证只保存在本地内核，按操作校验目标路径。
+ * 公开目录和热榜可匿名浏览，互动需登录。
  */
 import { fetchJson, HttpError } from './http'
 
@@ -136,6 +136,10 @@ export interface HotNovelFeed {
 
 export interface CloudSessionStatus {
   logged_in: boolean
+  origin: string
+  session_revision?: string
+  persistence?: 'system' | 'memory'
+  notice?: string
   username?: string
   display_name?: string
   user_id?: string
@@ -207,23 +211,32 @@ async function cloudGet<T>(
       upstream,
     )
   }
-  if (upstream === 401 || upstream === 403) {
+  if (upstream === 401) {
     throw new CloudSquareError('auth', envelope.body?.detail || '需要登录云端', upstream)
   }
   if (upstream === 404) {
     throw new CloudSquareError('upstream', '云端暂无此内容', 404)
   }
-  return (envelope.body?.data ?? {}) as T
+  if (upstream < 200 || upstream >= 300 || !envelope.body?.data) {
+    throw new CloudSquareError('upstream', envelope.body?.detail || '社区响应异常，请稍后重试', upstream)
+  }
+  return envelope.body.data as T
 }
 
-async function cloudPost(path: string, body: Record<string, unknown>): Promise<void> {
+async function cloudPost(path: string, body: Record<string, unknown>, sessionRevision: string): Promise<void> {
+  if (!sessionRevision) throw new CloudSquareError('auth', '请刷新社区登录状态后重试')
   try {
-    await fetchJson<CloudProxyEnvelope>('/api/v1/cloud/proxy', {
+    const response = await fetchJson<CloudProxyEnvelope>('/api/v1/cloud/proxy', {
       method: 'POST',
-      body: { method: 'POST', path, body },
+      body: { method: 'POST', path, body, session_revision: sessionRevision },
       timeoutMs: 20_000,
     })
+    if (response.status_code < 200 || response.status_code >= 300) {
+      throw new CloudSquareError(response.status_code === 401 ? 'auth' : 'upstream',
+        typeof response.body.detail === 'string' ? response.body.detail : '提交失败，请稍后重试', response.status_code)
+    }
   } catch (e) {
+    if (e instanceof CloudSquareError) throw e
     if (e instanceof HttpError) {
       if (e.status === 401) throw new CloudSquareError('auth', '尚未登录云端', 401)
       throw new CloudSquareError('unreachable', '本地内核不可达', e.status)
@@ -240,15 +253,21 @@ export async function fetchCloudSession(): Promise<CloudSessionStatus> {
 }
 
 export async function loginCloudSession(username: string, password: string): Promise<CloudSessionStatus> {
-  const res = await fetchJson<{ data: CloudSessionStatus }>('/api/v1/cloud/session', {
-    method: 'POST',
-    body: { username, password },
-  })
-  return res.data
+  try {
+    const res = await fetchJson<{ data: CloudSessionStatus }>('/api/v1/cloud/session', {
+      method: 'POST',
+      body: { username, password },
+    })
+    return res.data
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) throw new Error('登录未成功，请检查账号、密码和设备状态。')
+    throw new Error('社区登录服务暂不可用，请稍后重试。')
+  }
 }
 
-export async function logoutCloudSession(): Promise<void> {
-  await fetchJson('/api/v1/cloud/session', { method: 'DELETE' })
+export async function logoutCloudSession(): Promise<CloudSessionStatus> {
+  const res = await fetchJson<{ data: CloudSessionStatus }>('/api/v1/cloud/session', { method: 'DELETE' })
+  return res.data
 }
 
 // ── 目录面（公开，匿名可读） ──
@@ -304,25 +323,30 @@ export interface SquareCommunityQuery {
 }
 
 export async function fetchSquareCommunity(query: SquareCommunityQuery = {}, signal?: AbortSignal): Promise<SquareCommunityList> {
-  return cloudGet<SquareCommunityList>('/api/v1/prompt-square/community/assets', {
-    q: query.q,
-    zone: query.zone,
-    genre: query.genre,
-    sort: query.sort ?? 'hot',
-    cursor: query.cursor,
-    limit: query.limit ?? 30,
-  }, signal)
+  let cursor = query.cursor
+  // Filtered pages can be empty while a later page still has public resources.
+  for (let page = 0; ; page++) {
+    const data = await cloudGet<SquareCommunityList>('/api/v1/prompt-square/community/assets', {
+      q: query.q, zone: query.zone, genre: query.genre, sort: query.sort ?? 'hot',
+      cursor, limit: query.limit ?? 30,
+    }, signal)
+    if (!Array.isArray(data.assets)) throw new CloudSquareError('upstream', '社区列表格式异常，请稍后重试')
+    if (data.assets.length || !data.next_cursor || data.next_cursor === cursor || page >= 3) return data
+    cursor = data.next_cursor
+  }
 }
 
 export async function fetchSquareCommunityDetail(id: string, signal?: AbortSignal): Promise<SquareCommunityAsset> {
-  return cloudGet<SquareCommunityAsset>(
+  const data = await cloudGet<{ asset: SquareCommunityAsset }>(
     `/api/v1/prompt-square/community/assets/${encodeURIComponent(id)}`,
     undefined,
     signal,
   )
+  if (data.asset?.id !== id) throw new CloudSquareError('upstream', '社区详情与所选内容不符，请刷新')
+  return data.asset
 }
 
-// ── 热榜（云端需登录，匿名时上游 401 → CloudSquareError(auth)） ──
+// ── 热榜 ──
 
 export async function fetchHotNovels(signal?: AbortSignal): Promise<HotNovelFeed> {
   return cloudGet<HotNovelFeed>('/api/v1/prompt-square/hot-novels', { limit: 20 }, signal)
@@ -330,11 +354,29 @@ export async function fetchHotNovels(signal?: AbortSignal): Promise<HotNovelFeed
 
 // ── 社区互动（需登录） ──
 
-export type SquareEventType = 'view' | 'save' | 'trial' | 'apply' | 'remix' | 'urge'
-
-export async function sendSquareEvent(communityAssetId: string, eventType: SquareEventType): Promise<void> {
+export async function recordCommunityView(communityAssetId: string, revision: string): Promise<void> {
   await cloudPost(
     `/api/v1/prompt-square/community/assets/${encodeURIComponent(communityAssetId)}/events`,
-    { event_type: eventType, idempotency_key: `desktop-${Date.now()}` },
+    { event_type: 'view', idempotency_key: crypto.randomUUID() }, revision,
   )
+}
+
+export function saveCommunityAsset(id: string, revision: string) {
+  return cloudPost('/api/v1/prompt-square/repository/assets', { asset_id: id }, revision)
+}
+
+export function submitCommunityComment(id: string, body: string, key: string, revision: string) {
+  return cloudPost('/api/v1/prompt-square/community/assets/' + encodeURIComponent(id) + '/comments',
+    { body, idempotency_key: key }, revision)
+}
+
+export interface CommunityComment {
+  id: string
+  author_name: string
+  body: string
+}
+
+export function fetchCommunityComments(id: string, signal: AbortSignal) {
+  return cloudGet<{ comments: CommunityComment[] }>(
+    '/api/v1/prompt-square/community/assets/' + encodeURIComponent(id) + '/comments', { limit: 20 }, signal)
 }

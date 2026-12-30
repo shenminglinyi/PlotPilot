@@ -93,7 +93,7 @@ class VectorStoreSettings:
 class CloudSettings:
     """云连接器设置：接 vibmood.com 的广场与社交（唯一上云通道）。
 
-    端点固定（无开放转发，SSRF 免疫）；会话凭证仅存服务端本地文件。
+    社区服务按来源隔离。会话文件仅包含系统凭据库引用。
     """
 
     base_url: str = "https://vibmood.com"

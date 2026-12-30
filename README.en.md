@@ -167,7 +167,8 @@ Once the server starts, open the [bookshelf](http://127.0.0.1:8005/), [Story Mod
 | Manuscripts, notes and saved stories | Stored in local SQLite by default. Source builds use `data/` in the repository. Desktop builds use the system app data directory. Quit the app and back up the whole directory before migrating. |
 | AI writing and free-form play | Your chosen provider receives the text, setting or dialogue needed for a request. When you start from a chapter, the opening excerpt ends with the selected sentence and includes up to 4,000 characters. Usage fees may apply. |
 | Portraits | A library selection travels with the save. Uploaded images stay in the current browser or desktop app's local storage. |
-| Community workshop | Sample trials work offline. Browsing official and community resources requests the online catalog. |
+| Community workshop | Samples work offline. Browsing the online catalog sends queries and search terms to the selected service. Signed-in use sends a random installation ID and records views of community items. You choose when to save an item or submit a comment. The workshop never uploads local manuscripts. |
+| Community sign-in | Access tokens stay in memory. Windows Credential Manager, macOS Keychain or Linux Secret Service stores the refresh credential. Without a supported system vault, sign-in lasts only for this process. Sign in again after upgrading a legacy session or switching servers. |
 
 You can also configure models with [environment variables](.env.example). For local embeddings, see the [model setup guide](docs/embedding_model_download_guide.md) and [optional dependencies](requirements-local.txt).
 

@@ -1,18 +1,16 @@
 """Cloud connector routes: 广场+社交代理（内核唯一上云通道）.
 
-数据边界（显式契约）：云=广场+社交，仅此而已——作品手稿/知识图谱/
-引擎状态永不上云。代理路径白名单在 application.cloud.connection_service。
-安全边界：连接器路由仅接受本机回环客户端（内核默认本地工具；
-绑定 0.0.0.0 的部署由运维侧防火墙兜底）。
+连接器仅供本机回环客户端使用。允许的查询、收藏、浏览和评论字段由
+application.cloud.operations 定义，不包含作品、章节和引擎数据上传。
 """
 from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from application.cloud.connection_service import (
     CloudConnectionError,
@@ -49,8 +47,9 @@ def _assert_loopback_client(request: Request) -> None:
 
 
 class CloudLoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=1, max_length=256)
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=1, max_length=191)
+    password: SecretStr
 
 
 class CloudProxyResponse(BaseModel):
@@ -66,7 +65,10 @@ def cloud_session_status(
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
 ):
-    return {"data": service.status()}
+    try:
+        return {"data": service.status()}
+    except CloudConnectionError as exc:
+        raise HTTPException(502, str(exc)) from None
 
 
 @router.post("/session")
@@ -75,8 +77,12 @@ def cloud_session_login(
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
 ):
+    if not 1 <= len(body.password.get_secret_value()) <= 512:
+        raise HTTPException(422, "请检查密码长度。")
     try:
-        data = service.login(body.username, body.password)
+        data = service.login(body.username, body.password.get_secret_value())
+    except CloudConnectionError as exc:
+        raise HTTPException(502, str(exc)) from None
     except CloudSessionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     return {"data": data}
@@ -87,15 +93,20 @@ def cloud_session_logout(
     _guard: None = Depends(_assert_loopback_client),
     service: CloudConnectionService = Depends(get_cloud_connection_service),
 ):
-    return {"data": service.logout()}
+    try:
+        return {"data": service.logout()}
+    except CloudConnectionError as exc:
+        raise HTTPException(502, str(exc)) from None
 
 
 # ── 代理面：/cloud/proxy → 白名单内的 pw 广场+社交接口 ──
 
 
 class CloudProxyRequest(BaseModel):
-    method: str = Field(pattern="^(GET|POST|PATCH|DELETE)$")
+    model_config = ConfigDict(extra="forbid")
+    method: Literal["GET", "POST"]
     path: str = Field(min_length=1, max_length=400)
+    session_revision: str = Field(default="", max_length=64)
     body: dict[str, Any] = Field(default_factory=dict)
     params: dict[str, Any] = Field(default_factory=dict)
 
@@ -113,6 +124,7 @@ def cloud_proxy(
             payload.path,
             json_body=payload.body or None,
             params=payload.params or None,
+            session_revision=payload.session_revision if payload.method == "POST" else None,
         )
     except CloudSessionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc

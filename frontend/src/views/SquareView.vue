@@ -9,7 +9,7 @@
 
       <div class="square-title-block">
         <h1 class="square-title">社区工坊</h1>
-        <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : 'vibmood.com · 社区资源' }}</span>
+        <span class="square-origin">{{ activeTab === 'trial' ? '离线样书 · 本地试用' : session?.origin || '社区资源' }}</span>
       </div>
 
       <router-link class="pp-button" to="/play"><DramaMask />入戏</router-link>
@@ -23,13 +23,17 @@
           <button type="button" class="session-btn" @click="handleLogout">退出</button>
         </template>
         <template v-else>
-          <button type="button" class="session-btn is-login" @click="showLogin = true">登录云端</button>
+          <button type="button" class="session-btn is-login" :disabled="!session?.origin" @click="showLogin = true">登录云端</button>
         </template>
         <button type="button" class="session-btn" :disabled="refreshing" @click="refreshAll">
           {{ refreshing ? '刷新中…' : '刷新' }}
         </button>
       </div>
     </header>
+
+    <p v-if="activeTab !== 'trial' && (sessionError || session?.notice)" class="session-notice" role="status">
+      {{ sessionError || session?.notice }}
+    </p>
 
     <!-- Tab 切换 -->
     <nav class="square-tabs" role="tablist" aria-label="工坊分类">
@@ -179,7 +183,11 @@
         <div v-else-if="!community.assets.length" class="empty-block">
           <p>{{ submittedCommunityQuery ? '没有找到相关作品' : '当前没有可查看的公开模板。' }}</p>
           <button v-if="submittedCommunityQuery" class="pp-button" @click="communityQuery = ''; loadCommunity()">清空搜索</button>
-          <button v-else class="pp-button" @click="onTabChange('trial')">用样书做一份自己的模板</button>
+          <template v-else>
+            <p>投稿审核通过后会显示在这里。你也可以先从官方书元开始。</p>
+            <button class="pp-button" @click="onTabChange('official')">浏览官方书元</button>
+            <button class="pp-button" @click="loadCommunity()">刷新社区</button>
+          </template>
         </div>
         <div v-else class="cards-grid">
           <button
@@ -362,6 +370,20 @@
               <div class="dm"><b>{{ detail.community.counters?.comment ?? 0 }}</b><span>批注</span></div>
             </div>
           </div>
+          <div class="detail-section">
+            <template v-if="session?.logged_in">
+              <button class="pp-button" :disabled="posting" @click="interact('save')">收藏到我的素材</button>
+              <h4>社区评论</h4>
+              <p v-for="item in comments" :key="item.id" class="detail-summary">
+                <strong>{{ item.author_name }}</strong> · {{ item.body }}
+              </p>
+              <textarea v-model="commentText" maxlength="2000" rows="3" class="community-reply"
+                placeholder="写下你的想法，评论审核通过后公开" aria-label="评论" />
+              <button class="pp-button" :disabled="posting || !commentText.trim()" @click="interact('comment')">提交评论</button>
+              <p v-if="interactionNotice" role="status">{{ interactionNotice }}</p>
+            </template>
+            <button v-else class="pp-button" @click="showLogin = true">登录后收藏或评论</button>
+          </div>
         </div>
       </n-drawer-content>
     </n-drawer>
@@ -370,7 +392,7 @@
     <n-modal
       v-model:show="showLogin"
       preset="dialog"
-      title="登录 vibmood.com"
+      :title="`登录 ${session?.origin}`"
       positive-text="登录"
       negative-text="取消"
       :loading="loginLoading"
@@ -378,7 +400,7 @@
     >
       <div class="login-form">
         <p class="login-hint">
-          登录后解锁热榜、妙/批注等互动；凭证只存本地内核（服务端 cookie 会话），浏览器零凭证。
+          登录后会发送随机安装标识和所浏览的社区资源编号。只有点击收藏或提交评论才会发送相应操作。社区工坊不上传本地作品。刷新凭据由系统凭据库保管，不可用时仅在当前进程中保留登录。
         </p>
         <div class="login-field">
           <label>用户名</label>
@@ -398,7 +420,7 @@
 import WorkshopTrial from '@/components/square/WorkshopTrial.vue'
 import WorkshopAsset from '@/components/square/WorkshopAsset.vue'
 import { Back as PpBack, DramaMask, Prompt, Search as PpSearch } from '@/components/icons'
-import { computed, onScopeDispose, reactive, ref } from 'vue'
+import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDrawer, NDrawerContent, NModal } from 'naive-ui'
 import {
@@ -408,11 +430,15 @@ import {
   fetchSquareAssets,
   fetchSquareCommunity,
   fetchSquareCommunityDetail,
+  fetchCommunityComments,
+  saveCommunityAsset,
+  submitCommunityComment,
+  type CommunityComment,
   fetchSquareGenres,
   fetchSquareAssetDetail,
   loginCloudSession,
   logoutCloudSession,
-  sendSquareEvent,
+  recordCommunityView,
   type CloudSessionStatus,
   type HotNovelItem,
   type HotNovelTerm,
@@ -485,6 +511,7 @@ function useSquareRequest(state?: { loading: boolean; error: CloudSquareError | 
 
 // ── 会话 ──
 const session = ref<CloudSessionStatus | null>(null)
+const sessionError = ref('')
 const showLogin = ref(false)
 const loginLoading = ref(false)
 const loginError = ref('')
@@ -492,24 +519,41 @@ const loginForm = reactive({ username: '', password: '' })
 
 async function loadSession(): Promise<void> {
   const previous = session.value
-  const current = await fetchCloudSession().catch(() => ({ logged_in: false }))
-  if (session.value === previous) session.value = current
+  try {
+    const current = await fetchCloudSession()
+    if (session.value !== previous) return
+    session.value = current
+    sessionError.value = ''
+    if (previous && previous.session_revision !== current.session_revision) resetSessionContent()
+  } catch {
+    if (session.value === previous) sessionError.value = '社区连接不可用，请检查服务地址后刷新。'
+  }
 }
 
-async function handleLogin(): Promise<void> {
+watch(showLogin, open => {
+  if (!open) {
+    loginForm.password = ''
+    loginError.value = ''
+  }
+})
+
+async function handleLogin(): Promise<boolean> {
+  if (loginLoading.value || !session.value?.origin) return false
   if (!loginForm.username || !loginForm.password) {
     loginError.value = '请输入用户名和密码'
-    return
+    return false
   }
   loginLoading.value = true
   loginError.value = ''
   try {
     session.value = await loginCloudSession(loginForm.username, loginForm.password)
     showLogin.value = false
-    loginForm.password = ''
+    sessionError.value = ''
     resetSessionContent()
+    return true
   } catch (e) {
     loginError.value = e instanceof Error ? e.message : '登录失败'
+    return false
   } finally {
     loginLoading.value = false
   }
@@ -517,11 +561,11 @@ async function handleLogin(): Promise<void> {
 
 async function handleLogout(): Promise<void> {
   try {
-    await logoutCloudSession()
-    session.value = { logged_in: false }
+    session.value = await logoutCloudSession()
+    sessionError.value = ''
     resetSessionContent()
   } catch {
-    // 忽略：下次进入会重查
+    sessionError.value = '退出未确认，请检查本地服务后重试。'
   }
 }
 
@@ -690,7 +734,56 @@ async function openOfficialDetail(asset: SquareAsset): Promise<void> {
   )
 }
 
+const comments = ref<CommunityComment[]>([])
+const requestComments = useSquareRequest()
+const commentText = ref('')
+const interactionNotice = ref('')
+const posting = ref(false)
+let retryComment = { text: '', key: '' }
+let detailVersion = 0
+
+async function interact(action: 'save' | 'comment') {
+  const id = detail.community?.id
+  const revision = session.value?.session_revision
+  if (!id || !revision || posting.value || !session.value?.logged_in) return
+  const version = detailVersion
+  posting.value = true
+  try {
+    if (action === 'save') {
+      await saveCommunityAsset(id, revision)
+      if (version === detailVersion) interactionNotice.value = '已收藏到社区素材库'
+    } else {
+      const text = commentText.value.trim()
+      if (!text) return
+      if (text !== retryComment.text) retryComment = { text, key: crypto.randomUUID() }
+      await submitCommunityComment(id, text, retryComment.key, revision)
+      if (version !== detailVersion) return
+      if (commentText.value.trim() === text) commentText.value = ''
+      retryComment = { text: '', key: '' }
+      interactionNotice.value = '评论已提交，审核通过后公开'
+    }
+  } catch (e) {
+    if (e instanceof CloudSquareError && e.kind === 'auth') await loadSession()
+    if (version === detailVersion) interactionNotice.value = e instanceof Error ? e.message : '请稍后重试'
+  } finally {
+    if (version === detailVersion) posting.value = false
+  }
+}
+
 async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
+  const version = ++detailVersion
+  posting.value = false
+  comments.value = []
+  commentText.value = ''
+  interactionNotice.value = ''
+  retryComment = { text: '', key: '' }
+  if (session.value?.logged_in) void requestComments(
+    signal => fetchCommunityComments(item.id, signal).catch(error => {
+      if (!signal.aborted && version === detailVersion) interactionNotice.value = '评论暂时无法加载'
+      throw error
+    }),
+    result => { if (version === detailVersion) comments.value = result.comments },
+  )
   detail.kind = 'community'
   detail.community = item
   detail.asset = null
@@ -699,7 +792,7 @@ async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
     signal => fetchSquareCommunityDetail(item.id, signal),
     data => {
       detail.community = data
-      if (session.value?.logged_in) void sendSquareEvent(item.id, 'view').catch(() => undefined)
+      if (session.value?.session_revision) void recordCommunityView(item.id, session.value.session_revision).catch(() => undefined)
     },
   )
 }
@@ -768,6 +861,12 @@ function loadTab(tab: TabKey): Promise<void> {
 
 function resetSessionContent(): void {
   resetRequests.forEach(reset => reset())
+  detailVersion++
+  posting.value = false
+  retryComment = { text: '', key: '' }
+  interactionNotice.value = ''
+  comments.value = []
+  commentText.value = ''
   loadedTabs.clear()
   official.assets = []
   official.nextCursor = ''
@@ -801,11 +900,33 @@ function onTabChange(tab: TabKey): void {
   if (tab === 'trial') return
   if (!loadedTabs.size) void loadSession()
   if (tab === 'official' && !loadedTabs.has(tab)) void loadGenres()
-  if (!loadedTabs.has(tab)) void loadTab(tab)
+  if (!loadedTabs.has(tab) || (tab === 'community' && !community.loading &&
+      (!community.assets.length || community.error))) void loadTab(tab)
 }
 </script>
 
 <style scoped>
+.session-notice {
+  padding: 10px var(--pp-gutter);
+  margin: 0;
+  font-size: var(--font-size-label);
+  color: var(--app-text-primary);
+  background: var(--app-surface);
+}
+
+.community-reply {
+  box-sizing: border-box;
+  display: block;
+  margin: 12px 0;
+  padding: 10px;
+  width: 100%;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  resize: vertical;
+}
+
 .square-view {
   min-height: 100vh;
   display: flex;

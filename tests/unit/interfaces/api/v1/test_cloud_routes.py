@@ -35,7 +35,7 @@ class _StubService:
     def status(self):
         return {"logged_in": False}
 
-    def request(self, method: str, path: str, *, json_body=None, params=None):
+    def request(self, method: str, path: str, *, json_body=None, params=None, session_revision=None):
         if self.proxy_error:
             raise self.proxy_error
         self.proxy_calls.append({"method": method, "path": path})
@@ -86,10 +86,10 @@ def test_proxy_passes_whitelisted_path(client):
     http, service = client
     response = http.post(
         "/api/v1/cloud/proxy",
-        json={"method": "GET", "path": "/api/v1/social/notifications"},
+        json={"method": "GET", "path": "/api/v1/prompt-square/community/assets/c1/comments"},
     )
     assert response.status_code == 200
-    assert service.proxy_calls[-1]["path"] == "/api/v1/social/notifications"
+    assert service.proxy_calls[-1]["path"] == "/api/v1/prompt-square/community/assets/c1/comments"
 
 
 def test_slow_cloud_request_does_not_block_local_routes():
@@ -122,14 +122,14 @@ def test_proxy_error_mapping(client):
     service.proxy_error = CloudSessionError("cloud session expired; sign in again")
     session_expired = http.post(
         "/api/v1/cloud/proxy",
-        json={"method": "GET", "path": "/api/v1/social/notifications"},
+        json={"method": "GET", "path": "/api/v1/prompt-square/community/assets/c1/comments"},
     )
     assert session_expired.status_code == 401
 
     service.proxy_error = CloudConnectionError("cloud unreachable")
     unreachable = http.post(
         "/api/v1/cloud/proxy",
-        json={"method": "GET", "path": "/api/v1/social/notifications"},
+        json={"method": "GET", "path": "/api/v1/prompt-square/community/assets/c1/comments"},
     )
     assert unreachable.status_code == 502
 
@@ -139,3 +139,15 @@ def test_proxy_error_mapping(client):
         json={"method": "GET", "path": "/api/v1/novels/n1"},
     )
     assert forbidden.status_code == 400
+
+
+def test_login_validation_does_not_return_password_and_transient_errors_are_retryable(client):
+    http, service = client
+    too_long = "private" * 100
+    rejected = http.post("/api/v1/cloud/session", json={"username": "user", "password": too_long})
+    assert rejected.status_code == 422 and too_long not in rejected.text
+    assert not service.login_calls
+    service.login_error = CloudConnectionError("temporary outage")
+    retry = http.post("/api/v1/cloud/session", json={"username": "user", "password": "local-only"})
+    assert retry.status_code == 502
+    assert "local-only" not in retry.text
