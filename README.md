@@ -8,8 +8,9 @@
 
 <p align="center">
   <strong>简体中文</strong> |
-  <a href="README.en.md">English</a> |
+  <a href="README.en.md">English</a><br>
   <a href="https://plotpilot.xyz/">官网</a> |
+  <a href="https://github.com/shenminglinyi/PlotPilot">GitHub</a> |
   <a href="docs/README.md">文档</a> |
   <a href="#源码启动">开发</a> |
   <a href="https://github.com/shenminglinyi/PlotPilot/issues">反馈</a>
