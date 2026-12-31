@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from domain.ai.services.llm_service import DEFAULT_MAX_OUTPUT_TOKENS
+from infrastructure.ai.network import ModelNetwork
 from infrastructure.ai.url_utils import OpenAIAPI
 from infrastructure.ai.http_timeout import DEFAULT_HTTP_TIMEOUT_SETTINGS, HttpTimeoutSettings
 
@@ -37,6 +38,8 @@ class Settings:
     use_legacy_chat_completions: bool = False
     api_id: OpenAIAPI = ""
     thinking_mode: str = "off"
+
+    network: ModelNetwork = field(default_factory=ModelNetwork)
 
     def __post_init__(self):
         """验证配置参数"""

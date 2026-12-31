@@ -74,6 +74,7 @@ workbench:
 
     try:
         reload_config(str(config_path))
+        monkeypatch.setenv("NO_PROXY", "*")
         monkeypatch.setattr(llm_control.httpx, "AsyncClient", FakeAsyncClient)
 
         result = await llm_control.list_models(

@@ -13,6 +13,7 @@ from domain.ai.services.llm_service import GenerationConfig, LLMService
 from infrastructure.ai.llm_environment import (
     ARK_DEFAULT_BASE_URL, ATLAS_CLOUD_DEFAULT_BASE_URL, ATLAS_CLOUD_DEFAULT_MODEL, LLMEnvironmentSettings,
 )
+from infrastructure.ai.network import DEFAULT_ENDPOINTS, ModelNetwork
 from infrastructure.ai.url_utils import (
     OpenAIAPI,
     openai_api_for,
@@ -72,6 +73,7 @@ class LLMProfile(BaseModel):
     notes: str = ''
     use_legacy_chat_completions: bool = False
     api_id: OpenAIAPI = ''
+    network: ModelNetwork = Field(default_factory=ModelNetwork, exclude=True)
     thinking_mode: Literal['off', 'auto', 'on'] = 'off'
 
     @field_validator('temperature')
@@ -99,6 +101,7 @@ class LLMProfile(BaseModel):
 
 
 class LLMControlConfig(BaseModel):
+    network: ModelNetwork = Field(default_factory=ModelNetwork)
     version: int = 1
     active_profile_id: Optional[str] = None
     #: 统一 = 单档案主力端点；独立 = 主力 / 经济 / 知识图谱 等分档案（持久化在 llm_config_meta）
@@ -107,6 +110,8 @@ class LLMControlConfig(BaseModel):
 
     @model_validator(mode='after')
     def _validate_active_profile(self) -> 'LLMControlConfig':
+        for profile in self.profiles:
+            profile.network = self.network
         if not self.profiles:
             return self
         ids = [profile.id for profile in self.profiles]
@@ -136,6 +141,7 @@ class LLMControlPanelData(BaseModel):
 
 
 class LLMTestResult(BaseModel):
+    network_route: str = ""
     ok: bool
     provider_label: str
     model: str
@@ -384,7 +390,8 @@ class LLMControlService:
         rows = self._db().fetch_all("""
             SELECT p.*,
                 (SELECT value FROM llm_config_meta WHERE key = 'active_profile_id') AS active_id,
-                (SELECT value FROM llm_config_meta WHERE key = 'endpoint_mode') AS endpoint_mode
+                (SELECT value FROM llm_config_meta WHERE key = 'endpoint_mode') AS endpoint_mode,
+                (SELECT value FROM llm_config_meta WHERE key = 'model_network') AS model_network
             FROM llm_profiles AS p ORDER BY sort_order, created_at
         """)
         profiles = [self._normalize_profile(self._row_to_profile(row)) for row in rows]
@@ -404,6 +411,7 @@ class LLMControlService:
         return LLMControlConfig(
             version=1,
             active_profile_id=active_id,
+            network=ModelNetwork.model_validate_json(rows[0].get("model_network") or "{}"),
             endpoint_mode=endpoint_mode,  # type: ignore[arg-type]
             profiles=profiles,
         )
@@ -443,6 +451,7 @@ class LLMControlService:
             for key, value in (
                 ('active_profile_id', sanitized.active_profile_id or ''),
                 ('endpoint_mode', sanitized.endpoint_mode),
+                ('model_network', sanitized.network.model_dump_json()),
             ):
                 conn.execute("INSERT OR REPLACE INTO llm_config_meta (key, value) VALUES (?, ?)", (key, value))
             for index, profile in enumerate(sanitized.profiles):
@@ -631,6 +640,7 @@ class LLMControlService:
         started = perf_counter()
         llm_service = None
         api_id = self.effective_api_id(resolved)
+        route = resolved.network.describe(resolved.base_url or DEFAULT_ENDPOINTS[resolved.protocol])
         try:
             llm_service = llm_service_factory(resolved)
             from domain.ai.value_objects.prompt import Prompt
@@ -655,6 +665,7 @@ class LLMControlService:
                     model=resolved.model or '',
                     latency_ms=latency_ms,
                     api_id=api_id,
+                    network_route=route,
                     error=(
                         "模型返回了空内容。请核对：API Key 是否有效、模型名与协议是否匹配、"
                         "base_url 是否正确；若使用代理或网关，也可能是超时截断或限流。"
@@ -667,6 +678,7 @@ class LLMControlService:
                 model=resolved.model,
                 latency_ms=latency_ms,
                 api_id=api_id,
+                network_route=route,
                 preview=preview[:120],
             )
         except Exception as exc:
@@ -682,6 +694,7 @@ class LLMControlService:
                 model=resolved.model or '',
                 latency_ms=latency_ms,
                 api_id=api_id,
+                network_route=route,
                 error=err_text,
             )
         finally:
@@ -709,6 +722,7 @@ class LLMControlService:
         return LLMControlConfig(
             version=1,
             active_profile_id=active_profile_id,
+            network=config.network,
             endpoint_mode=mode,  # type: ignore[arg-type]
             profiles=profiles,
         )

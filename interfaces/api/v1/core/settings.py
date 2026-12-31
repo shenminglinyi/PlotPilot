@@ -205,7 +205,9 @@ async def test_embedding_connection(body: EmbeddingConfigUpdate):
     phase = "单条"
     service = None
     try:
-        service = OpenAIEmbeddingService(body.api_key, body.base_url, body.model)
+        from interfaces.api.dependencies import get_llm_control_service
+        service = OpenAIEmbeddingService(body.api_key, body.base_url, body.model,
+                                         network=get_llm_control_service().get_config().network)
         async with asyncio.timeout(25):
             vector = await service.embed("PlotPilot test")
             phase = "批量"

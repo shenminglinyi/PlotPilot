@@ -623,6 +623,7 @@ def get_embedding_service():
                 api_key=_api_key,
                 base_url=_base_url or None,
                 model=_model,
+                network=get_llm_control_service().get_config().network,
             )
         else:
             # 默认 local 模式

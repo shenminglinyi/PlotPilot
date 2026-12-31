@@ -202,6 +202,7 @@ async def test_gateway_probe_and_batch_use_float_in_input_order(monkeypatch):
         def __init__(self, **kwargs):
             super().__init__(transport=httpx.MockTransport(reply), **kwargs)
 
+    monkeypatch.setenv("NO_PROXY", "*")
     monkeypatch.setattr(httpx, "AsyncClient", LocalClient)
     service = OpenAIEmbeddingService(api_key="test", base_url="https://test.invalid/v1", model="demo")
     try:

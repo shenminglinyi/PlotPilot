@@ -7,6 +7,7 @@ from openai import AsyncOpenAI
 from domain.ai.services.embedding_service import EmbeddingService
 from infrastructure.ai.embedding_environment import EmbeddingEnvironmentSettings
 from infrastructure.ai.http_timeout import build_httpx_timeout
+from infrastructure.ai.network import DEFAULT_ENDPOINTS, ModelNetwork
 
 
 class OpenAIEmbeddingService(EmbeddingService):
@@ -17,6 +18,7 @@ class OpenAIEmbeddingService(EmbeddingService):
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
+        network: Optional[ModelNetwork] = None,
     ):
         """初始化 OpenAI 嵌入服务
 
@@ -47,7 +49,7 @@ class OpenAIEmbeddingService(EmbeddingService):
             )
         self._http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(env.http_timeout_settings),
-            trust_env=False,
+            **(network or ModelNetwork()).client_options(_base_url or DEFAULT_ENDPOINTS["openai"]),
         )
         self.client = AsyncOpenAI(
             api_key=_api_key,

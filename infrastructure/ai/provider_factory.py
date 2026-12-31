@@ -20,6 +20,7 @@ from domain.ai.errors import LLMNotConfiguredError
 from domain.ai.services.llm_service import GenerationConfig, GenerationResult, LLMService
 from domain.ai.value_objects.prompt import Prompt
 from infrastructure.ai.config.settings import Settings
+from infrastructure.ai.network import DEFAULT_ENDPOINTS
 from infrastructure.ai.providers.anthropic_provider import AnthropicProvider
 from infrastructure.ai.providers.gemini_provider import GeminiProvider
 from infrastructure.ai.providers.openai_provider import OpenAIProvider
@@ -77,6 +78,7 @@ class LLMProviderFactory:
             default_max_tokens=profile.max_tokens,
             api_key=profile.api_key,
             base_url=profile.base_url or None,
+            network=profile.network,
             api_id=profile.api_id,
             thinking_mode=profile.thinking_mode,
             timeout_seconds=profile.timeout_seconds,
@@ -122,7 +124,11 @@ class DynamicLLMService(LLMService):
         control = self.factory.control_service
         profile = control.resolve_active_profile() if role == "main" else control.resolve_role_profile(role)
         # 对完整档案做指纹，避免密钥前缀相同或高级参数变化时错误复用。
-        key = hashlib.sha256(profile.model_dump_json().encode()).digest() if profile else b""
+        key = b""
+        if profile:
+            endpoint = profile.base_url or DEFAULT_ENDPOINTS[profile.protocol]
+            route = profile.network.proxy_for(endpoint)
+            key = hashlib.sha256(repr((profile.model_dump_json(), profile.network.mode, route)).encode()).digest()
         old = self._providers.get(role)
         if old is None or old.key != key:
             entry = _ProviderEntry(key, self.factory.create_from_profile(profile))

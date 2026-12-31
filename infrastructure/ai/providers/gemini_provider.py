@@ -13,7 +13,8 @@ from domain.ai.services.llm_service import GenerationConfig, GenerationResult
 from domain.ai.value_objects.prompt import Prompt
 from domain.ai.value_objects.token_usage import TokenUsage
 from infrastructure.ai.config.settings import Settings
-from infrastructure.ai.http_timeout import build_httpx_timeout, gateway_ssl_context
+from infrastructure.ai.http_timeout import build_httpx_timeout
+from infrastructure.ai.network import DEFAULT_ENDPOINTS
 from .base import BaseProvider
 from .model_resolution import require_resolved_model_id
 
@@ -31,8 +32,7 @@ class GeminiProvider(BaseProvider):
         # 长生命周期 httpx client（跨请求复用连接池）
         self._http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(settings.http_timeout_settings),
-            trust_env=False,
-            verify=gateway_ssl_context(),
+            **settings.network.client_options(settings.base_url or DEFAULT_ENDPOINTS["gemini"]),
         )
 
     async def generate(self, prompt: Prompt, config: GenerationConfig) -> GenerationResult:

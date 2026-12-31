@@ -36,7 +36,13 @@ export interface LLMProfile {
   use_legacy_chat_completions: boolean
 }
 
+export interface ModelNetwork {
+  mode: 'system' | 'direct' | 'custom'
+  url: string
+}
+
 export interface LLMControlConfig {
+  network: ModelNetwork
   version: number
   active_profile_id: string | null
   /** 与后端一致：unified = 共用主力端点；independent = 分角色档案 */
@@ -63,6 +69,7 @@ export interface LLMControlPanelData {
 }
 
 export interface LLMTestResult {
+  network_route?: string
   api_id: string
   ok: boolean
   provider_label: string
@@ -84,7 +91,7 @@ export interface ModelListResponse {
   count: number
 }
 
-type ProfileDraft = LLMProfile & { main_profile?: LLMProfile }
+type ProfileDraft = LLMProfile & { main_profile?: LLMProfile; network?: ModelNetwork }
 
 export const llmControlApi = {
   getPanel: () => apiClient.get<LLMControlPanelData>('/llm-control') as Promise<LLMControlPanelData>,

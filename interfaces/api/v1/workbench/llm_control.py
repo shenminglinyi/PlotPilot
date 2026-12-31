@@ -19,7 +19,6 @@ from application.ai.llm_control_service import (
     LLMControlService,
 )
 from infrastructure.ai.url_utils import uses_minimax_bearer
-from infrastructure.ai.http_timeout import gateway_ssl_context
 from infrastructure.ai.provider_factory import LLMProviderFactory
 from infrastructure.ai.prompt_manager import get_prompt_manager, BUILTIN_CATEGORIES
 from interfaces.api.v1.workbench.llm_control_runtime_settings import (
@@ -101,9 +100,7 @@ async def list_models(payload: ModelListRequest) -> ModelListResponse:
     headers.update(profile.extra_headers)
 
     try:
-        # 不向子进程继承 HTTP(S)_PROXY：本机 Clash/V2 等监听 127.0.0.1 时，httpx 走代理易导致
-        # start_tls / BrokenResourceError，而国内直连 API 域名通常无需系统代理。
-        async with httpx.AsyncClient(timeout=timeout, trust_env=False, verify=gateway_ssl_context()) as client:
+        async with httpx.AsyncClient(timeout=timeout, **profile.network.client_options(url)) as client:
             request_url = httpx.URL(url).copy_merge_params(profile.extra_query)
             response = await client.get(str(request_url), headers=headers)
             response.raise_for_status()
@@ -129,7 +126,10 @@ async def list_models(payload: ModelListRequest) -> ModelListResponse:
     except httpx.InvalidURL as exc:
         raise HTTPException(status_code=400, detail='模型接口地址不正确') from exc
     except httpx.RequestError as exc:
-        raise HTTPException(status_code=502, detail='无法连接模型列表接口，请检查网关地址与网络') from exc
+        raise HTTPException(
+            status_code=502,
+            detail=f'[{profile.network.describe(url)}] 无法连接模型列表接口（{type(exc).__name__}），请检查网关和网络',
+        ) from exc
 
 
 # ---------- 核心 CRUD + 测试 ----------

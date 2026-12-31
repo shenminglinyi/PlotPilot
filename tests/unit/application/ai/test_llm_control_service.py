@@ -220,10 +220,15 @@ def test_legacy_profile_is_recognized_and_roundtrips_atomically(tmp_path, monkey
         profile.max_tokens = 4096
         assert profile.thinking_mode == "off"
         profile.thinking_mode = "on"
+        from infrastructure.ai.network import ModelNetwork
+        assert config.network.mode == "system"
+        config.network = ModelNetwork(mode="custom", url="http://localhost:7090")
+        config = type(config).model_validate(config)
         profile.api_id = "openai_responses"
         config.endpoint_mode = "independent"
         service.save_config(config)
         assert service.get_config() == config
+        assert service.resolve_active_profile().network == config.network
 
         conn.execute("CREATE TRIGGER fail_insert BEFORE INSERT ON llm_profiles "
                      "BEGIN SELECT RAISE(ABORT, 'simulated write error'); END;")

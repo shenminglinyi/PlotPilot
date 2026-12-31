@@ -199,6 +199,15 @@
             <span v-if="dirty">有未保存的更改</span>
           </div>
         </section>
+        <section class="card network">
+          <h3>模型网络</h3>
+          <n-select v-model:value="draft.network.mode" aria-label="模型网络" :disabled="busy"
+            :options="networkModes" />
+          <n-input v-if="draft.network.mode === 'custom'" v-model:value="draft.network.url"
+            :disabled="busy" aria-label="代理地址" placeholder="http://127.0.0.1:7890" />
+          <p v-if="draft.network.mode === 'custom'">支持 HTTP、HTTPS、SOCKS5，请填写主机和端口，不含账号密码。</p>
+          <p>适用于所有模型和远程嵌入。本机回环地址始终直连。可先测试连接，保存后生效。</p>
+        </section>
         <section class="card profiles">
           <header>
             <h3>配置档案</h3>
@@ -288,6 +297,23 @@ function setTaskCardRef(id: string, el: unknown) {
   taskCardRefs[id] = el as InstanceType<typeof TaskRoleCard> | null
 }
 
+const networkModes = [
+  { label: '跟随系统代理（默认）', value: 'system' },
+  { label: '强制直连', value: 'direct' },
+  { label: '自定义代理', value: 'custom' },
+]
+
+function requestNetwork() {
+  const network = draft.value?.network
+  if (!network || network.mode !== 'custom') return { mode: network?.mode ?? 'system', url: '' } as const
+  const url = network.url.trim()
+  const match = /^(?:https?|socks5):\/\/(?:\[[\da-f:]+\]|[^\s/:@?#]+):(\d{1,5})\/?$/i.exec(url)
+  const port = Number(match?.[1])
+  if (!port || port > 65535)
+    throw new Error('请填写有效的代理地址，例如 http://127.0.0.1:7890')
+  return { mode: network.mode, url }
+}
+
 const independent = computed(() => draft.value?.endpoint_mode === 'independent')
 const snapshot = () => JSON.stringify([draft.value, customEndpoints.value])
 const dirty = computed(() => snapshot() !== initial.value)
@@ -364,7 +390,11 @@ function initCustomEndpoints(config: DraftConfig, preserve = false) {
 function restore() {
   const data = saved.value
   if (!data) return
-  const config: DraftConfig = { ...data.config, profiles: data.config.profiles.map(toDraft) }
+  const config: DraftConfig = {
+    ...data.config,
+    network: { ...(data.config.network ?? { mode: 'system', url: '' }) },
+    profiles: data.config.profiles.map(toDraft),
+  }
   syncRoles(config)
   initCustomEndpoints(config)
   draft.value = config
@@ -435,13 +465,13 @@ function removeProfile() {
 }
 
 function buildPayload(profile: ProfileDraft, isTaskRole: boolean) {
-  const converted = toProfile(profile)
+  const converted = { ...toProfile(profile), network: requestNetwork() }
   if (!isTaskRole || !main.value) return converted
   const primary = toProfile(main.value)
   const effectiveRole = customEndpoints.value[profile.id]
     ? converted
     : normalizeSharedTaskProfile(converted, primary)
-  return { ...effectiveRole, main_profile: primary }
+  return { ...effectiveRole, network: converted.network, main_profile: primary }
 }
 
 // One catalog per effective connection, shared across both views and inherited roles.
@@ -563,7 +593,7 @@ async function fetchRoleModels(role: ProfileDraft) {
 
 async function runConnectionTest(profile: ProfileDraft, isTaskRole: boolean): Promise<RoleFeedback> {
   const result = await llmControlApi.testProfile(buildPayload(profile, isTaskRole))
-  const info = [apiLabel(result.api_id), result.latency_ms + ' ms'].filter(Boolean).join(' · ')
+  const info = [result.network_route, apiLabel(result.api_id), result.latency_ms + ' ms'].filter(Boolean).join(' · ')
   return result.ok
     ? { type: 'success', text: '流式连接成功 · ' + info }
     : { type: 'error', text: info + ' · ' + (result.error || '连接失败') }
@@ -612,7 +642,7 @@ async function save(activate: boolean) {
       throw new Error('启用前请填写 API Key 和模型 ID')
     }
     const previous = selectedId.value
-    saved.value = await llmControlApi.saveConfig({ ...config, active_profile_id: activeId, profiles })
+    saved.value = await llmControlApi.saveConfig({ ...config, network: requestNetwork(), active_profile_id: activeId, profiles })
     restore()
     if (draft.value?.profiles.some(p => p.id === previous)) select(previous)
     message.success(activate ? '已保存并切换主力模型' : '配置已保存')
@@ -623,6 +653,10 @@ async function save(activate: boolean) {
   }
 }
 
+watch(() => [draft.value?.network.mode, draft.value?.network.url], () => {
+  gatewayFeedback.value = undefined
+  roleFeedback.value = {}
+})
 watch(draft, () => { feedback.value = undefined }, { deep: true })
 watch(
   () => [main.value?.model, ...taskRoles.value.map(r => r.profile.model)],
@@ -735,6 +769,8 @@ aside { display: grid; gap: 14px; min-width: 0 }
 .active-model p { margin-top: 4px }
 .meta { border-top: 1px solid var(--color-brand-border); margin-top: 14px; padding-top: 10px }
 .meta span { color: var(--color-brand) }
+.network { display:grid; gap:10px; min-width:0 }
+.network p { margin:0 }
 .profiles header { margin-bottom: 12px }
 .profile-list { display: grid; gap: 6px; max-height: 410px; overflow-y: auto }
 .profile {

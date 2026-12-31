@@ -62,7 +62,7 @@ EXTRA_INPUTS = (
 
 # 与运行时强相关的第三方包，交给 PyInstaller 整包收集子模块
 COLLECT_ALL = [
-    "uvicorn", "fastapi", "starlette", "pydantic", "httpx", "anyio",
+    "uvicorn", "fastapi", "starlette", "pydantic", "httpx", "socksio", "anyio",
     "openai", "anthropic", "dotenv", "jinja2", "json_repair", "volcengine",
     "watchfiles", "websockets", "httptools", "h11", "email_validator",
     "sniffio", "pydantic_core", "keyring",

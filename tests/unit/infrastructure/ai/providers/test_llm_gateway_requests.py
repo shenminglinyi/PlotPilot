@@ -13,6 +13,7 @@ from infrastructure.ai.provider_factory import DynamicLLMService, LLMProviderFac
 
 @pytest.fixture
 def requests(monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
     records = []
 
     async def respond(request: httpx.Request):

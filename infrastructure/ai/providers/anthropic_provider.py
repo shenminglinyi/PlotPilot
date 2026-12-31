@@ -14,7 +14,8 @@ from domain.ai.services.llm_service import GenerationConfig, GenerationResult
 from domain.ai.value_objects.prompt import Prompt
 from domain.ai.value_objects.token_usage import TokenUsage
 from infrastructure.ai.config.settings import Settings
-from infrastructure.ai.http_timeout import build_httpx_timeout, gateway_ssl_context
+from infrastructure.ai.http_timeout import build_httpx_timeout
+from infrastructure.ai.network import DEFAULT_ENDPOINTS
 from .base import BaseProvider
 from .model_resolution import require_resolved_model_id
 
@@ -131,7 +132,7 @@ class AnthropicProvider(BaseProvider):
         # SDK 0.x 和 1.x 使用不同 HTTP 库。让 SDK 构造对应的连接池和超时对象。
         limits = settings.http_timeout_settings
         timeout = (limits.connect_timeout, limits.read_timeout, limits.write_timeout, limits.pool_timeout)
-        client_options = dict(timeout=timeout, trust_env=False, verify=gateway_ssl_context())
+        client_options = dict(timeout=timeout, **settings.network.client_options(settings.base_url or DEFAULT_ENDPOINTS["anthropic"]))
         self._http_client_sync = DefaultHttpxClient(**client_options)
         self._http_client_async = DefaultAsyncHttpxClient(**client_options)
         self.client = Anthropic(**official_client_kw, http_client=self._http_client_sync)
@@ -146,8 +147,7 @@ class AnthropicProvider(BaseProvider):
         # 流式端点专用 httpx client（长生命周期，跨请求复用连接池）
         self._stream_http_client = httpx.AsyncClient(
             timeout=build_httpx_timeout(self.settings.http_timeout_settings),
-            trust_env=False,
-            verify=gateway_ssl_context(),
+            **settings.network.client_options(settings.base_url or DEFAULT_ENDPOINTS["anthropic"]),
         )
 
         # 兼容旧字段：若其他模块引用，保留归一化后的值

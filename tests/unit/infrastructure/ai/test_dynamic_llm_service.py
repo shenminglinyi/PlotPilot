@@ -5,6 +5,7 @@ import pytest
 from application.ai.llm_control_service import LLMProfile
 from domain.ai.services.llm_service import GenerationConfig
 from domain.ai.value_objects.prompt import Prompt
+from infrastructure.ai.network import ModelNetwork
 from infrastructure.ai.provider_factory import DynamicLLMService
 
 
@@ -183,6 +184,7 @@ async def test_role_switch_and_save_leave_inflight_provider_alive():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("update", [
     {"api_key": "same-key-new"},
+    {"network": ModelNetwork(mode="custom", url="http://localhost:7890")},
     {"extra_body": {"thinking": {"type": "disabled"}}},
     {"extra_headers": {"X-Test": "fresh"}},
     {"extra_query": {"v": 2}},
