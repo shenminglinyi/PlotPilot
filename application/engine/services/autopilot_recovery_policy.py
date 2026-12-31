@@ -149,6 +149,27 @@ class AutopilotRecoveryPolicy:
         if stage == NovelStage.WRITING.value:
             chapter_number = self._current_uncompleted_chapter_number(novel_id)
             story_pipeline = self._is_story_pipeline_writing_enabled()
+            if (
+                not (for_start and autopilot_stopped)
+                and story_pipeline
+                and chapter_number is not None
+                and self._has_committed_story_pipeline_prose(
+                    novel_id,
+                    chapter_number,
+                    run_epoch=row.get("autopilot_run_epoch"),
+                )
+            ):
+                return AutopilotRecoveryDecision(
+                    novel_id=novel_id,
+                    next_stage=NovelStage.WRITING.value,
+                    chapter_number=chapter_number,
+                    discard_transient_generation=False,
+                    discard_transient_invocations=False,
+                    clear_stop_signal=True,
+                    clear_pending_invocation=False,
+                    story_pipeline_mode=story_pipeline,
+                    reason="resume_committed_story_pipeline_prose",
+                )
             return AutopilotRecoveryDecision(
                 novel_id=novel_id,
                 next_stage=NovelStage.WRITING.value,
@@ -274,6 +295,122 @@ class AutopilotRecoveryPolicy:
             return bool(row)
         except Exception:
             return False
+
+    def _has_committed_story_pipeline_prose(
+        self,
+        novel_id: str,
+        chapter_number: int,
+        *,
+        run_epoch: Any = None,
+    ) -> bool:
+        try:
+            row = self._get_db().fetch_one(
+                """
+                SELECT s.id, s.metadata_json
+                FROM ai_invocation_sessions s
+                JOIN ai_adoption_decisions d ON d.session_id = s.id
+                JOIN ai_adoption_commits c ON c.decision_id = d.id
+                WHERE s.operation = 'autopilot.chapter.prose'
+                  AND s.status = 'completed'
+                  AND c.status = 'succeeded'
+                  AND COALESCE(TRIM(d.accepted_content), '') != ''
+                  AND json_extract(s.context_json, '$.novel_id') = ?
+                  AND CAST(json_extract(s.context_json, '$.chapter_number') AS INTEGER) = ?
+                  AND json_extract(s.metadata_json, '$.commit_owner') = 'story_pipeline_save_step'
+                ORDER BY c.updated_at DESC, d.accepted_at DESC
+                LIMIT 1
+                """,
+                (novel_id, int(chapter_number)),
+            )
+        except Exception:
+            return False
+        if not row:
+            return False
+
+        metadata = self._json_object(row.get("metadata_json"))
+        writing_binding = metadata.get("writing_binding")
+        if isinstance(writing_binding, dict) and writing_binding.get("epoch") is not None and run_epoch is not None:
+            try:
+                if int(writing_binding["epoch"]) != int(run_epoch):
+                    return False
+            except (TypeError, ValueError):
+                return False
+
+        session_input_revision = metadata.get("writing_input_revision")
+        if isinstance(session_input_revision, str) and session_input_revision.strip():
+            current_input_revision = self._compute_current_writing_input_revision(novel_id, int(chapter_number))
+            if current_input_revision is not None and current_input_revision != session_input_revision.strip():
+                return False
+
+        return True
+
+    def _compute_current_writing_input_revision(
+        self,
+        novel_id: str,
+        chapter_number: int,
+    ) -> Optional[str]:
+        try:
+            from dataclasses import asdict
+
+            from application.engine.services.checked_chapter_write import manuscript_stamp
+            from domain.novel.value_objects.novel_id import NovelId
+            from domain.structure.narrative_progress import NarrativeProgressPolicy
+            from domain.structure.writing_target import fingerprint, select_writing_target
+            from infrastructure.persistence.database.connection import DatabaseConnection
+            from infrastructure.persistence.database.sqlite_chapter_repository import SqliteChapterRepository
+            from infrastructure.persistence.database.story_node_repository import StoryNodeRepository
+
+            db = self._get_db()
+            novel_row = self._fetch_novel(novel_id)
+            target_chapters = (novel_row or {}).get("target_chapters")
+            if isinstance(target_chapters, bool) or target_chapters is None:
+                return None
+            if type(target_chapters) is not int:
+                try:
+                    target_chapters = int(target_chapters)
+                except (TypeError, ValueError):
+                    return None
+            if target_chapters <= 0:
+                return None
+
+            if isinstance(db, DatabaseConnection):
+                nodes = StoryNodeRepository(db).get_plan_nodes_sync(novel_id)
+            else:
+                node_rows = self._fetch_all(
+                    """
+                    SELECT id, novel_id, parent_id, node_type, number, title, description, order_index,
+                           planning_status, planning_source, chapter_start, chapter_end, chapter_count,
+                           suggested_chapter_count, NULL AS content, outline, word_count, status,
+                           themes, key_events, narrative_arc, conflicts, pov_character_id, timeline_start,
+                           timeline_end, metadata, created_at, updated_at
+                    FROM story_nodes
+                    WHERE novel_id = ?
+                    ORDER BY order_index
+                    """,
+                    (novel_id,),
+                )
+                repo = StoryNodeRepository.__new__(StoryNodeRepository)
+                nodes = [repo._row_to_entity(row) for row in node_rows]
+            if not nodes:
+                return None
+
+            chapter_repo = SqliteChapterRepository(db)
+            nid = NovelId(novel_id)
+            revisions = chapter_repo.completed_revisions(nid)
+            policy = NarrativeProgressPolicy(nodes, target_chapters, revisions)
+            target = select_writing_target(policy)
+            if target is None or target.chapter_number != int(chapter_number):
+                return ""
+            existing = chapter_repo.get_by_novel_and_number(nid, target.chapter_number)
+            return fingerprint([asdict(target), manuscript_stamp(existing)])
+        except Exception as exc:
+            logger.debug(
+                "计算当前章节 writing_input_revision 跳过 novel=%s ch=%s: %s",
+                novel_id,
+                chapter_number,
+                exc,
+            )
+            return None
 
     def _find_latest_autopilot_invocation(self, novel_id: str) -> Optional[dict[str, Any]]:
         try:
