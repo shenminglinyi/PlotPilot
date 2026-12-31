@@ -4,6 +4,17 @@ import { createServer } from 'vite'
 
 const server = await createServer({
   server: { middlewareMode: true, watch: null, hmr: false },
+  // The fetch contract runs without a DOM. Keep Axios toast rendering out of Node SSR.
+  plugins: [{
+    name: 'community-test-notifier',
+    enforce: 'pre',
+    resolveId(id) {
+      if (id === '../support/feedbackNotifier') return '\0virtual:community-test-notifier'
+    },
+    load(id) {
+      if (id === '\0virtual:community-test-notifier') return 'export function emitAxiosFeedbackIncident() {}'
+    },
+  }],
   optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
