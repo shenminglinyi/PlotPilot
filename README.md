@@ -1,24 +1,19 @@
 <p align="center">
-  <a href="https://plotpilot.xyz/"><img src="frontend/src/assets/brand-logo.png" width="158" alt="PlotPilot · 墨枢"></a>
+  <a href="https://plotpilot.xyz/"><img src="frontend/src/assets/brand-logo.png" width="112" alt="PlotPilot · 墨枢"></a>
 </p>
 
----
+<h1 align="center">PlotPilot · 墨枢</h1>
+
+<p align="center"><strong>写长篇小说，也能走进书里做主角。</strong></p>
 
 <p align="center">
   <strong>简体中文</strong> |
-  <a href="README.en.md">English</a> |
+  <a href="README.en.md">English</a><br>
   <a href="https://plotpilot.xyz/">官网</a> |
+  <a href="https://github.com/shenminglinyi/PlotPilot">GitHub</a> |
   <a href="docs/README.md">文档</a> |
   <a href="#源码启动">开发</a> |
   <a href="https://github.com/shenminglinyi/PlotPilot/issues">反馈</a>
-</p>
-
-<p align="center">
-  <a href="requirements.txt"><img src="https://img.shields.io/badge/Python-3.14-3876ac?logo=python&amp;logoColor=white" alt="Python"></a>
-  <a href="interfaces/main.py"><img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI"></a>
-  <a href="frontend/package.json"><img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&amp;logoColor=white" alt="Vue"></a>
-  <a href="frontend/tsconfig.json"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
-  <a href="frontend/src-tauri/"><img src="https://img.shields.io/badge/Tauri-24a9bf?logo=tauri&amp;logoColor=white" alt="Tauri"></a>
 </p>
 
 <p align="center">
@@ -35,21 +30,47 @@
   <a href="https://github.com/shenminglinyi/PlotPilot/releases/download/v4.13.0/PlotPilot_4.13.0_x64.dmg"><img src="docs/assets/download-mac-intel.svg" width="222" alt="下载 PlotPilot 4.13.0 · macOS Intel (DMG)"></a>
 </p>
 
-# PlotPilot · 墨枢
+<p align="center">
+  <a href="https://github.com/shenminglinyi/PlotPilot/releases/tag/v4.13.0">v4.13.0</a>　·　<a href="#快速开始">快速开始</a>　·　<a href="#长篇写作">长篇写作</a>　·　<a href="#入戏">入戏</a>
+</p>
 
-**写长篇小说，也能走进书里做主角。** PlotPilot 是一款在本地运行的 AI 小说创作工具，提供 Windows、macOS 桌面应用和 Web 版。你可以在同一个工作台里规划卷章、写正文、查人物关系和追踪伏笔。
+[![PlotPilot 桌面端与黑金主题作品书架](docs/assets/desktop-overview.png)](docs/screenshots/library.png)
 
-如果拿不准一个转折，就从原文进入「入戏」。试着把同一封信交给两个不同的人，看看谁会替你保守秘密，再把满意的段落带回编辑器。
+PlotPilot 是一款在本地运行的 AI 小说创作工具，支持 Windows、macOS 和 Web。你可以在[作品书架](docs/screenshots/library.png)管理多本小说，在工作台规划卷章、写正文、查设定，或在「入戏」里扮演自己的角色，试一试另一种结局。
 
-**[下载最新版](https://github.com/shenminglinyi/PlotPilot/releases/latest) · [快速开始](#快速开始) · [入戏指南](docs/PLAY.md) · [从源码运行](#源码启动)**
+## 长篇写作
 
-[桌面版 v4.13.0](https://github.com/shenminglinyi/PlotPilot/releases/tag/v4.13.0) 已加入「入戏」。上方三个按钮可直接下载此版本。
+《无敌》第十六章，林墨和父亲当面对峙。父子俩上次见面时说了什么？第五章威胁林墨的黑袍人，后来怎么样了？
 
-## 界面预览
+[![《无敌》第十六章「父子对峙」的完整工作台。左侧是章节目录，中间是正文和检查结果，右侧是知识图谱](docs/assets/knowledge-graph.png)](docs/screenshots/workbench-knowledge.png)
 
-[![PlotPilot 桌面 App 与黑金主题书架](docs/assets/desktop-overview.png)](docs/screenshots/library.png)
+打开 **作品基础 → 知识库**，按人名检索全书，沿着关系线查找相关事件。 [工作台原图 ↗](docs/screenshots/workbench-knowledge.png)
 
-[桌面启动页](docs/screenshots/desktop.png) · [作品书架](docs/screenshots/library.png) · [伏笔账本](docs/screenshots/workbench-foreshadowing.png) · [知识图谱](docs/screenshots/workbench-knowledge.png) · [入戏](docs/screenshots/play-story.png) · [故事手机](docs/screenshots/play-avatar.png)
+[![伏笔账本局部。第五章黑袍人留下的威胁，到第十六章仍列在待兑现清单里](docs/assets/foreshadowing.png)](docs/screenshots/workbench-foreshadowing.png)
+
+打开 **写作支撑 → 伏笔**，回看埋设章节，筛选「本章到期」决定该收哪条线。 [账本原图 ↗](docs/screenshots/workbench-foreshadowing.png)
+
+收稿前，在 **章节工具 → 检查结果** 查看章节结构和张力评估，或把自己的[审稿规则做成工具](docs/PROMPT_WORKSHOP.md)。定稿后可导出 EPUB、DOCX、PDF 或 Markdown。
+
+## 入戏
+
+> 车票上的名字正在消失。广播下一次点名时，你会替她念出来吗？
+
+[![《下一站，你的名字》第六回，三名乘客、正在变化的车票、本幕目标与成就](docs/screenshots/play-story.png)](docs/screenshots/play-story.png)
+
+**从自己的小说开局。** 在工作台点「从作品入戏」，选择章节和起点。试着把一封信交给其中一个人，再从「剧情图」回到分岔处，换个人试试。谁会替你保守秘密？
+
+**从一句话开局。** 在「入戏」里点「设定主角」，[选一张头像](docs/screenshots/play-avatar.png)，写下主角的身份、性格和经历。把下面这段放进「故事开场」，然后说出你想做的第一件事。
+
+> 一列绿皮火车已经开了三天，窗外始终是同一座站台。广播刚念到我的名字，对面的乘客就把车票翻了过去。
+
+[![故事手机的头像选择界面，支持都市、日常、古风、奇幻和科幻图库](docs/assets/story-phone.png)](docs/screenshots/play-avatar.png)
+
+- **角色有各自的打算。** 新遇到的人会进入通讯录。他们可能主动发消息、请求帮助、送来道具，也可能拒收你的礼物。
+- **私聊会影响主线。** 聊天不占行动次数，交流和赠礼会影响信任。点「跟进主线」把建议带入行动框，改好后再行动。
+- **各条路线分别存档。** 角色面板记录主角属性和关系变化，任务与成就随路线推进。抵达结局后可以续演下一幕。
+
+从作品进入「入戏」时，点「摘录」保存喜欢的段落，再选「送回本章」预览位置。只有点击「确认插入并保存」才会修改原稿。 [阅读入戏指南 →](docs/PLAY.md)
 
 ## 快速开始
 
@@ -62,6 +83,8 @@
 | Windows 64 位 | `_x64-setup.exe` |
 | Mac · Apple 芯片 | `_aarch64.dmg` |
 | Mac · Intel 芯片 | `_x64.dmg` |
+
+> **不配模型也能玩。** 打开 **入戏 → 进入雾港**，在《雾港来信》中接听电台、拆开信件、点亮引航灯。三次行动，六种结局。想自由演绎，再到 AI 控制台连接文本模型。
 
 ### 连接模型
 
@@ -76,50 +99,6 @@
 3. 进入工作台，选择 **辅助撰稿** 自己写或生成一章。确认方向后，再用 **托管撰稿** 设置推进范围和审阅方式。
 
 > 截图采用黑金主题。打开 **应用设置 → 外观与显示 → 配色主题**，选择 **黑金**。
-
-## 长篇写作
-
-**写到第十六章，还能查到第五章留下的威胁。** 在《无敌》的工作台里，左侧目录按幕组织章节，中央是正文和检查结果，右侧的伏笔账本保留每条伏笔的来源章节。
-
-[![《无敌》第十六章「父子对峙」的正文、章节检查和伏笔账本](docs/screenshots/workbench-foreshadowing.png)](docs/screenshots/workbench-foreshadowing.png)
-
-| 写作时的问题 | 工作台里的做法 |
-| --- | --- |
-| 两个人上次见面是什么关系？ | 打开 **作品基础 → 知识库**，按人物或关系检索全书事实，沿着[知识图谱](docs/screenshots/workbench-knowledge.png)检查相关事件。 |
-| 这章该收哪条线？ | 打开 **写作支撑 → 伏笔**，筛选「本章到期」，回看埋设位置，再决定如何兑现。 |
-| 这一章写完还缺什么？ | 在 **章节工具 → 检查结果** 查阅正文结构、张力评估和章后处理进度。 |
-| 想复用自己的审稿规则？ | 在 **社区工坊 → 样书试用** 调整规则，保存到「我的工具」。[用样书做一个写作工具](docs/PROMPT_WORKSHOP.md) |
-
-<details>
-<summary><strong>查看同一章的知识图谱与全书检索</strong></summary>
-
-[![切换到作品基础，在正文旁查看人物、地点与事件的关系](docs/screenshots/workbench-knowledge.png)](docs/screenshots/workbench-knowledge.png)
-
-</details>
-
-定稿后，可将作品导出为 EPUB、DOCX、PDF 或 Markdown。
-
-## 入戏
-
-> 车票上的名字正在消失。广播下一次点名时，你会替她念出来吗？
-
-[![《下一站，你的名字》第六回，三名乘客、正在变化的车票、本幕目标与成就](docs/screenshots/play-story.png)](docs/screenshots/play-story.png)
-
-**不配模型也能玩。** 打开 **入戏 → 进入雾港**，在《雾港来信》中接听电台、拆开信件、点亮引航灯。三次行动，六种结局。想自由演绎，再到 AI 控制台连接文本模型。
-
-**从一句话开局。** 在「入戏」里点「设定主角」，[选一张头像](docs/screenshots/play-avatar.png)，写下主角的身份、性格和经历。把下面这段放进「故事开场」，就可以用自己的行动接着演。
-
-> 一列绿皮火车已经开了三天，窗外始终是同一座站台。广播刚念到我的名字，对面的乘客就把车票翻了过去。
-
-**从自己的小说开局。** 在工作台点「从作品入戏」，选择已保存的章节和起点。在「剧情图」回到分岔处，换一个决定，比较两条路线里的人物反应。走到结局后，还可以沿这条路线续演下一幕。
-
-[![故事手机的头像选择界面，支持都市、日常、古风、奇幻和科幻图库](docs/assets/story-phone.png)](docs/screenshots/play-avatar.png)
-
-- **角色有各自的打算。** 新遇到的人会进入人物关系和通讯录。角色可能主动发来消息、请求帮助或送来道具，也可能拒收你的礼物。
-- **手机里的事会回到主线。** 私聊不占行动次数，交流和赠礼会影响信任。点「跟进主线」把线索带入行动框，改好后再行动。
-- **每条路线都有自己的记录。** 角色面板可查看主角属性与关系变化，任务和成就记录这一路做过的事。不同分支可以分别回看。
-
-**原稿由你决定。** 作品入戏时，先「摘录」喜欢的段落，再选「送回本章」。编辑器会预览插入位置，只有点击「确认插入并保存」才会改动原文。[查看玩法、分支与存档规则 →](docs/PLAY.md)
 
 ## 源码启动
 
@@ -173,6 +152,14 @@ python3.14 -m venv .venv
 模型也可通过 [环境变量示例](.env.example) 配置。使用本地向量模型前，参阅 [嵌入模型指南](docs/embedding_model_download_guide.md) 和 [可选依赖](requirements-local.txt)。
 
 ## 开发与贡献
+
+<p align="left">
+  <a href="requirements.txt"><img src="https://img.shields.io/badge/Python-3.14-3876ac?logo=python&amp;logoColor=white" alt="Python"></a>
+  <a href="interfaces/main.py"><img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&amp;logoColor=white" alt="FastAPI"></a>
+  <a href="frontend/package.json"><img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&amp;logoColor=white" alt="Vue"></a>
+  <a href="frontend/tsconfig.json"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&amp;logoColor=white" alt="TypeScript"></a>
+  <a href="frontend/src-tauri/"><img src="https://img.shields.io/badge/Tauri-24a9bf?logo=tauri&amp;logoColor=white" alt="Tauri"></a>
+</p>
 
 工作台使用 Vue 3 和 TypeScript，桌面端使用 Tauri。后端通过 FastAPI 提供接口，章节写作和「入戏」各自管理进度与存档。
 
