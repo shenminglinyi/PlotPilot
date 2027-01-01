@@ -13,9 +13,16 @@ class InMemoryNovelRepository(NovelRepository):
 
     def __init__(self):
         self._storage: Dict[str, Novel] = {}
+        self._openings: dict[str, dict[str, str]] = {}
 
-    def save(self, novel: Novel) -> None:
+    def get_opening(self, novel_id: str) -> Optional[dict[str, str]]:
+        value = self._openings.get(novel_id)
+        return value.copy() if value else None
+
+    def save(self, novel: Novel, *, opening: Optional[dict[str, str]] = None) -> None:
         """保存小说"""
+        if opening is not None:
+            self._openings[novel.novel_id.value] = opening.copy()
         self._storage[novel.novel_id.value] = novel
 
     async def async_save(self, novel: Novel) -> None:
@@ -39,6 +46,7 @@ class InMemoryNovelRepository(NovelRepository):
 
     def delete(self, novel_id: NovelId) -> None:
         """删除小说"""
+        self._openings.pop(novel_id.value, None)
         if novel_id.value in self._storage:
             del self._storage[novel_id.value]
 

@@ -159,6 +159,7 @@ class NovelService:
         special_requirements: str = "",
         length_tier: Optional[str] = None,
         target_words_per_chapter: Optional[int] = None,
+        opening: Optional[dict[str, str]] = None,
     ) -> NovelDTO:
         """创建新小说
 
@@ -210,10 +211,16 @@ class NovelService:
             ),
         )
 
-        self.novel_repository.save(novel)
+        if opening is not None:
+            self.novel_repository.save(novel, opening=opening)
+        else:
+            self.novel_repository.save(novel)
         self._sync_variable_hub_from_novel(novel)
 
         return NovelDTO.from_domain(novel)
+
+    def get_opening(self, novel_id: str) -> Optional[dict[str, str]]:
+        return self.novel_repository.get_opening(novel_id)
 
     def get_novel(self, novel_id: str) -> Optional[NovelDTO]:
         novel = self.novel_repository.get_by_id(NovelId(novel_id))

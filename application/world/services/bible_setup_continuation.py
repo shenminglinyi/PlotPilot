@@ -179,6 +179,11 @@ def bible_worldbuilding_handler(context: ContinuationContext) -> Mapping[str, An
     author_style = next((note.content for note in style_notes if note.category == AUTHOR_STYLE), None)
     if author_style:
         result["style"] = author_style
+    elif opening_style := bible_service.opening_style(novel_id):
+        result["style"] = opening_style
+        style_notes = [*style_notes, StyleNoteDTO(
+            id=f"{novel_id}-author-style", category=AUTHOR_STYLE, content=opening_style,
+        )]
     elif style:
         style_notes = [
             StyleNoteDTO(

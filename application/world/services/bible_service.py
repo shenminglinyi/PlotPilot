@@ -488,6 +488,10 @@ class BibleService:
 
         return BibleDTO.from_domain(bible)
 
+    def opening_style(self, novel_id: str) -> str:
+        opening = self._novel_repository.get_opening(novel_id) if self._novel_repository else None
+        return opening["style"] if opening else ""
+
     def set_author_style(self, novel_id: str, content: str) -> None:
         self.ensure_bible_for_novel(novel_id)
         self.bible_repository.set_author_style(NovelId(novel_id), content.strip())

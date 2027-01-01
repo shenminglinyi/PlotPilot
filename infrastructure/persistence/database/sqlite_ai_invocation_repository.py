@@ -921,6 +921,11 @@ class SqliteVariableHubRepository:
         ]
 
     def get_value(self, variable_key: str, context_key: str) -> VariableValue | None:
+        if variable_key == "novel.opening" and context_key.startswith("novel_id:"):
+            from infrastructure.persistence.database.sqlite_novel_repository import SqliteNovelRepository
+
+            value = SqliteNovelRepository(self._db).get_opening(context_key.removeprefix("novel_id:"))
+            return VariableValue(variable_key, value, context_key, "novel_opening") if value else None
         scope_keys = expand_context_keys(context_key)
         for scope_key in scope_keys:
             candidates = variable_key_candidates(variable_key)

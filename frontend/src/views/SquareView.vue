@@ -48,8 +48,8 @@
         @click="onTabChange(tab.key)"
       >
         {{ tab.label }}
-        <span v-if="tab.key === 'official' && official.assets.length" class="tab-count">{{ official.assets.length }}</span>
-        <span v-else-if="tab.key === 'community' && community.assets.length" class="tab-count">{{ community.assets.length }}</span>
+        <span v-if="tab.key === 'official' && official.assets.length" class="tab-count">{{ official.assets.length }}{{ official.nextCursor ? '+' : '' }}</span>
+        <span v-else-if="tab.key === 'community' && community.assets.length" class="tab-count">{{ community.assets.length }}{{ community.nextCursor ? '+' : '' }}</span>
       </button>
     </nav>
 
@@ -61,16 +61,21 @@
         :error="suspendedError"
         @retry="refreshAll"
       />
-      <!-- 官方书元 -->
+      <!-- 官方资源 -->
       <section v-else-if="activeTab === 'official'" class="tab-panel" :aria-busy="official.loading">
         <div class="filter-row">
-          <div class="genre-chips" role="list">
+          <select v-model="official.use" aria-label="资源用途" class="resource-use" @change="loadOfficial(true)">
+            <option value="">全部用途</option>
+            <option v-for="(label, key) in settingLabels" :key="key" :value="key">{{ label }}</option>
+            <option value="writing_style">正文文风</option>
+          </select>
+          <div class="genre-chips" role="group" aria-label="题材">
             <button
               type="button"
               class="genre-chip"
               :class="{ 'is-active': !official.genre }"
               @click="selectGenre('')"
-            >全部</button>
+            >全部题材</button>
             <button
               v-for="g in genres"
               :key="g.slug"
@@ -81,7 +86,6 @@
               @click="selectGenre(g.slug)"
             >
               {{ g.label }}
-              <span v-if="g.count" class="chip-count">{{ g.count }}</span>
             </button>
           </div>
           <div class="search-box">
@@ -105,7 +109,7 @@
           <div v-for="n in 6" :key="n" class="card-skeleton" />
         </div>
         <div v-else-if="!official.assets.length" class="empty-block">
-          <p>没有匹配的书元——换个题材或关键词试试。</p>
+          <p>没有匹配的资源，请调整用途、题材或关键词。</p>
         </div>
         <template v-else>
           <div class="cards-grid">
@@ -117,8 +121,8 @@
               @click="openOfficialDetail(asset)"
             >
               <div class="card-zone" :style="{ '--zone-accent': zoneAccent(asset) }">
-                <span>{{ asset.zone_label || asset.zone || '书元' }}</span>
-                <span v-if="asset.produces_document" class="zone-slot">{{ slotLabel(asset.produces_document) }}</span>
+                <span>{{ asset.zone_label || '官方资源' }}</span>
+                <span v-if="slotLabel(asset)" class="zone-slot">{{ slotLabel(asset) }}</span>
               </div>
               <h3 class="card-title">{{ asset.title }}</h3>
               <p class="card-summary">{{ asset.summary }}</p>
@@ -126,14 +130,10 @@
                 <span v-for="t in asset.hook_tags.slice(0, 3)" :key="t" class="card-tag">{{ t }}</span>
               </div>
               <div class="card-metrics">
-                <span v-if="asset.metrics?.cold_start" class="metric cold" title="尚无真实使用数据">冷启中</span>
-                <template v-else>
-                  <span class="metric">应用 {{ asset.metrics?.apply_count ?? 0 }}</span>
-                  <span class="metric">试用 {{ asset.metrics?.trial_count ?? 0 }}</span>
-                  <span v-if="asset.metrics?.successful_run_rate" class="metric">
-                    达成 {{ Math.round((asset.metrics.successful_run_rate ?? 0) * 100) }}%
-                  </span>
-                </template>
+                <span class="metric">{{ resourceAccessLabel(asset) }}</span>
+                <span v-if="asset.metrics?.applied_novel_count" class="metric">
+                  {{ asset.metrics.applied_novel_count }} 部作品使用
+                </span>
               </div>
             </button>
           </div>
@@ -184,8 +184,8 @@
           <p>{{ submittedCommunityQuery ? '没有找到相关作品' : '当前没有可查看的公开模板。' }}</p>
           <button v-if="submittedCommunityQuery" class="pp-button" @click="communityQuery = ''; loadCommunity()">清空搜索</button>
           <template v-else>
-            <p>投稿审核通过后会显示在这里。你也可以先从官方书元开始。</p>
-            <button class="pp-button" @click="onTabChange('official')">浏览官方书元</button>
+            <p>投稿审核通过后会显示在这里。你也可以先从官方资源开始。</p>
+            <button class="pp-button" @click="onTabChange('official')">浏览官方资源</button>
             <button class="pp-button" @click="loadCommunity()">刷新社区</button>
           </template>
         </div>
@@ -276,7 +276,7 @@
       </section>
     </main>
 
-    <!-- 官方书元详情抽屉 -->
+    <!-- 官方资源详情抽屉 -->
     <n-drawer
       :show="detail.show && detail.kind === 'official'"
       :width="480"
@@ -285,7 +285,7 @@
       :close-on-esc="true"
       @update:show="(v: boolean) => detail.show = v"
     >
-      <n-drawer-content closable :title="detail.asset?.title || '书元详情'">
+      <n-drawer-content closable :title="detail.asset?.title || '资源详情'">
         <div v-if="detail.asset" class="detail-body">
           <div class="detail-chips">
             <span v-if="detail.asset.zone_label" class="detail-chip zone">{{ detail.asset.zone_label }}</span>
@@ -307,21 +307,16 @@
             <h4>模板</h4>
             <pre class="detail-pre">{{ detail.asset.template_text }}</pre>
           </div>
-          <div v-else-if="detail.asset.sample_excerpt" class="detail-section">
+          <div v-if="detail.asset.sample_excerpt" class="detail-section">
             <h4>自证样章摘录</h4>
             <div class="detail-pre">{{ detail.asset.sample_excerpt }}</div>
           </div>
 
-          <div class="detail-section">
-            <h4>使用数据</h4>
+          <div v-if="detail.asset.metrics?.applied_novel_count" class="detail-section">
+            <h4>文风使用情况</h4>
             <div class="detail-metrics">
-              <div class="dm"><b>{{ detail.asset.metrics?.apply_count ?? 0 }}</b><span>应用</span></div>
-              <div class="dm"><b>{{ detail.asset.metrics?.trial_count ?? 0 }}</b><span>试用</span></div>
-              <div class="dm"><b>{{ detail.asset.metrics?.remix_count ?? 0 }}</b><span>混搭</span></div>
-              <div class="dm">
-                <b>{{ detail.asset.metrics?.cold_start ? '—' : Math.round((detail.asset.metrics?.successful_run_rate ?? 0) * 100) + '%' }}</b>
-                <span>达成率</span>
-              </div>
+              <div class="dm"><b>{{ detail.asset.metrics.applied_novel_count }}</b><span>应用作品数</span></div>
+              <div class="dm"><b>{{ detail.asset.metrics.confirmed_novel_count ?? 0 }}</b><span>确认作品数</span></div>
             </div>
           </div>
         </div>
@@ -428,6 +423,8 @@ import {
   fetchCloudSession,
   fetchHotNovels,
   fetchSquareAssets,
+  settingLabels,
+  type ResourceUse,
   fetchSquareCommunity,
   fetchSquareCommunityDetail,
   fetchCommunityComments,
@@ -435,7 +432,6 @@ import {
   submitCommunityComment,
   type CommunityComment,
   fetchSquareGenres,
-  fetchSquareAssetDetail,
   loginCloudSession,
   logoutCloudSession,
   recordCommunityView,
@@ -453,7 +449,7 @@ type SortKey = 'hot' | 'recent' | 'discussed'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'trial', label: '样书试用' },
-  { key: 'official', label: '官方书元' },
+  { key: 'official', label: '官方资源' },
   { key: 'community', label: '社区共享' },
   { key: 'hot', label: '热榜小说' },
 ]
@@ -469,7 +465,7 @@ const activeTab = ref<TabKey>('trial')
 const refreshing = ref(false)
 const loadedTabs = new Set<TabKey>()
 
-// 各列表独立加载，两个详情抽屉共用一个请求。旧结果不能覆盖新选择或提前结束加载态。
+// 各列表独立加载。旧结果不能覆盖新选择或提前结束加载态。
 const resetRequests: Array<() => void> = []
 onScopeDispose(() => resetRequests.forEach(reset => reset()))
 
@@ -569,7 +565,7 @@ async function handleLogout(): Promise<void> {
   }
 }
 
-// ── 题材（官方书元筛选轴） ──
+// ── 题材（官方资源筛选轴） ──
 const genres = ref<SquareGenre[]>([])
 
 async function loadGenres(force = false): Promise<void> {
@@ -580,19 +576,21 @@ async function loadGenres(force = false): Promise<void> {
   }
 }
 
-// ── 官方书元 ──
+// ── 官方资源 ──
 const official = reactive<{
   assets: SquareAsset[]
   nextCursor: string
   loading: boolean
   error: CloudSquareError | null
   genre: string
+  use: ResourceUse
 }>({
   assets: [],
   nextCursor: '',
   loading: false,
   error: null,
   genre: '',
+  use: '',
 })
 const officialQuery = ref('')
 const requestOfficial = useSquareRequest(official)
@@ -604,6 +602,7 @@ function loadOfficial(reset: boolean): Promise<void> {
   return requestOfficial(
     signal => fetchSquareAssets({
       q: submittedQuery,
+      use: official.use,
       genre: official.genre || undefined,
       cursor: reset ? undefined : official.nextCursor || undefined,
     }, signal),
@@ -722,16 +721,13 @@ const suspendedError = computed(() => {
   return pool.find(e => e?.kind === 'suspended') ?? null
 })
 
-async function openOfficialDetail(asset: SquareAsset): Promise<void> {
+// 官方列表已包含可公开的模板、变量和样章。社区投稿仍单独读取详情。
+function openOfficialDetail(asset: SquareAsset): void {
+  detailVersion++
   detail.kind = 'official'
   detail.asset = asset
   detail.community = null
   detail.show = true
-  // 详情有更多字段（变量/样章/模板文本），后台补拉一次替换
-  await requestDetail(
-    signal => fetchSquareAssetDetail(asset.id, signal),
-    data => { detail.asset = data ?? asset },
-  )
 }
 
 const comments = ref<CommunityComment[]>([])
@@ -791,6 +787,7 @@ async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
   await requestDetail(
     signal => fetchSquareCommunityDetail(item.id, signal),
     data => {
+      if (version !== detailVersion) return
       detail.community = data
       if (session.value?.session_revision) void recordCommunityView(item.id, session.value.session_revision).catch(() => undefined)
     },
@@ -810,11 +807,14 @@ function zoneAccent(asset: SquareAsset): string {
   return ZONE_ACCENTS[asset.zone ?? ''] ?? 'var(--color-brand, #4f46e5)'
 }
 
-function slotLabel(slot: string): string {
-  if (slot === 'work') return '作品设定'
-  if (slot === 'resource') return '资源设定'
-  if (slot === 'stage') return '阶段设定'
-  return ''
+function slotLabel(asset: SquareAsset): string {
+  const key = asset.slot_key || asset.produces_document
+  return key && Object.hasOwn(settingLabels, key) ? settingLabels[key as keyof typeof settingLabels] : ''
+}
+
+function resourceAccessLabel(asset: SquareAsset): string {
+  if (asset.template_text?.trim()) return '可另存模板'
+  return asset.variables?.some(field => field.key) ? '可按变量新建框架' : '仅供阅读'
 }
 
 function visibilityLabel(item: SquareCommunityAsset): string {
@@ -1139,6 +1139,15 @@ function onTabChange(tab: TabKey): void {
   flex-wrap: wrap;
 }
 
+.resource-use {
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text-primary);
+  padding: 8px 12px;
+  font-size: var(--font-size-label);
+}
+
 .genre-chips {
   display: flex;
   align-items: center;
@@ -1173,12 +1182,6 @@ function onTabChange(tab: TabKey): void {
   background: var(--chip-accent);
   border-color: var(--chip-accent);
   color: #fff;
-}
-
-.chip-count {
-  font-size: var(--font-size-caption);
-  opacity: 0.75;
-  font-weight: var(--font-weight-strong);
 }
 
 .search-box {
@@ -1356,10 +1359,6 @@ function onTabChange(tab: TabKey): void {
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-strong);
   color: var(--app-text-muted);
-}
-
-.metric.cold {
-  color: var(--color-gold, #f59e0b);
 }
 
 .metric.time {
@@ -1705,7 +1704,7 @@ function onTabChange(tab: TabKey): void {
 
 .detail-metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
   gap: 8px;
 }
 
@@ -1796,6 +1795,7 @@ function onTabChange(tab: TabKey): void {
     padding-right: 16px;
   }
 
+  .resource-use,
   .search-box {
     width: 100%;
   }

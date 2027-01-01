@@ -76,6 +76,7 @@ class FakeCloud:
             {
                 "method": request.method,
                 "path": request.url.path,
+                "params": dict(request.url.params),
                 "auth": request.headers.get("authorization", ""),
                 "device": request.headers.get("x-plotpilot-device-id", ""),
                 "body": json.loads(request.content) if request.content else None,
@@ -590,6 +591,7 @@ def test_old_page_cannot_submit_comment_after_sign_in_switch(service):
 
 @pytest.mark.parametrize(("method", "path", "fields"), [
     ("GET", "/api/v1/prompt-square/assets", {"q": "小说", "limit": 24}),
+    ("GET", "/api/v1/prompt-square/assets", {"slot": "resource", "genre": "modern-urban"}),
     ("GET", "/api/v1/prompt-square/assets/hook.scifi-countdown-crisis", {}),
     ("GET", "/api/v1/prompt-square/hot-novels", {"limit": 20}),
     ("GET", "/api/v1/prompt-square/community/assets", {"sort": "recent", "cursor": "a=b"}),
@@ -606,6 +608,8 @@ def test_ui_operations_preserve_only_declared_fields(method, path, fields, servi
     assert cloud.requests[-1]["path"] == path
     if method == "POST":
         assert cloud.requests[-1]["body"] == fields
+    else:
+        assert cloud.requests[-1]["params"] == {key: str(value) for key, value in fields.items()}
 
 
 @pytest.mark.parametrize(("method", "path", "fields"), [
@@ -618,6 +622,8 @@ def test_ui_operations_preserve_only_declared_fields(method, path, fields, servi
     ("POST", COMMENTS.replace("comments", "events"), {"event_type": "apply", "idempotency_key": "request"}),
     ("GET", COMMENTS, {"body": "private"}),
     ("GET", "/api/v1/prompt-square/assets", {"limit": 100}),
+    ("GET", "/api/v1/prompt-square/assets", {"slot": "writing_style"}),
+    ("GET", "/api/v1/prompt-square/community/assets", {"slot": "work"}),
     ("GET", "/api/v1/prompt-square/assets", {"q": ["private"]}),
     ("POST", "/api/v1/prompt-square/genres", {}),
 ])
@@ -649,3 +655,18 @@ def test_memory_only_after_metadata_write_failure(session_file, fake_cloud, vaul
     assert connector.status()["username"] == "bob"
     assert not session_file.exists() and not vault.records
     assert not _connect(session_file, fake_cloud).status()["logged_in"]
+
+
+def test_share_only_selected_text_and_require_authenticated_session():
+    from application.cloud.operations import validate_operation
+
+    path = "/api/v1/prompt-square/community/submissions"
+    common = dict(title="北山", summary="雨中", idempotency_key="request-1")
+    seed = dict(common, kind="book_seed", work="作品", resource="资源", stage="阶段")
+    style = dict(common, kind="writing_style", style="简洁")
+    for payload in (style, seed):
+        assert validate_operation("POST", path, payload, None).login
+    for payload in (dict(seed, style="不应外传"), dict(style, work="不应外传"),
+                    dict(style, chapter="私密正文"), dict(seed, stage=" "), dict(style, user_id="other")):
+        with pytest.raises(ValueError):
+            validate_operation("POST", path, payload, None)

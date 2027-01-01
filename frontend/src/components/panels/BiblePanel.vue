@@ -54,6 +54,7 @@
           >选择模板</n-button>
         </div>
         <div class="pp-section-body">
+          <OpeningShare v-if="biblePanelDataReady" :key="slug" :novel-id="slug" :current-style="state.style_notes" />
           <div class="bible-contract-grid">
             <div v-for="card in lockSummaryCards" :key="card.key" class="bible-contract-card">
               <span class="bible-contract-card__k">{{ card.label }}</span>
@@ -170,6 +171,7 @@
 </template>
 
 <script setup lang="ts">
+import OpeningShare from './OpeningShare.vue'
 import { styleIcon } from '@/components/icons/styles'
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useMessage } from 'naive-ui'

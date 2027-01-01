@@ -15,28 +15,25 @@ export interface SquareGenre {
   english_label?: string
   description?: string
   accent?: string
-  count?: number
-}
-
-export interface SquareFacets {
-  genres?: SquareGenre[]
-  zones?: Array<{ key: string; label: string }>
-  hooks?: Array<{ key: string; label: string }>
-  stages?: Array<{ key: string; label: string }>
 }
 
 export interface SquareAssetMetrics {
-  trial_count?: number
-  apply_count?: number
-  remix_count?: number
-  successful_run_rate?: number
-  cold_start?: boolean
+  applied_novel_count?: number
+  confirmed_novel_count?: number
 }
 
 export interface SquareVariableSpec {
   key: string
   label?: string
   required?: boolean
+}
+
+export interface SquareDocument {
+  key: string
+  locked?: boolean
+  filled?: boolean
+  markdown?: string
+  content?: string
 }
 
 export interface SquareAsset {
@@ -55,6 +52,9 @@ export interface SquareAsset {
   stage_tags?: string[]
   variables?: SquareVariableSpec[]
   template_text?: string
+  structured_payload?: Record<string, unknown>
+  documents?: SquareDocument[]
+  slots?: SquareDocument[]
   sample_excerpt?: string
   has_prompt_source?: boolean
   metrics?: SquareAssetMetrics
@@ -285,10 +285,18 @@ export async function fetchSquareGenres(force = false): Promise<SquareGenre[]> {
   return genresCache.data
 }
 
+export const settingLabels = {
+  work: '作品设定',
+  resource: '资源设定',
+  stage: '阶段故事设定',
+} as const
+
+export type ResourceUse = keyof typeof settingLabels | 'writing_style' | ''
+
 export interface SquareAssetQuery {
   q?: string
   genre?: string
-  zone?: string
+  use?: ResourceUse
   cursor?: string
   limit?: number
 }
@@ -297,23 +305,15 @@ export async function fetchSquareAssets(query: SquareAssetQuery = {}, signal?: A
   return cloudGet<SquareAssetList>('/api/v1/prompt-square/assets', {
     q: query.q,
     genre: query.genre,
-    zone: query.zone,
+    zone: query.use === 'writing_style' ? 'writing_style' : undefined,
+    slot: query.use && query.use !== 'writing_style' ? query.use : undefined,
     cursor: query.cursor,
     limit: query.limit ?? 24,
   }, signal)
 }
 
-export async function fetchSquareAssetDetail(assetId: string, signal?: AbortSignal): Promise<SquareAsset | null> {
-  // 详情响应是 {asset: {...}, viewer_tier}——服务端把资产包了一层
-  const data = await cloudGet<{ asset?: SquareAsset }>(
-    `/api/v1/prompt-square/assets/${encodeURIComponent(assetId)}`,
-    undefined,
-    signal,
-  )
-  return data.asset ?? null
-}
-
 export interface SquareCommunityQuery {
+  kind?: 'book_seed'
   q?: string
   zone?: string
   genre?: string
@@ -327,7 +327,7 @@ export async function fetchSquareCommunity(query: SquareCommunityQuery = {}, sig
   // Filtered pages can be empty while a later page still has public resources.
   for (let page = 0; ; page++) {
     const data = await cloudGet<SquareCommunityList>('/api/v1/prompt-square/community/assets', {
-      q: query.q, zone: query.zone, genre: query.genre, sort: query.sort ?? 'hot',
+      q: query.q, zone: query.zone, genre: query.genre, kind: query.kind, sort: query.sort ?? 'hot',
       cursor, limit: query.limit ?? 30,
     }, signal)
     if (!Array.isArray(data.assets)) throw new CloudSquareError('upstream', '社区列表格式异常，请稍后重试')
@@ -336,14 +336,23 @@ export async function fetchSquareCommunity(query: SquareCommunityQuery = {}, sig
   }
 }
 
-export async function fetchSquareCommunityDetail(id: string, signal?: AbortSignal): Promise<SquareCommunityAsset> {
+export async function fetchSquareCommunityDetail(id: string, signal?: AbortSignal, purpose?: 'open_book'): Promise<SquareCommunityAsset> {
   const data = await cloudGet<{ asset: SquareCommunityAsset }>(
     `/api/v1/prompt-square/community/assets/${encodeURIComponent(id)}`,
-    undefined,
+    purpose ? { purpose } : undefined,
     signal,
   )
   if (data.asset?.id !== id) throw new CloudSquareError('upstream', '社区详情与所选内容不符，请刷新')
   return data.asset
+}
+
+export type MaterialSubmission = { title: string; summary: string; idempotency_key: string } & (
+  | { kind: 'book_seed'; work: string; resource: string; stage: string }
+  | { kind: 'writing_style'; style: string }
+)
+
+export function submitSquareMaterial(body: MaterialSubmission, revision: string) {
+  return cloudPost('/api/v1/prompt-square/community/submissions', body, revision)
 }
 
 // ── 热榜 ──

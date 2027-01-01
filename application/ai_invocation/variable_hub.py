@@ -552,6 +552,21 @@ class VariableResolver:
                 )
             )
 
+        # Snapshot only the material used by this setup step. Never copy the
+        # entire opening into recurring chapter or autopilot invocations.
+        from application.core.services.opening_materials import DESCRIPTIONS, SETUP_FIELDS
+
+        fields = SETUP_FIELDS.get(spec.operation)
+        if fields and context.get("novel_id"):
+            opening = self._repository.get_value("novel.opening", f"novel_id:{context['novel_id']}")
+            if opening and isinstance(opening.value, dict):
+                for key in fields:
+                    snapshot_items.append({
+                        "key": f"opening.{key}", "variable_key": f"opening.{key}",
+                        "display_name": DESCRIPTIONS[key].split("：")[0],
+                        "value": opening.value[key], "source": "novel_opening",
+                        "type": "string", "scope": "novel", "stage": "setup", "required": False,
+                    })
         self._append_context_snapshot_items(snapshot_items, context_key)
 
         snapshot_groups = self._snapshot_groups(snapshot_items)

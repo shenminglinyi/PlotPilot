@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 
 def cloud_origin(value: str) -> str:
@@ -41,7 +41,7 @@ class _Ranking(_Fields):
     limit: int = Field(default=20, ge=1, le=20)
 
 
-class _Catalogue(_Fields):
+class _ResourceQuery(_Fields):
     q: str = Field(default="", max_length=256)
     genre: str = Field(default="", max_length=96)
     zone: str = Field(default="", max_length=96)
@@ -49,7 +49,36 @@ class _Catalogue(_Fields):
     limit: int = Field(default=24, ge=1, le=60)
 
 
-class _Community(_Catalogue):
+class _Catalogue(_ResourceQuery):
+    slot: Literal["", "work", "resource", "stage"] = ""
+
+
+class _Detail(_Fields):
+    purpose: Literal["reader", "open_book"] = "reader"
+
+
+class _Submission(_Fields):
+    kind: Literal["book_seed", "writing_style"]
+    title: str = Field(min_length=1, max_length=120, pattern=r"\S")
+    summary: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    idempotency_key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    work: str = Field(default="", max_length=24000)
+    resource: str = Field(default="", max_length=24000)
+    stage: str = Field(default="", max_length=24000)
+    style: str = Field(default="", max_length=12000)
+
+    @model_validator(mode="after")
+    def check_selection(self):
+        if self.kind == "book_seed":
+            if self.style or not all(t.strip() for t in (self.work, self.resource, self.stage)):
+                raise ValueError("请仅提交三份完整设定")
+        elif not self.style.strip() or self.work or self.resource or self.stage:
+            raise ValueError("请仅提交正文文风")
+        return self
+
+
+class _Community(_ResourceQuery):
+    kind: Literal["", "book_seed"] = ""
     limit: int = Field(default=30, ge=1, le=100)
     sort: Literal["hot", "recent", "discussed"] = "hot"
 
@@ -82,8 +111,9 @@ _OPERATIONS = (
     Operation("GET", f"assets/{_ID}", _Fields),
     Operation("GET", "hot-novels", _Ranking),
     Operation("GET", "community/assets", _Community),
-    Operation("GET", f"community/assets/{_ID}", _Fields),
+    Operation("GET", f"community/assets/{_ID}", _Detail),
     Operation("GET", f"community/assets/{_ID}/comments", _Page, True),
+    Operation("POST", "community/submissions", _Submission, True),
     Operation("POST", "repository/assets", _Save, True),
     Operation("POST", f"community/assets/{_ID}/comments", _Comment, True),
     Operation("POST", f"community/assets/{_ID}/events", _View, True),

@@ -9,6 +9,8 @@ const server = await createServer({
 after(() => server.close())
 const api = await server.ssrLoadModule('/src/api/cloudSquare.ts')
 
+const opening = await server.ssrLoadModule('/src/domain/opening.ts')
+
 function proxy(t, respond) {
   globalThis.window = { setTimeout, clearTimeout }
   t.after(() => { delete globalThis.window })
@@ -17,6 +19,23 @@ function proxy(t, respond) {
     return Response.json(respond(JSON.parse(init.body)))
   })
 }
+
+test('official settings use slot, style uses zone, and resetting clears both', async t => {
+  const params = []
+  proxy(t, request => {
+    assert.equal(request.path, '/api/v1/prompt-square/assets')
+    params.push(request.params)
+    return { status_code: 200, body: { data: { assets: [], next_cursor: '' } } }
+  })
+  for (const use of ['work', 'resource', 'stage']) {
+    await api.fetchSquareAssets({ use, genre: 'mystery', cursor: 'next' })
+    assert.deepEqual(params.at(-1), { slot: use, genre: 'mystery', cursor: 'next', limit: 24 })
+  }
+  await api.fetchSquareAssets({ use: 'writing_style' })
+  assert.deepEqual(params.at(-1), { zone: 'writing_style', limit: 24 })
+  await api.fetchSquareAssets({ use: '' })
+  assert.deepEqual(params.at(-1), { limit: 24 })
+})
 
 test('skip a filtered empty page and use the publication id for the detail and save', async t => {
   const row = { id: 'pub-1', asset: { id: 'original', title: '潮声' } }
@@ -95,4 +114,38 @@ test('login failures do not echo credentials or upstream error text', async t =>
   })
   await assert.rejects(api.loginCloudSession('reader', 'test-only-value'),
     error => !error.message.includes('test-only-value') && error.message.includes('登录未成功'))
+})
+
+test('opening imports only full documents and does not fall back to a summary', async t => {
+  const asset = { documents: [
+    { key: 'work', markdown: '雨夜' }, { key: 'resource', markdown: '旅人' }, { key: 'stage', content: '天亮' },
+  ] }
+  proxy(t, request => {
+    assert.equal(request.params.purpose, 'open_book')
+    return { status_code: 200, body: { data: { asset: { id: 'publication', asset } } } }
+  })
+  const row = await api.fetchSquareCommunityDetail('publication', undefined, 'open_book')
+  assert.deepEqual(opening.readMaterial(row.asset, 'all'), { work: '雨夜', resource: '旅人', stage: '天亮' })
+  assert.deepEqual(opening.readMaterial(asset, 'resource'), { resource: '旅人' })
+  asset.documents[2] = { key: 'stage', locked: true, summary: '摘要', markdown: '禁止读取' }
+  assert.throws(() => opening.readMaterial(asset, 'all'))
+  assert.deepEqual(opening.readMaterial({ structured_payload: { pace: { target: '缓慢' } } }, 'style'), { style: '节奏：缓慢' })
+})
+
+test('sharing sends only the chosen scope with the current login revision', async t => {
+  const draft = { work:'故事创意', resource:'人物', stage:'终局', style:'短句' }
+  const requests = []
+  proxy(t, request => {
+    requests.push(request)
+    return { status_code: 201, body: { data: {} } }
+  })
+  for (const kind of ['book_seed', 'writing_style']) {
+    const body = opening.buildSubmission(kind, draft, '标题', '简介', 'nonce')
+    await api.submitSquareMaterial(body, 'session')
+  }
+  assert.equal(requests[0].path, '/api/v1/prompt-square/community/submissions')
+  assert.equal(requests[0].session_revision, 'session')
+  assert.equal(requests[0].body.style, undefined)
+  assert.equal(requests[0].body.stage, '终局')
+  assert.deepEqual(requests[1].body, { kind:'writing_style', title:'标题', summary:'简介', idempotency_key:'nonce', style:'短句' })
 })

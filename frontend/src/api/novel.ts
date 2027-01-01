@@ -1,4 +1,5 @@
 import { apiClient } from './config'
+import type { Opening } from '@/domain/opening'
 import { apiRoutes } from './endpoints'
 import type { BookStats } from '../types/api'
 
@@ -127,6 +128,9 @@ export interface NovelDTO {
 }
 
 export const novelApi = {
+  getOpening: (novelId: string) =>
+    apiClient.get<Opening | null>(apiRoutes.novels.detail(novelId) + '/opening'),
+
   /**
    * List all novels
    * GET /api/v1/novels
@@ -144,6 +148,7 @@ export const novelApi = {
    * POST /api/v1/novels
    */
   createNovel: (data: {
+    opening?: Opening
     novel_id: string
     title: string
     author: string
@@ -158,7 +163,7 @@ export const novelApi = {
     /** V1 体量档：与 target_chapters 二选一由后端解析 */
     length_tier?: 'short' | 'standard' | 'epic' | null
     target_words_per_chapter?: number | null
-  }) => apiClient.post<NovelDTO>(apiRoutes.novels.root(), data) as Promise<NovelDTO>,
+  }) => apiClient.post<NovelDTO>(apiRoutes.novels.root(), data, data.opening ? { timeout: 240_000 } : undefined) as Promise<NovelDTO>,
 
   /**
    * Delete a novel

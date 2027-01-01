@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS novels (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS novel_opening_materials (
+    novel_id TEXT PRIMARY KEY REFERENCES novels(id) ON DELETE CASCADE,
+    work TEXT NOT NULL,
+    resource TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    style TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS chapters (
     id TEXT PRIMARY KEY,
     novel_id TEXT NOT NULL,

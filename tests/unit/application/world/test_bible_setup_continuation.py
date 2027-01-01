@@ -42,6 +42,9 @@ def _stub_bible_services(monkeypatch):
     captured = {"worldbuilding_updates": []}
 
     class _FakeBibleService:
+        def opening_style(self, _novel_id):
+            return captured.get("opening_style", "")
+
         def ensure_bible_for_novel(self, _novel_id):
             return SimpleNamespace(
                 characters=[],
@@ -68,6 +71,12 @@ def _stub_bible_services(monkeypatch):
         lambda _novel_id: None,
     )
     return captured
+
+
+def test_selected_opening_style_wins_over_generated_suggestion(_stub_bible_services):
+    _stub_bible_services["opening_style"] = "多用短句"
+    ctx = _make_context("bible_worldbuilding", '{"style":"长句"}')
+    assert bible_worldbuilding_handler(ctx)["style"] == "多用短句"
 
 
 def test_worldbuilding_handler_accepts_top_level_split_fields():

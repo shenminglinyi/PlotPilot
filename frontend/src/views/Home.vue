@@ -97,6 +97,7 @@
       class="create-modal"
       :style="{ width: 'min(760px, 94vw)' }"
       :bordered="false"
+      :closable="!creating"
       :mask-closable="!creating"
       :close-on-esc="!creating"
       :segmented="{ footer: 'soft' }"
@@ -104,12 +105,11 @@
       <template #header>
         <div class="create-title-wrap">
           <n-icon :component="Plus" :size="18" class="create-icon" />
-          <span class="create-title">新建作品　{{ creationStep }} / 2</span>
+          <span class="create-title">新建作品</span>
         </div>
       </template>
       <div class="create-modal-body">
         <n-space vertical :size="16">
-          <template v-if="creationStep === 1">
           <n-form-item label="作品名称" :show-feedback="false">
             <n-input v-model:value="newBook.title" placeholder="可选，留空时从梗概提取" :disabled="creating" />
           </n-form-item>
@@ -117,19 +117,20 @@
             <span>将使用《{{ proposedTitle }}》</span>
             <n-button size="small" text type="primary" :disabled="creating" @click="newBook.title = proposedTitle">编辑书名</n-button>
           </div>
-          <strong>故事梗概</strong>
+          <strong>一句话开书</strong>
           <n-input
             ref="createInputRef"
             v-model:value="newBook.premise"
             type="textarea"
             placeholder="主人公是谁，想要什么，又遇到了什么阻碍？"
-            :rows="5"
+            :rows="3"
             :disabled="creating"
             size="large"
             class="premise-input"
             show-count
           />
 
+          <OpeningPicker v-model="opening" :disabled="creating" />
           <div v-show="!showAdvanced" class="length-tier-block">
             <div class="length-tier-label">目标篇幅</div>
             <n-radio-group v-model:value="lengthTier" name="lengthTier" class="length-tier-group">
@@ -152,7 +153,7 @@
 
           <div v-show="showAdvanced" class="advanced-settings">
             <n-alert type="info" :show-icon="true" style="margin-bottom: 12px; font-size: var(--font-size-caption)">
-              自定义章数与每章字数时，不再使用「目标篇幅」档位推导；结构提示仍会在后台写入梗概供模型使用。
+              自定义章数和每章字数将替代篇幅档位。
             </n-alert>
             <n-grid :cols="2" :x-gap="16" :y-gap="16" responsive="screen">
               <n-gi>
@@ -167,48 +168,42 @@
               </n-gi>
             </n-grid>
           </div>
-          </template>
-          <template v-else>
-          <div class="taxonomy-block">
-            <div class="taxonomy-block-head">
-              <span class="taxonomy-block-title">市场分区</span>
-              <span class="taxonomy-block-sub">选定大类和主题后，可逐项调整世界观与写作规则。</span>
+          <details @toggle="onPreferencesToggle">
+            <summary>类型与写作偏好（可选）</summary>
+            <div v-if="loadPreferences" class="taxonomy-block">
+              <div class="taxonomy-block-head">
+                <span class="taxonomy-block-title">市场分区</span>
+                <span class="taxonomy-block-sub">已选的广场文风优先于这里的写作风格。</span>
+              </div>
+              <MarketTaxonomyPicker
+                v-model:genre="newBook.genre"
+                v-model:worldPreset="newBook.worldPreset"
+                v-model:storyStructure="newBook.storyStructure"
+                v-model:pacingControl="newBook.pacingControl"
+                v-model:writingStyle="newBook.writingStyle"
+                v-model:specialRequirements="newBook.specialRequirements"
+                :disabled="creating"
+              />
             </div>
-            <MarketTaxonomyPicker
-              v-model:genre="newBook.genre"
-              v-model:worldPreset="newBook.worldPreset"
-              v-model:storyStructure="newBook.storyStructure"
-              v-model:pacingControl="newBook.pacingControl"
-              v-model:writingStyle="newBook.writingStyle"
-              v-model:specialRequirements="newBook.specialRequirements"
-              :disabled="creating"
-            />
-          </div>
-
-          </template>
+          </details>
         </n-space>
       </div>
       <template #action>
         <div class="create-modal-footer">
-          <n-button v-if="creationStep === 2" :disabled="creating" @click="creationStep = 1">上一步</n-button>
-          <n-button v-else text type="primary" :disabled="creating" @click="showAdvanced = !showAdvanced">
+          <n-button text type="primary" :disabled="creating" @click="showAdvanced = !showAdvanced">
             <template #icon>
               <n-icon><component :is="showAdvanced ? ChevronUp : ChevronDown" /></n-icon>
             </template>
-            {{ showAdvanced ? '收起高级' : '高级（自定义章数/每章字数）' }}
+            {{ showAdvanced ? '使用篇幅档位' : '自定义篇幅' }}
           </n-button>
-          <n-button
-            v-if="creationStep === 1" type="primary" :disabled="!newBook.premise.trim()" @click="creationStep = 2"
-          >下一步 · 类型与设定</n-button>
-          <n-button v-else type="primary"
-            :loading="creating"
-            :disabled="!newBook.premise.trim() || !newBook.genre.trim() || !newBook.worldPreset.trim() || !newBook.storyStructure.trim() || !newBook.pacingControl.trim() || !newBook.writingStyle.trim() || !newBook.specialRequirements.trim()"
+          <n-button type="primary" :loading="creating"
+            :disabled="!newBook.premise.trim() && !opening.work.trim()"
             @click="handleCreate"
           >
             <template #icon>
               <n-icon><Plus /></n-icon>
             </template>
-            创建并进入引导
+            {{ creating ? '正在整理开书资料…' : '开书并进入引导' }}
           </n-button>
         </div>
       </template>
@@ -257,6 +252,8 @@
 
 <script setup lang="ts">
 import { defineAsyncComponent, ref, onUnmounted, onMounted, computed, nextTick, watch } from 'vue'
+import OpeningPicker from '@/components/home/OpeningPicker.vue'
+import { emptyOpening } from '@/domain/opening'
 import { suggestedBookTitle } from '@/domain/bookTitle'
 import { useRouter } from 'vue-router'
 import { useMessage, NIcon, NSpin } from 'naive-ui'
@@ -302,7 +299,11 @@ const managing = ref(false)
 const showShelf = computed(() => mode.value === 'deck' && !managing.value && books.value.length > 0)
 const selected = ref<string[]>([])
 const loadError = ref('')
-const creationStep = ref(1)
+const opening = ref(emptyOpening())
+const loadPreferences = ref(false)
+function onPreferencesToggle(event: Event) {
+  if ((event.target as HTMLDetailsElement).open) loadPreferences.value = true
+}
 const featured = computed(() => books.value.find(b => b.slug === recent?.slug) ?? books.value[0])
 const totals = computed(() => books.value.reduce((total, b) => ({
   chapters: total.chapters + (b.chapter_count ?? 0), words: total.words + (b.word_count ?? 0),
@@ -381,7 +382,7 @@ const createModalOpen = ref(false)
 /** 有值时挂载向导；与 show 分离，挂载后始终 :show="true"，避免 Modal 先 false 再 true 闪烁 */
 const setupWizard = ref<{ novelId: string; targetChapters: number } | null>(null)
 
-const newBook = ref({
+const freshBook = () => ({
   title: '',
   premise: '',
   genre: '',
@@ -393,12 +394,13 @@ const newBook = ref({
   chapters: 100,  // 默认 100 章
   words: 2500,
 })
+const newBook = ref(freshBook())
 
 /** V1 目标篇幅档（与高级自定义二选一） */
 const lengthTier = ref<NovelLengthTier>('standard')
 const lengthTierOptions = NOVEL_LENGTH_TIER_OPTIONS
 
-const proposedTitle = computed(() => newBook.value.title.trim() || suggestedBookTitle(newBook.value.premise))
+const proposedTitle = computed(() => newBook.value.title.trim() || suggestedBookTitle(newBook.value.premise.trim() || opening.value.work.slice(0, 160)))
 
 const filteredBooks = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -448,23 +450,7 @@ const fetchBooks = async () => {
 }
 
 const handleCreate = async () => {
-  if (!newBook.value.premise.trim()) {
-    message.warning('请输入核心梗概')
-    return
-  }
-  if (!newBook.value.genre.trim()) {
-    message.warning('请在「市场分区」中选定大类与主题')
-    return
-  }
-  if (!newBook.value.worldPreset.trim()) {
-    message.warning('请填写或确认世界观基调')
-    return
-  }
-  if (!newBook.value.storyStructure.trim() || !newBook.value.pacingControl.trim() || !newBook.value.writingStyle.trim() || !newBook.value.specialRequirements.trim()) {
-    message.warning('请补全四项写作规则')
-    return
-  }
-
+  if (creating.value || !(newBook.value.premise.trim() || opening.value.work.trim())) return
   creating.value = true
   try {
     const title = proposedTitle.value
@@ -475,6 +461,7 @@ const handleCreate = async () => {
       title: title,
       author: '作者',
       premise: newBook.value.premise.trim(),
+      opening: opening.value,
       genre: newBook.value.genre,
       world_preset: newBook.value.worldPreset,
       story_structure: newBook.value.storyStructure,
@@ -495,9 +482,13 @@ const handleCreate = async () => {
             target_chapters: 0,
           }
     )
-    message.success('创建成功')
+    message.success('三步设定和文风已保存，可在作品设定中查看和分享')
     // 成功即关弹层，后续 setupWizard 弹层接管流程
     createModalOpen.value = false
+    opening.value = emptyOpening()
+    newBook.value = freshBook()
+    lengthTier.value = 'standard'
+    showAdvanced.value = false
     void fetchBooks()
 
     setupWizard.value = {
@@ -573,7 +564,7 @@ const confirmDeleteBooks = async () => {
 
 /** 打开新建书目弹层（侧边栏/空态/区头按钮共用入口） */
 const openCreateModal = () => {
-  creationStep.value = 1
+  loadPreferences.value = false
   createModalOpen.value = true
 }
 
@@ -707,6 +698,7 @@ progress::-webkit-progress-value { background:var(--color-brand) }
   box-shadow: 0 8px 32px rgba(15, 23, 42, 0.12);
 }
 
+summary { cursor: pointer; color: var(--app-text-secondary); }
 .create-modal-body {
   max-height: min(64vh, 660px);
   overflow-y: auto;

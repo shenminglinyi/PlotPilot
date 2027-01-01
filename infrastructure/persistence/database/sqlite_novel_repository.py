@@ -30,7 +30,14 @@ class SqliteNovelRepository(NovelRepository):
         self._sqlite_corruption_notice = None
         return msg
 
-    def save(self, novel: Novel) -> None:
+    def get_opening(self, novel_id: str) -> Optional[dict[str, str]]:
+        row = self.db.fetch_one(
+            "SELECT work, resource, stage, style FROM novel_opening_materials WHERE novel_id = ?",
+            (novel_id,),
+        )
+        return dict(row) if row else None
+
+    def save(self, novel: Novel, *, opening: Optional[dict[str, str]] = None) -> None:
         """保存小说"""
         sql = """
             INSERT INTO novels (
@@ -117,7 +124,7 @@ class SqliteNovelRepository(NovelRepository):
         else:
             generation_prefs_json = json.dumps(GenerationPreferences().to_dict(), ensure_ascii=False)
 
-        self.db.execute(sql, (
+        params = (
             novel_id,
             novel.title,
             slug,
@@ -150,7 +157,19 @@ class SqliteNovelRepository(NovelRepository):
             generation_prefs_json,
             now,
             now
-        ))
+        )
+        if opening is not None:
+            # The setup wizard reads these rows immediately after the create response.
+            from infrastructure.persistence.database.write_dispatch import sqlite_writes_bypass_queue
+
+            with sqlite_writes_bypass_queue(), self.db.transaction() as conn:
+                conn.execute(sql, params)
+                conn.execute(
+                    "INSERT INTO novel_opening_materials (novel_id, work, resource, stage, style) VALUES (?, ?, ?, ?, ?)",
+                    (novel_id, opening["work"], opening["resource"], opening["stage"], opening["style"]),
+                )
+            return
+        self.db.execute(sql, params)
         self.db.get_connection().commit()
 
     async def async_save(self, novel: Novel) -> None:

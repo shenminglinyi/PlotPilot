@@ -5,12 +5,14 @@ from pydantic import BaseModel, Field
 import logging
 
 from application.core.services.novel_service import NovelService
+from application.core.services.opening_materials import IncompleteOpening, OpeningMaterials, complete_opening
 from application.world.services.auto_bible_generator import AutoBibleGenerator
 from application.world.services.auto_knowledge_generator import AutoKnowledgeGenerator
 from application.core.dtos.novel_dto import NovelDTO
 from application.core.chapter_target_limits import CHAPTER_TARGET_WORDS_MAX, CHAPTER_TARGET_WORDS_MIN
 from interfaces.api.dependencies import (
     get_novel_service,
+    get_llm_service,
     get_auto_bible_generator,
     get_auto_knowledge_generator
 )
@@ -26,6 +28,7 @@ router = APIRouter(prefix="/novels", tags=["novels"])
 # Request Models
 class CreateNovelRequest(BaseModel):
     """创建小说请求"""
+    opening: Optional[OpeningMaterials] = None
     novel_id: str = Field(..., description="小说 ID")
     title: str = Field(..., description="小说标题")
     author: str = Field(..., description="作者")
@@ -135,24 +138,41 @@ async def create_novel(
     Returns:
         创建的小说 DTO
     """
-    # 只创建小说实体，不生成 Bible
+    # Older clients and manuscript imports omit opening and never trigger an AI call.
+    opening = None
+    if request.opening is not None:
+        hints = request.model_dump(exclude={"opening", "novel_id", "author"}, exclude_none=True)
+        try:
+            opening = await complete_opening(request.opening, hints, get_llm_service)
+        except IncompleteOpening as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.warning("Opening generation failed (%s)", type(exc).__name__)
+            raise HTTPException(status_code=502, detail="开书资料生成失败，请检查模型配置后重试") from exc
     novel_dto = service.create_novel(
         novel_id=request.novel_id,
         title=request.title,
         author=request.author,
         target_chapters=request.target_chapters,
-        premise=request.premise,
+        premise=request.premise.strip() or (opening.work[:300] if opening else ""),
         genre=request.genre,
         world_preset=request.world_preset,
         story_structure=request.story_structure,
         pacing_control=request.pacing_control,
-        writing_style=request.writing_style,
+        writing_style=opening.style if opening else request.writing_style,
+        opening=opening.model_dump() if opening else None,
         special_requirements=request.special_requirements,
         length_tier=request.length_tier,
         target_words_per_chapter=request.target_words_per_chapter,
     )
 
     return novel_dto
+
+
+@router.get("/{novel_id}/opening", response_model=Optional[OpeningMaterials])
+def get_opening(novel_id: str, service: NovelService = Depends(get_novel_service)):
+    """Older novels have no opening snapshot."""
+    return service.get_opening(novel_id)
 
 
 @router.get("/{novel_id}", response_model=NovelDTO)

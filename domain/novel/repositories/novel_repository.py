@@ -7,8 +7,11 @@ from domain.novel.value_objects.novel_id import NovelId
 class NovelRepository(ABC):
     """小说仓储接口"""
 
+    def get_opening(self, novel_id: str) -> Optional[dict[str, str]]:
+        return None
+
     @abstractmethod
-    def save(self, novel: Novel) -> None:
+    def save(self, novel: Novel, *, opening: Optional[dict[str, str]] = None) -> None:
         """保存小说"""
         pass
 
