@@ -163,7 +163,7 @@ class CloudConnectionService:
         with self._session_lock:
             session = self._store.load()
             generation = self._login_generation
-            if session_revision is not None:
+            if session_revision is not None and (session or session_revision or method != "GET"):
                 self._assert_same_login(session_revision)
             if not session and operation.login:
                 raise CloudSessionError("请先登录社区。")

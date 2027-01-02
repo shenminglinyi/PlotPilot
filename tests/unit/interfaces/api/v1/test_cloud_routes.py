@@ -38,7 +38,7 @@ class _StubService:
     def request(self, method: str, path: str, *, json_body=None, params=None, session_revision=None):
         if self.proxy_error:
             raise self.proxy_error
-        self.proxy_calls.append({"method": method, "path": path})
+        self.proxy_calls.append({"method": method, "path": path, "revision": session_revision})
         return CloudResponse(status_code=200, body={"data": {"ok": True}})
 
 
@@ -90,6 +90,18 @@ def test_proxy_passes_whitelisted_path(client):
     )
     assert response.status_code == 200
     assert service.proxy_calls[-1]["path"] == "/api/v1/prompt-square/community/assets/c1/comments"
+
+
+@pytest.mark.parametrize("fields,revision", [
+    ({}, None), ({"session_revision": ""}, ""), ({"session_revision": "selected"}, "selected"),
+])
+def test_proxy_respects_explicit_read_revision_and_legacy_reader(client, fields, revision):
+    http, service = client
+    response = http.post("/api/v1/cloud/proxy", json={
+        "method": "GET", "path": "/api/v1/prompt-square/assets", **fields,
+    })
+    assert response.status_code == 200
+    assert service.proxy_calls[-1]["revision"] == revision
 
 
 def test_slow_cloud_request_does_not_block_local_routes():

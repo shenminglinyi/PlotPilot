@@ -106,7 +106,7 @@ class CloudProxyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     method: Literal["GET", "POST"]
     path: str = Field(min_length=1, max_length=400)
-    session_revision: str = Field(default="", max_length=64)
+    session_revision: str | None = Field(default=None, max_length=64)
     body: dict[str, Any] = Field(default_factory=dict)
     params: dict[str, Any] = Field(default_factory=dict)
 
@@ -124,7 +124,9 @@ def cloud_proxy(
             payload.path,
             json_body=payload.body or None,
             params=payload.params or None,
-            session_revision=payload.session_revision if payload.method == "POST" else None,
+            # Older read-only clients omit the revision. Modern clients also bind
+            # guest pages (empty string), and writes always require a login.
+            session_revision=payload.session_revision if payload.method == "GET" else payload.session_revision or "",
         )
     except CloudSessionError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc

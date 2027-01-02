@@ -492,6 +492,7 @@ function useSquareRequest(state?: { loading: boolean; error: CloudSquareError | 
       const data = await read(signal)
       if (!signal.aborted) apply(data)
     } catch (error) {
+      if (!signal.aborted && error instanceof CloudSquareError && error.kind === 'auth') await loadSession()
       // 详情加载失败时保留卡片摘要。
       if (state && !signal.aborted) {
         state.error = error instanceof CloudSquareError ? error : new CloudSquareError('unknown', String(error))
@@ -507,6 +508,7 @@ function useSquareRequest(state?: { loading: boolean; error: CloudSquareError | 
 
 // ── 会话 ──
 const session = ref<CloudSessionStatus | null>(null)
+const readRevision = computed(() => session.value?.session_revision ?? '')
 const sessionError = ref('')
 const showLogin = ref(false)
 const loginLoading = ref(false)
@@ -605,7 +607,7 @@ function loadOfficial(reset: boolean): Promise<void> {
       use: official.use,
       genre: official.genre || undefined,
       cursor: reset ? undefined : official.nextCursor || undefined,
-    }, signal),
+    }, signal, readRevision.value),
     data => {
       official.assets = reset ? data.assets : [...official.assets, ...data.assets]
       official.nextCursor = data.next_cursor ?? ''
@@ -643,7 +645,7 @@ function loadCommunity(reset = true): Promise<void> {
     signal => fetchSquareCommunity({
       q: submittedCommunityQuery, sort: community.sort,
       cursor: reset ? undefined : community.nextCursor || undefined,
-    }, signal),
+    }, signal, readRevision.value),
     data => {
       community.assets = reset ? data.assets ?? [] : [...community.assets, ...data.assets]
       community.nextCursor = data.next_cursor ?? ''
@@ -682,7 +684,7 @@ const hotTerms = computed(() => hot.terms)
 const requestHot = useSquareRequest(hot)
 
 function loadHot(): Promise<void> {
-  return requestHot(signal => fetchHotNovels(signal), feed => {
+  return requestHot(signal => fetchHotNovels(signal, readRevision.value), feed => {
     // highlights 是全来源去重聚合榜；sources 里是各平台快照
     hot.items = feed.highlights ?? []
     hot.terms = feed.terms ?? []
@@ -774,7 +776,7 @@ async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
   interactionNotice.value = ''
   retryComment = { text: '', key: '' }
   if (session.value?.logged_in) void requestComments(
-    signal => fetchCommunityComments(item.id, signal).catch(error => {
+    signal => fetchCommunityComments(item.id, signal, readRevision.value).catch(error => {
       if (!signal.aborted && version === detailVersion) interactionNotice.value = '评论暂时无法加载'
       throw error
     }),
@@ -785,7 +787,7 @@ async function openCommunityDetail(item: SquareCommunityAsset): Promise<void> {
   detail.asset = null
   detail.show = true
   await requestDetail(
-    signal => fetchSquareCommunityDetail(item.id, signal),
+    signal => fetchSquareCommunityDetail(item.id, signal, undefined, readRevision.value),
     data => {
       if (version !== detailVersion) return
       detail.community = data
@@ -884,7 +886,10 @@ function resetSessionContent(): void {
 async function refreshAll(): Promise<void> {
   refreshing.value = true
   try {
-    await Promise.all([loadSession(), loadGenres(true), loadTab(activeTab.value)])
+    const previous = session.value
+    await Promise.all([loadSession(), loadGenres(true)])
+    // A changed account already triggered resetSessionContent and a new request.
+    if (!previous || previous.session_revision === session.value?.session_revision) await loadTab(activeTab.value)
   } finally {
     refreshing.value = false
   }
@@ -895,10 +900,11 @@ function goHome(): void {
 }
 
 // 本地样书无需账号。首次查看在线资源时再读取会话和分类。
-function onTabChange(tab: TabKey): void {
+async function onTabChange(tab: TabKey): Promise<void> {
   activeTab.value = tab
   if (tab === 'trial') return
-  if (!loadedTabs.size) void loadSession()
+  if (!loadedTabs.size) await loadSession()
+  if (activeTab.value !== tab) return
   if (tab === 'official' && !loadedTabs.has(tab)) void loadGenres()
   if (!loadedTabs.has(tab) || (tab === 'community' && !community.loading &&
       (!community.assets.length || community.error))) void loadTab(tab)

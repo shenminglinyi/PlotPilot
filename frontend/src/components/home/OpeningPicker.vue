@@ -106,6 +106,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { NAlert, NButton, NEmpty, NInput, NModal, NRadioButton, NRadioGroup, NSpace, NSpin } from 'naive-ui'
 import {
+  fetchCloudSession,
   fetchSquareAssets,
   fetchSquareCommunity,
   fetchSquareCommunityDetail,
@@ -130,6 +131,7 @@ const next = ref('')
 const loading = ref(false)
 const rows = ref<Row[]>([])
 const error = ref('')
+let revision = ''
 let controller: AbortController | undefined
 onBeforeUnmount(() => controller?.abort())
 
@@ -168,16 +170,21 @@ async function browse(cursor = '') {
   if (!cursor) rows.value = []
   next.value = ''
   await request(async (signal) => {
+    if (!cursor) {
+      const session = await fetchCloudSession()
+      if (signal.aborted) return
+      revision = session.session_revision ?? ''
+    }
     const query = { q: q.value.trim(), cursor, limit: 24 }
     if (official.value) {
-      const page = await fetchSquareAssets({ ...query, use: 'writing_style' }, signal)
+      const page = await fetchSquareAssets({ ...query, use: 'writing_style' }, signal, revision)
       if (signal.aborted) return
       rows.value.push(...page.assets.map((asset) => ({ id: asset.id, asset, author: '官方文风' })))
       next.value = page.next_cursor || ''
     } else {
       const page = await fetchSquareCommunity(
         mode.value === 'style' ? { ...query, zone: 'writing_style' } : { ...query, kind: 'book_seed' },
-        signal,
+        signal, revision,
       )
       if (signal.aborted) return
       for (const row of page.assets) {
@@ -195,7 +202,7 @@ function select(row: Row) {
   return request(async (signal) => {
     const asset = official.value
       ? row.asset
-      : (await fetchSquareCommunityDetail(row.id, signal, mode.value === 'style' ? undefined : 'open_book'))
+      : (await fetchSquareCommunityDetail(row.id, signal, mode.value === 'style' ? undefined : 'open_book', revision))
           .asset
     if (signal.aborted) return
     if (!asset) throw new Error('未获取到资源正文')

@@ -580,6 +580,23 @@ def test_inflight_login_cannot_override_a_new_intent(service, next_action):
     assert connector.status().get("username") == ("bob" if next_action == "switch" else None)
 
 
+def test_old_page_cannot_read_new_accounts_resources_after_switch(service):
+    connector, cloud = service
+    path = COMMENTS
+    connector.request("GET", "/api/v1/prompt-square/genres", session_revision="")
+    assert not cloud.requests[-1]["auth"]
+    revision = connector.login("alice", "pw")["session_revision"]
+    assert connector.request("GET", path, session_revision=revision).ok
+    next_revision = connector.login("bob", "pw")["session_revision"]
+    count = len(cloud.requests)
+    for stale in ("", revision):
+        with pytest.raises(CloudSessionError):
+            connector.request("GET", path, session_revision=stale)
+    assert len(cloud.requests) == count
+    assert connector.request("GET", path, session_revision=next_revision).ok
+    assert connector.request("GET", path).ok
+
+
 def test_old_page_cannot_submit_comment_after_sign_in_switch(service):
     connector, cloud = service
     revision = connector.login("alice", "pw")["session_revision"]

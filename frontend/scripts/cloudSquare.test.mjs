@@ -149,3 +149,27 @@ test('sharing sends only the chosen scope with the current login revision', asyn
   assert.equal(requests[0].body.stage, '终局')
   assert.deepEqual(requests[1].body, { kind:'writing_style', title:'标题', summary:'简介', idempotency_key:'nonce', style:'短句' })
 })
+
+
+test('bind list, detail and comments to the selected login including guests', async t => {
+  const requests = []
+  proxy(t, request => {
+    requests.push(request)
+    return { status_code: 200, body: { data: { assets: [], asset: { id: 'public' }, comments: [] } } }
+  })
+  for (const revision of ['', 'active-login']) {
+    await api.fetchSquareCommunity({}, undefined, revision)
+    await api.fetchSquareCommunityDetail('public', undefined, 'open_book', revision)
+    await api.fetchCommunityComments('public', undefined, revision)
+    assert.ok(requests.splice(0).every(r => r.session_revision === revision && r.method === 'GET'))
+  }
+})
+
+test('upstream outages reach reads and writes without misdiagnosing a local outage', async t => {
+  globalThis.window = { setTimeout, clearTimeout }
+  t.after(() => { delete globalThis.window })
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ detail: 'private' }, { status: 502 }))
+  for (const run of [() => api.fetchHotNovels(), () => api.saveCommunityAsset('public', 'active-login')]) {
+    await assert.rejects(run(), e => e.kind === 'upstream' && e.upstreamStatus === 502 && !e.message.includes('private'))
+  }
+})
